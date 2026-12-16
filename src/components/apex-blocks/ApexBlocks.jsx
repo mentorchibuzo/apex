@@ -4,8 +4,9 @@ import { useMemo } from 'react';
 import { motion } from 'motion/react';
 import GuidedStep from './GuidedStep';
 import Roadmap from './Roadmap';
+import KeyDates from './KeyDates';
 
-const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap };
+const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap, key_dates: KeyDates };
 
 export default function ApexBlocks({ blocks, onSend }) {
   const list = useMemo(

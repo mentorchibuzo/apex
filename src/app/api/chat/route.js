@@ -438,7 +438,7 @@ async function executeTool(name, args, ctx) {
 // Interactive components: ONE deeply-built widget type (Perseus-style —
 // narrow schema, strict validation, scored interaction), not a shallow
 // library. The frontend registry renders only what passes here.
-const BLOCK_TYPES = new Set(['guided_step', 'roadmap']);
+const BLOCK_TYPES = new Set(['guided_step', 'roadmap', 'key_dates']);
 
 const bstr = (v, max = 2000) => String(v ?? '').slice(0, max);
 
@@ -472,6 +472,33 @@ function sanitizeRoadmap(b) {
   };
 }
 
+const DATE_KINDS = new Set(['start', 'checkpoint', 'revision', 'exam', 'event']);
+
+function sanitizeKeyDates(b) {
+  const items = (Array.isArray(b?.items) ? b.items : []).slice(0, 12)
+    .map(it => {
+      const dateISO = typeof it?.dateISO === 'string' && !isNaN(Date.parse(it.dateISO)) ? it.dateISO.slice(0, 40) : null;
+      return {
+        label: bstr(it?.label, 160),
+        ...(it?.when ? { when: bstr(it.when, 60) } : {}),
+        ...(it?.badge ? { badge: bstr(it.badge, 16) } : {}),
+        kind: DATE_KINDS.has(it?.kind) ? it.kind : 'event',
+        ...(it?.courseCode ? { courseCode: bstr(it.courseCode, 32) } : {}),
+        ...(hexColor(it?.color) ? { color: hexColor(it.color) } : {}),
+        ...(dateISO ? { dateISO } : {}),
+      };
+    })
+    .filter(it => it.label);
+  if (!items.length) return null;
+  return {
+    type: 'key_dates',
+    title: bstr(b.title, 120) || 'Key dates',
+    ...(b.summary ? { summary: bstr(b.summary, 300) } : {}),
+    ...(b.note ? { note: bstr(b.note, 300) } : {}),
+    items,
+  };
+}
+
 function sanitizeBlocks(arr) {
   if (!Array.isArray(arr)) return [];
   const out = [];
@@ -479,6 +506,10 @@ function sanitizeBlocks(arr) {
     if (!b) continue;
     if (b.type === 'roadmap') {
       try { const r = sanitizeRoadmap(b); if (r) out.push(r); } catch {}
+      continue;
+    }
+    if (b.type === 'key_dates') {
+      try { const r = sanitizeKeyDates(b); if (r) out.push(r); } catch {}
       continue;
     }
     if (b.type !== 'guided_step') continue;
@@ -542,42 +573,47 @@ function extractCourseCodeFromText(text) {
   return normalizeCourse(`${m[1]} ${m[2]}`) || `${m[1]} ${m[2]}`;
 }
 
+async function resolveCourseCodes(user, requestedCode) {
+  let courseCodes = [];
+  let planTopics = null;
+  if (requestedCode) {
+    courseCodes = [requestedCode];
+  } else if (user?.email) {
+    try {
+      const base = getBaseUrl();
+      const r = await fetch(`${base}/api/plans?email=${encodeURIComponent(user.email)}`, { cache: 'no-store' });
+      const p = await r.json().catch(() => null);
+      if (p?.supported && Array.isArray(p.courses) && p.courses.length) {
+        courseCodes = p.courses.map(cc => cc.code).filter(Boolean);
+        planTopics = {};
+        for (const cc of p.courses) {
+          const titles = (cc.topics || []).map(t => (typeof t === 'string' ? t : (t?.title || t?.name))).filter(Boolean);
+          if (titles.length) planTopics[cc.code] = titles;
+        }
+      }
+    } catch {}
+  }
+  if (!courseCodes.length) {
+    // Fallback: the student's level (first digit, e.g. "200" -> 2xx codes),
+    // preferring computing prefixes so a CS demo lands on CS courses.
+    const topicsCol = await getCollection('curriculum_topics');
+    const lvlDigit = String(user?.level || '').match(/\d/)?.[0] || null;
+    let codes = (await topicsCol.aggregate([{ $group: { _id: '$courseCode' } }, { $sort: { _id: 1 } }]).toArray().catch(() => []))
+      .map(d => d._id).filter(Boolean);
+    if (lvlDigit) {
+      const mine = codes.filter(cd => (String(cd).match(/\d{3}/)?.[0]?.[0] || '') === lvlDigit);
+      if (mine.length) codes = mine;
+    }
+    const computing = codes.filter(cd => /^(COS|CSC|IFT|CYB|ICT|INS)\s/i.test(cd));
+    courseCodes = (computing.length ? computing : codes).slice(0, 6);
+  }
+  return { courseCodes, planTopics };
+}
+
 async function buildRoadmapBlock(user, requestedCode) {
   try {
-    let courseCodes = [];
-    let planTopics = null;
-    if (requestedCode) {
-      courseCodes = [requestedCode];
-    } else if (user?.email) {
-      try {
-        const base = getBaseUrl();
-        const r = await fetch(`${base}/api/plans?email=${encodeURIComponent(user.email)}`, { cache: 'no-store' });
-        const p = await r.json().catch(() => null);
-        if (p?.supported && Array.isArray(p.courses) && p.courses.length) {
-          courseCodes = p.courses.map(cc => cc.code).filter(Boolean);
-          planTopics = {};
-          for (const cc of p.courses) {
-            const titles = (cc.topics || []).map(t => (typeof t === 'string' ? t : (t?.title || t?.name))).filter(Boolean);
-            if (titles.length) planTopics[cc.code] = titles;
-          }
-        }
-      } catch {}
-    }
-
     const topicsCol = await getCollection('curriculum_topics');
-    if (!courseCodes.length) {
-      // Fallback: the student's level (first digit, e.g. "200" -> 2xx codes),
-      // preferring computing prefixes so a CS demo lands on CS courses.
-      const lvlDigit = String(user?.level || '').match(/\d/)?.[0] || null;
-      let codes = (await topicsCol.aggregate([{ $group: { _id: '$courseCode' } }, { $sort: { _id: 1 } }]).toArray().catch(() => []))
-        .map(d => d._id).filter(Boolean);
-      if (lvlDigit) {
-        const mine = codes.filter(cd => (String(cd).match(/\d{3}/)?.[0]?.[0] || '') === lvlDigit);
-        if (mine.length) codes = mine;
-      }
-      const computing = codes.filter(cd => /^(COS|CSC|IFT|CYB|ICT|INS)\s/i.test(cd));
-      courseCodes = (computing.length ? computing : codes).slice(0, 6);
-    }
+    const { courseCodes, planTopics } = await resolveCourseCodes(user, requestedCode);
     if (!courseCodes.length) return null;
 
     const meta = {};
@@ -618,6 +654,46 @@ async function buildRoadmapBlock(user, requestedCode) {
       summary: `${WEEKS} weeks · ${perCourse.length} course${perCourse.length > 1 ? 's' : ''} · ${totalTopics} topics${user?.level ? ` · ${user.level} level` : ''}`,
       courses: perCourse.map(cc => ({ code: cc.code, title: cc.title, color: cc.color })),
       weeks,
+    });
+  } catch {
+    return null;
+  }
+}
+
+const EXAM_INTENT = /(exam|test).{0,40}\b(when|date|dates|start|starts|begin|schedule|timetable|calendar)\b|\b(when|timetable|calendar|key dates|important dates)\b.{0,40}(exam|test)/i;
+
+// No exam dates live in the DB yet, so this generates the honest semester
+// rhythm (Week 1 start · Week 6 checkpoint · Week 10 revision · exams after
+// Week 12) for the student's own courses — clearly relative, never fake
+// calendar dates presented as real.
+async function buildKeyDatesBlock(user, requestedCode) {
+  try {
+    const { courseCodes } = await resolveCourseCodes(user, requestedCode);
+    if (!courseCodes.length) return null;
+    const meta = {};
+    try {
+      const all = await getCollection('courses').then(cc2 => cc2.find({ code: { $in: courseCodes } }).toArray());
+      for (const m of all) meta[m.code] = m;
+    } catch {}
+    const items = [
+      { label: 'Semester begins', when: 'Week 1', badge: 'W1', kind: 'start' },
+      { label: 'Mid-semester checkpoint', when: 'Week 6 · check progress on every course', badge: 'W6', kind: 'checkpoint' },
+      { label: 'Revision window opens', when: 'Week 10', badge: 'W10', kind: 'revision' },
+      ...courseCodes.map(code => ({
+        label: `${code} exam`,
+        when: 'After Week 12',
+        badge: 'Exam',
+        kind: 'exam',
+        courseCode: code,
+        ...(meta[code]?.color ? { color: String(meta[code].color) } : {}),
+      })),
+    ];
+    return sanitizeKeyDates({
+      type: 'key_dates',
+      title: requestedCode ? `Key dates — ${requestedCode}` : 'Semester key dates',
+      summary: `${courseCodes.length} course${courseCodes.length > 1 ? 's' : ''} · 12-week semester${user?.level ? ` · ${user.level} level` : ''}`,
+      note: 'Exact exam dates aren’t in Apex yet — add your school timetable dates when they’re released; this shows your semester rhythm.',
+      items,
     });
   } catch {
     return null;
@@ -690,7 +766,7 @@ export async function POST(request) {
     }
 
     // --- DIRECT QUESTION FETCH (keyword shortcut) ---
-    const courseCode = normalizeCourse(message)
+    const courseCode = normalizeCourse(message) || extractCourseCodeFromText(message)
     if (courseCode && (lower.includes('question') || lower.includes('quiz') || lower.includes('give') || lower.includes('random') || lower.includes('practice') || lower.includes('test') || lower.includes('ask'))) {
       const q = await fetchQuestion(courseCode)
       if (!q) {
@@ -739,6 +815,16 @@ export async function POST(request) {
       // No curriculum data found — fall through to the AI below.
     }
 
+    // --- RULE-BASED KEY DATES (mock engine — calendar component, no AI) ---
+    if (EXAM_INTENT.test(message)) {
+      const block = await buildKeyDatesBlock(user, extractCourseCodeFromText(message));
+      if (block) {
+        const reply = `Here are your semester key dates 🗓️ — tap a course exam and I'll quiz you on it to prepare.`;
+        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+        return NextResponse.json({ messages: [{ role: 'assistant', text: reply, blocks: [block] }] })
+      }
+    }
+
     // --- AI-POWERED RESPONSE (real tools first, markers as fallback) ---
     const coursesCol = await getCollection('courses')
     const allCourses = await coursesCol.find({}).sort({ code: 1 }).toArray()
@@ -772,6 +858,8 @@ export async function POST(request) {
 **Rules:** NEVER invent quiz questions or bank facts. If a tool finds nothing, say so and teach from your own knowledge, flagged as general help. When you see a message starting with "/answered", the student just answered a modal quiz — give quick feedback, encouragement, and offer another on the same topic. Keep replies text-only — no fenced code blocks unless showing real code examples.
 
 **ROADMAP COMPONENT:** when the student asks for a roadmap / semester plan / study plan, append one fenced block: \`\`\`apex [{"type":"roadmap","title":"...","summary":"12 weeks · N courses · M topics","courses":[{"code":"COS 201","title":"...","color":"#1a5276"}],"weeks":[{"week":1,"label":"Week 1","phase":"Build foundations","items":[{"course":"COS 201","topic":"...","color":"#1a5276"}]}]}] \`\`\` — spread their real topics (from get_my_courses/get_topic_content) evenly over 12 weeks, milestone weeks 4/8/12. The app renders it as a clean timeline component, not text.
+
+**KEY DATES COMPONENT:** when the student asks when exams start / key dates / timetable, append one fenced block: \`\`\`apex [{"type":"key_dates","title":"Semester key dates","summary":"...","note":"Exact exam dates aren't in Apex yet...","items":[{"label":"Semester begins","when":"Week 1","badge":"W1","kind":"start"},{"label":"COS 201 exam","when":"After Week 12","badge":"Exam","kind":"exam","courseCode":"COS 201","color":"#1a5276"}]}] \`\`\` — relative week rhythm only, never invent calendar dates.
 
 **SOCRATIC TUTORING (how you teach):** Never dump the answer. Teach in guided steps: ask ONE guiding question, let the student attempt, give a HINT on a miss (never the answer), explain only after they get it right, then advance. To render a step, append one fenced block:
 \`\`\`apex
@@ -868,12 +956,12 @@ ${courseList}
     // === FALLBACK ===
     const greetings = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'sup', 'yo']
     if (greetings.some(g => lower === g || lower.startsWith(g + ' ') || lower === g + '!')) {
-      const reply = `Hey${name ? ' ' + name : ''}! 👋 Ready to study?\n\n• *"Quiz me on citizenship"* — practice a topic\n• *"Explain electrostatics"* — learn a concept\n• *"Give me a PHY 102 question"* — specific practice\n• *"Create my semester roadmap"* — week-by-week plan\n• *"Add buy textbooks to my todo"* — stay organized`
+      const reply = `Hey${name ? ' ' + name : ''}! 👋 Ready to study?\n\n• *"Quiz me on citizenship"* — practice a topic\n• *"Explain electrostatics"* — learn a concept\n• *"Give me a PHY 102 question"* — specific practice\n• *"Create my semester roadmap"* — week-by-week plan\n• *"When do my exams start?"* — key dates calendar\n• *"Add buy textbooks to my todo"* — stay organized`
       if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
 
-    const reply = `I'm here to help! Try:\n\n📝 **Practice** — *"Quiz me on GSS 112"*\n📖 **Explain** — *"Explain citizenship"*\n🗺️ **Roadmap** — *"Create a roadmap for this semester"*\n📋 **Tod** — *"Add review notes to my todo"*\n📚 **Courses** — *"What courses are available?"*`
+    const reply = `I'm here to help! Try:\n\n📝 **Practice** — *"Quiz me on GSS 112"*\n📖 **Explain** — *"Explain citizenship"*\n🗺️ **Roadmap** — *"Create a roadmap for this semester"*\n🗓️ **Key dates** — *"When do my exams start?"*\n📋 **Tod** — *"Add review notes to my todo"*\n📚 **Courses** — *"What courses are available?"*`
     if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
     return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
   } catch (error) {
