@@ -74,7 +74,7 @@ function ContributionGraph({ days }) {
   return (
     <div className="mt-3">
       <div className="overflow-x-auto pb-1">
-        <div className="flex w-max flex-col gap-1.5">
+        <div className="flex w-full flex-col gap-1.5" style={{ minWidth: cols.length * 15 }}>
           <div className="relative h-3.5">
             {monthLabels.map((m, i) => (
               <span key={i} className="absolute text-[10px] font-semibold text-muted-foreground" style={{ left: `${(m.col / Math.max(cols.length, 1)) * 100}%` }}>{m.label}</span>
@@ -82,16 +82,16 @@ function ContributionGraph({ days }) {
           </div>
           <div className="flex gap-1">
             {cols.map((col, wi) => (
-              <div key={wi} className="flex flex-col gap-1">
+              <div key={wi} className="flex flex-1 flex-col gap-1">
                 {col.map((cell, di) => (
                   <span
                     key={di}
                     title={`${fmtN(cell.count)} contribution${cell.count === 1 ? '' : 's'} · ${fmtDate(cell.date)}`}
-                    className={`size-[11px] shrink-0 rounded-[3px] sm:size-3 lg:size-4 ${LEVEL_CLS[levelOf(cell.count)]}`}
+                    className={`aspect-square w-full rounded-[3px] ${LEVEL_CLS[levelOf(cell.count)]}`}
                   />
                 ))}
                 {Array.from({ length: 7 - col.length }).map((_, i) => (
-                  <span key={`f${i}`} className="size-[11px] shrink-0 rounded-[3px] bg-transparent sm:size-3 lg:size-4" />
+                  <span key={`f${i}`} className="aspect-square w-full rounded-[3px] bg-transparent" />
                 ))}
               </div>
             ))}
