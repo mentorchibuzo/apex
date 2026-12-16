@@ -74,7 +74,7 @@ function ContributionGraph({ days }) {
   return (
     <div className="mt-3">
       <div className="overflow-x-auto pb-1">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-1.5" style={{ minWidth: cols.length * 15 }}>
+        <div className="mx-auto flex w-full flex-col gap-1.5" style={{ minWidth: cols.length * 15 }}>
           <div className="relative h-3.5">
             {monthLabels.map((m, i) => (
               <span key={i} className="absolute text-[10px] font-semibold text-muted-foreground" style={{ left: `${(m.col / Math.max(cols.length, 1)) * 100}%` }}>{m.label}</span>
@@ -82,7 +82,7 @@ function ContributionGraph({ days }) {
           </div>
           <div className="flex gap-[3px]">
             {cols.map((col, wi) => (
-              <div key={wi} className="flex flex-1 flex-col gap-[3px] lg:gap-1.5">
+              <div key={wi} className="flex flex-1 flex-col gap-[3px] lg:gap-2">
                 {col.map((cell, di) => (
                   <span
                     key={di}
@@ -240,32 +240,44 @@ export default function ContributorsPage() {
           <div className="min-w-0 max-w-xl">
             <h1 className="text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">Build knowledge together.</h1>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {isContributor ? (
-              <>
-                <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-extrabold text-emerald-600">
-                  <CheckCircle2 className="size-3.5" /> Contributor
-                </span>
-                <Link href="/contribute" className={pillBtn}>
-                  Workspace <ArrowRight className="size-3.5" />
-                </Link>
-              </>
-            ) : user ? (
-              <button onClick={apply} disabled={applyBusy} className={pillBtn}>
-                {applyBusy ? <Loader2 className="size-3.5 animate-spin" /> : <>Apply to contribute <ArrowRight className="size-3.5" /></>}
-              </button>
-            ) : (
-              <Link href="/auth?next=/contributors" className={pillBtn}>
-                Sign in to apply <ArrowRight className="size-3.5" />
+          {isContributor && (
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-extrabold text-emerald-600">
+                <CheckCircle2 className="size-3.5" /> Contributor
+              </span>
+              <Link href="/contribute" className={pillBtn}>
+                Workspace <ArrowRight className="size-3.5" />
               </Link>
-            )}
-          </div>
+            </div>
+          )}
         </div>
         {!!err && <p className="mt-2 text-xs font-semibold text-red-500">{err}</p>}
-        {!isContributor && (
-          <p className="mt-2 text-[11px] text-muted-foreground">Applications are auto-accepted for now — editor access unlocks instantly.</p>
-        )}
       </header>
+
+      {/* First-time visitors: apply first — auto-accepted, you're in. */}
+      {!isContributor && (
+        <section className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4 sm:p-5">
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-extrabold">Apply as a contributor</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+              {user
+                ? 'Auto-accepted for now — one tap unlocks editor access so you can start submitting right away.'
+                : 'Sign in first, then apply — auto-accepted for now, editor access unlocks instantly.'}
+            </p>
+          </div>
+          {user ? (
+            <button onClick={apply} disabled={applyBusy}
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60">
+              {applyBusy ? <Loader2 className="size-4 animate-spin" /> : <>Apply to contribute <ArrowRight className="size-4" /></>}
+            </button>
+          ) : (
+            <Link href="/auth?next=/contributors"
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98]">
+              Sign in to apply <ArrowRight className="size-4" />
+            </Link>
+          )}
+        </section>
+      )}
 
       {/* Activity — GitHub-style graph with compact stats */}
       <section className="rounded-2xl border bg-card p-4 sm:p-5">
