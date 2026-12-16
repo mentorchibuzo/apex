@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { use } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { isAdmin, getToken } from '@/lib/auth'
+import { isAdmin, getToken, clearUser } from '@/lib/auth'
 import { ArrowLeft, Activity, Users, Smartphone, Monitor, RefreshCw, Download, Clock, Layers, MousePointerClick, Eye, Zap, TrendingUp } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -38,8 +38,15 @@ export default function MetricDetailPage({ params }) {
     setLoading(true)
     const t = getToken()
     fetch(`/api/admin/dashboard/${metric}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} })
-      .then(r => r.json())
-      .then(d => { setData(d); setLoading(false) })
+      .then(r => {
+        if (r.status === 401 || r.status === 403) {
+          clearUser()
+          router.replace(`/auth?next=/admin/analytics/${metric}`)
+          return null
+        }
+        return r.json()
+      })
+      .then(d => { if (d) setData(d); setLoading(false) })
       .catch(() => setLoading(false))
   }, [metric])
 
@@ -48,7 +55,7 @@ export default function MetricDetailPage({ params }) {
   if (!data && loading) return (
     <div className="flex min-h-dvh flex-col bg-background">
       <Header metric={metric} Icon={Icon} />
-      <div className="mx-auto w-full max-w-5xl space-y-3 px-3 pt-3 lg:max-w-none lg:px-8 lg:pt-6">
+      <div className="mx-auto w-full max-w-5xl space-y-3 px-3 pt-3 lg:max-w-none lg:pt-6 sm:pl-[104px] sm:pr-6 lg:pl-32 lg:pr-8">
         <Skeleton className="h-8 w-48 rounded-lg" />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
@@ -61,7 +68,7 @@ export default function MetricDetailPage({ params }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background pb-24">
       <Header metric={metric} Icon={Icon} />
-      <div className="mx-auto w-full max-w-5xl space-y-4 px-3 pt-3 lg:max-w-none lg:px-8 lg:pt-6">
+      <div className="mx-auto w-full max-w-5xl space-y-4 px-3 pt-3 lg:max-w-none lg:pt-6 sm:pl-[104px] sm:pr-6 lg:pl-32 lg:pr-8">
         {metric === 'overview' && <OverviewDetail data={data} />}
         {metric === 'pwa' && <PWADetail data={data} />}
         {metric === 'refreshes' && <RefreshesDetail data={data} />}
@@ -80,7 +87,7 @@ export default function MetricDetailPage({ params }) {
 
 function Header({ metric, Icon }) {
   return (
-    <header className="sticky top-0 z-50 flex items-center gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-50 flex items-center gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:pl-28 lg:pl-32">
       <Link href="/admin" className="flex size-9 items-center justify-center rounded-lg hover:bg-muted">
         <ArrowLeft className="size-4" />
       </Link>

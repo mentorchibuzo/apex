@@ -7,7 +7,7 @@ import { UserAvatarImage, VerifiedTick } from '@/components/UserAvatar';
 
 export default function TopBar({ user, unread = 0, onAvatar, title = 'Apex', showBack = false, onBack }) {
   return (
-    <header className="sticky top-0 z-40 flex items-center gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-40 flex items-center gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:pl-24">
       {showBack ? (
         <button onClick={onBack} aria-label="Go back" className="flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-muted">
           <ChevronLeft className="size-5" />

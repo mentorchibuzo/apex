@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Users, UserPlus, Download, Share2, ClipboardList, PlayCircle, Layers, Search, FileText, AlertTriangle, Eye, ChevronRight, Inbox, ShieldCheck, Smartphone, Clock, CalendarDays } from 'lucide-react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, BarChart, Bar, Legend } from 'recharts'
-import { isAdmin, getToken } from '@/lib/auth'
+import { isAdmin, getToken, clearUser } from '@/lib/auth'
 
 function Card({ children, className = '' }) {
   return <div className={`rounded-2xl border bg-card p-4 ${className}`}>{children}</div>
@@ -91,6 +91,13 @@ export default function AnalyticsHubPage() {
     if (range === 'custom') url = `/api/analytics?from=${from}&to=${to}`
     fetch(url, { headers: t ? { Authorization: `Bearer ${t}` } : {} })
       .then(async r => {
+        if (r.status === 401 || r.status === 403) {
+          // Stale/expired session (the client admin flag can outlive the
+          // JWT): clear it and bounce to sign-in, returning here after.
+          clearUser()
+          router.replace('/auth?next=/admin/analytics')
+          return
+        }
         const d = await r.json().catch(() => ({}))
         if (!r.ok) throw new Error(d.error || `Failed (${r.status})`)
         setData(d)
@@ -135,7 +142,7 @@ export default function AnalyticsHubPage() {
   const applyPreset = (r) => { setRange(r); setError('') }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4 lg:max-w-none lg:px-8 lg:pt-6">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-6">
       <div className="flex items-center gap-2">
         <Link href="/admin" aria-label="Back to admin" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
         <div className="min-w-0 flex-1">

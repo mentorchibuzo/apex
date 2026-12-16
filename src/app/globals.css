@@ -520,8 +520,12 @@ html, body { overflow-x: hidden; max-width: 100vw; }
 }
 .page { min-height: 100dvh; background: var(--an-bg); color: var(--an-text); }
 .page-inner { max-width: 960px; margin: 0 auto; padding: 20px 16px 96px; display: flex; flex-direction: column; gap: 12px; }
+@media (min-width: 640px) {
+  /* Clear the fixed 80px PC sidebar (NavBar sm:w-20). */
+  .page-inner { padding-left: 112px; padding-right: 24px; }
+}
 @media (min-width: 1024px) {
-  .page-inner { max-width: none; padding: 24px 32px 96px; }
+  .page-inner { max-width: none; padding: 24px 32px 96px 128px; }
   .chart-box { height: 300px; }
 }
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }

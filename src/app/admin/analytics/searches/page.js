@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Search, AlertTriangle } from 'lucide-react'
-import { isAdmin, getToken } from '@/lib/auth'
+import { isAdmin, getToken, clearUser } from '@/lib/auth'
 
 function Card({ children }) {
   return <div className="rounded-2xl border bg-card p-4">{children}</div>
@@ -34,6 +34,11 @@ export default function SearchesPage() {
     const t = getToken()
     fetch(`/api/analytics?range=${range}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} })
       .then(async r => {
+        if (r.status === 401 || r.status === 403) {
+          clearUser()
+          router.replace('/auth?next=/admin/analytics/searches')
+          return
+        }
         const d = await r.json().catch(() => ({}))
         if (!r.ok) throw new Error(d.error || `Failed (${r.status})`)
         setData(d)
@@ -43,7 +48,7 @@ export default function SearchesPage() {
   }, [range, router])
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4 lg:max-w-none lg:px-8 lg:pt-6">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-6">
       <div className="flex items-center gap-2">
         <Link href="/admin/analytics" aria-label="Back to stats" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
         <div className="min-w-0 flex-1">
