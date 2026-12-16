@@ -60,7 +60,7 @@ export function BookCover({ item }) {
 
 export default function BookGrid({ items }) {
   return (
-    <div className="grid grid-cols-2 gap-x-5 gap-y-6">
+      <div className="grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
       {(items || []).map((item) => {
         const href = bookHref(item)
         const pdfUrl = item.kind === 'pdf' && (item.url || item.href) && /^https?:\/\//.test(item.url || item.href)

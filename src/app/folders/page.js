@@ -1171,7 +1171,7 @@ function FoldersInner() {
   const gamesHref = '/games'
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3 px-4 pb-28 pt-6">
+    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3 px-4 pb-28 pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pb-10 lg:pt-8">
       <div className="flex items-center gap-2">
         {catFilter ? (
           <button onClick={() => setCatFilter(null)} aria-label="Back" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></button>
@@ -1240,7 +1240,7 @@ function FoldersInner() {
           {catFilter === 'pdf' ? (
             <BookGrid items={catFiles.map(n => ({ ...n, kind: 'pdf' }))} />
           ) : (
-            <div className={view === 'grid' ? 'grid grid-cols-2 gap-2' : 'divide-y divide-border'}>
+            <div className={view === 'grid' ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6' : 'divide-y divide-border'}>
               {catFiles.map(n => (
                 <FileRow key={n.id} node={n} view={view} selectMode={false} checked={false} pinned={isPinned(n.id)}
                   onToggle={() => {}} onMenu={() => setMenuNode(n)} onDetails={() => setDetailsNode(n)} onPlay={playNode} onRead={(node) => setReadingNode(node)} />
@@ -1255,7 +1255,7 @@ function FoldersInner() {
             <section className="space-y-2">
               <h2 className="px-1 text-sm font-bold text-muted-foreground">Categories</h2>
               <div className="rounded-2xl bg-muted/60 p-3">
-                <div className="grid grid-cols-4 gap-x-2 gap-y-4">
+                <div className="grid grid-cols-4 gap-x-2 gap-y-4 sm:grid-cols-8">
                   {CATS.map(c => (
                     <button key={c.id} onClick={() => setCatFilter(c.id)} className="flex flex-col items-center gap-1.5 text-center hover:opacity-80">
                       <span className={`flex size-12 shrink-0 items-center justify-center rounded-full ${c.tint}`}><c.Icon className="size-6" /></span>
@@ -1276,7 +1276,7 @@ function FoldersInner() {
                 <p className="text-xs text-muted-foreground">{canWrite ? 'Create a folder, upload, or save study content here. Uploads are public by default and appear in Search.' : 'Nothing here yet.'}</p>
               </div>
             ) : (
-              <div className={view === 'grid' ? 'grid grid-cols-2 gap-2' : 'divide-y divide-border'}>
+              <div className={view === 'grid' ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6' : 'divide-y divide-border'}>
                 {[...folders, ...files].map(n => (
                   n.kind === 'folder' ? (
                     <FolderRow key={n.id} node={n} view={view} selectMode={selectMode} checked={selected.includes(n.id)}
@@ -1317,8 +1317,8 @@ function FoldersInner() {
       )}
 
       {selected.length > 0 && (
-        <div className="fixed inset-x-0 bottom-20 z-40 mx-auto flex w-full max-w-md items-center gap-2 px-4">
-          <div className="flex w-full items-center gap-1.5 rounded-2xl border bg-background p-2 shadow-xl">
+        <div className="fixed inset-x-0 bottom-20 z-40 mx-auto flex w-full max-w-md items-center gap-2 px-4 sm:pl-28 sm:pr-6 lg:bottom-6 lg:max-w-none lg:pl-32 lg:pr-8">
+          <div className="flex w-full items-center gap-1.5 rounded-2xl border bg-background p-2 shadow-xl lg:mx-auto lg:max-w-xl">
             <span className="px-1 text-xs font-bold">{selected.length}</span>
             {canWrite && <button onClick={() => { setMoveTargets(data.children.filter(c => selected.includes(c.id))); setMoveBrowseId(currentId); loadMoveBrowse(currentId) }} className="rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold">Move</button>}
             {canWrite && <button onClick={() => doCopy(selected)} className="rounded-lg bg-muted px-2.5 py-1.5 text-xs font-bold">Copy</button>}
@@ -1330,7 +1330,7 @@ function FoldersInner() {
       )}
 
       {canWrite && !catFilter && (
-        <div className="fixed inset-x-0 bottom-36 z-40 mx-auto flex w-full max-w-md justify-end px-4">
+        <div className="fixed inset-x-0 bottom-36 z-40 mx-auto flex w-full max-w-md justify-end px-4 sm:pl-28 sm:pr-6 lg:bottom-6 lg:max-w-none lg:pl-32 lg:pr-8">
           <button onClick={() => setNewOpen(true)} aria-label="New" className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90">
             <Plus className="size-5" />
           </button>
@@ -1572,7 +1572,7 @@ function FoldersInner() {
 
       {noteOpen && (
         <div className="fixed inset-0 z-[60] overflow-y-auto bg-background">
-          <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col px-4 pb-4 pt-4">
+          <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col px-4 pb-4 pt-4 lg:max-w-4xl lg:px-8 lg:pt-6">
             <div className="mb-3 flex items-center gap-1">
               <button onClick={() => setNoteOpen(false)} aria-label="Close" className="flex size-8 shrink-0 items-center justify-center rounded-lg hover:bg-muted"><X className="size-4" /></button>
               <h2 className="min-w-0 flex-1 truncate text-base font-black">New note</h2>
