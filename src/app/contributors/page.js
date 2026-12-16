@@ -48,7 +48,7 @@ function ContributionGraph({ days }) {
     const byDay = new Map((days || []).map(d => [d.date, d.count]))
     const today = new Date(); today.setHours(0, 0, 0, 0)
     const start = new Date(today)
-    start.setDate(start.getDate() - (26 * 7 - 1))
+    start.setDate(start.getDate() - (52 * 7 - 1))
     start.setDate(start.getDate() - start.getDay()) // back to Sunday
     const cols = []
     let total = 0
@@ -74,7 +74,7 @@ function ContributionGraph({ days }) {
   return (
     <div className="mt-3">
       <div className="overflow-x-auto pb-1">
-        <div className="inline-flex min-w-full flex-col gap-1.5">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-1.5" style={{ minWidth: cols.length * 15 }}>
           <div className="relative h-3.5">
             {monthLabels.map((m, i) => (
               <span key={i} className="absolute text-[10px] font-semibold text-muted-foreground" style={{ left: `${(m.col / Math.max(cols.length, 1)) * 100}%` }}>{m.label}</span>
@@ -82,16 +82,16 @@ function ContributionGraph({ days }) {
           </div>
           <div className="flex gap-[3px]">
             {cols.map((col, wi) => (
-              <div key={wi} className="flex flex-col gap-[3px]">
+              <div key={wi} className="flex flex-1 flex-col gap-[3px] lg:gap-1.5">
                 {col.map((cell, di) => (
                   <span
                     key={di}
                     title={`${fmtN(cell.count)} contribution${cell.count === 1 ? '' : 's'} · ${fmtDate(cell.date)}`}
-                    className={`size-[11px] shrink-0 rounded-[3px] sm:size-3 ${LEVEL_CLS[levelOf(cell.count)]}`}
+                    className={`aspect-square w-full rounded-[3px] ${LEVEL_CLS[levelOf(cell.count)]}`}
                   />
                 ))}
                 {Array.from({ length: 7 - col.length }).map((_, i) => (
-                  <span key={`f${i}`} className="size-[11px] shrink-0 rounded-[3px] bg-transparent sm:size-3" />
+                  <span key={`f${i}`} className="aspect-square w-full rounded-[3px] bg-transparent" />
                 ))}
               </div>
             ))}
@@ -100,7 +100,7 @@ function ContributionGraph({ days }) {
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3">
         <p className="text-[11px] text-muted-foreground">
-          <span className="font-bold text-foreground">{fmtN(total)}</span> contribution{total === 1 ? '' : 's'} in the last 6 months
+          <span className="font-bold text-foreground">{fmtN(total)}</span> contribution{total === 1 ? '' : 's'} in the last year
         </p>
         <p className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
           Less
@@ -239,9 +239,6 @@ export default function ContributorsPage() {
         <div className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div className="min-w-0 max-w-xl">
             <h1 className="text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">Build knowledge together.</h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-              Quality learning resources for every student — pick a task, contribute, get recognized.
-            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {isContributor ? (

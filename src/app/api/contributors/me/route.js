@@ -34,11 +34,11 @@ export async function GET(request) {
       mats.find(mine).project({ createdAt: 1 }).toArray().catch(() => []),
     ])
 
-    // Contribution activity (GitHub-style): uploads per day, last 182 days.
+    // Contribution activity (GitHub-style): uploads per day, last 364 days.
     // createdAt is an ISO string on API uploads but a Date on seeded docs —
     // bucket in JS so both count.
     const dayCounts = {}
-    const cutoff = Date.now() - 182 * 86400000
+    const cutoff = Date.now() - 364 * 86400000
     for (const d of activityDocs) {
       const t = new Date(d.createdAt).getTime()
       if (!Number.isFinite(t) || t < cutoff) continue
