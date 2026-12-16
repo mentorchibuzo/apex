@@ -100,11 +100,11 @@ function TodoPanel({ todos, setTodos, onClose }) {
 function ChatPanel({ messages, loading, input, setInput, send, listRef, inputRef, actionsBar }) {
   return (
     <>
-      <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+      <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4 lg:px-10 lg:py-6">
         {messages.map((m, i) => (
           <Fragment key={i}>
           <div className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed lg:max-w-[75%] lg:px-5 lg:py-3 lg:text-[15px] ${
               m.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted/70 text-foreground'
             }`}>
               <div className="[&_strong]:font-semibold whitespace-pre-wrap">
@@ -113,7 +113,7 @@ function ChatPanel({ messages, loading, input, setInput, send, listRef, inputRef
             </div>
           </div>
           {m.role !== 'user' && Array.isArray(m.blocks) && m.blocks.length > 0 && (
-            <div className="mt-2">
+            <div className="mt-2 lg:max-w-[75%]">
               <ApexBlocks blocks={m.blocks} onSend={send} />
             </div>
           )}
@@ -121,7 +121,7 @@ function ChatPanel({ messages, loading, input, setInput, send, listRef, inputRef
         ))}
         {loading && (
           <div className="flex justify-start">
-            <div className="max-w-[85%] rounded-2xl bg-muted/70 px-4 py-3">
+            <div className="max-w-[85%] rounded-2xl bg-muted/70 px-4 py-3 lg:max-w-[75%]">
               <div className="flex items-center gap-1.5">
                 <div className="size-2 animate-bounce rounded-full bg-muted-foreground/40" style={{ animationDelay: '0ms' }} />
                 <div className="size-2 animate-bounce rounded-full bg-muted-foreground/40" style={{ animationDelay: '150ms' }} />
@@ -134,14 +134,14 @@ function ChatPanel({ messages, loading, input, setInput, send, listRef, inputRef
 
       {actionsBar}
 
-      <div className="flex shrink-0 items-center gap-2 border-t p-3">
+      <div className="flex shrink-0 items-center gap-2 border-t p-3 lg:px-10 lg:py-4">
         <input
           ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
           placeholder="Ask Alex anything..."
-          className="flex-1 rounded-xl border bg-muted/50 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/60 focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+          className="flex-1 rounded-xl border bg-muted/50 px-4 py-2.5 text-sm outline-none placeholder:text-muted-foreground/60 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 lg:py-3 lg:text-[15px]"
           disabled={loading}
         />
         <button
@@ -270,7 +270,7 @@ export default function AlexChat({ fullPage }) {
   if (fullPage) {
     const openTodos = todos.filter(t => !t.done).length;
     const actionsBar = (
-      <div className="flex shrink-0 gap-2 overflow-x-auto px-5 pb-1 pt-3">
+      <div className="flex shrink-0 gap-2 overflow-x-auto px-5 pb-1 pt-3 lg:px-10">
         <button
           onClick={() => send('Quiz me with a timer')}
           disabled={loading}
@@ -296,8 +296,8 @@ export default function AlexChat({ fullPage }) {
       <>
         <QuizModal quiz={quiz} onClose={(result) => { setQuiz(null); if (result) send(`/answered ${result.selected} on ${result.courseCode} (${result.correct ? 'correct' : 'wrong'}, correct was ${result.correctAnswer})`); }} />
         {showTodos && <TodoPanel todos={todos} setTodos={setTodos} onClose={() => setShowTodos(false)} />}
-        <div className="mx-auto flex h-dvh w-full max-w-2xl flex-col pb-4">
-          <div className="flex shrink-0 items-center gap-3 border-b px-5 py-3.5">
+        <div className="mx-auto flex h-dvh w-full max-w-2xl flex-col pb-4 lg:max-w-none">
+          <div className="flex shrink-0 items-center gap-3 border-b px-5 py-3.5 lg:px-10">
             <Link href="/" className="flex size-9 items-center justify-center rounded-xl hover:bg-muted transition-colors" aria-label="Back home">
               <ArrowLeft className="size-5 text-muted-foreground" />
             </Link>
