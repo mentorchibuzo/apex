@@ -12,7 +12,7 @@ const HIDDEN_ROUTES = ['/auth'];
 
 // Single-segment static routes — anything else single-segment that looks
 // like a course code (cyb201, gss212) is a centralized course page.
-const STATIC_FIRST = new Set(['plan', 'games', 'practice', 'alex', 'auth', 'contribute', 'courses', 'departments', 'dm', 'feed', 'folders', 'groups', 'leaderboard', 'logout', 'messages', 'notifications', 'profile', 'races', 'read', 'search', 'settings', 'streak', 'wallet', 'admin', '__']);
+const STATIC_FIRST = new Set(['plan', 'games', 'practice', 'alex', 'auth', 'contribute', 'contributors', 'courses', 'departments', 'dm', 'feed', 'folders', 'groups', 'leaderboard', 'logout', 'messages', 'notifications', 'profile', 'races', 'read', 'search', 'settings', 'streak', 'wallet', 'admin', '__']);
 
 function isCoursePath(pathname) {
   const segs = String(pathname || '').split('/').filter(Boolean)
@@ -41,6 +41,7 @@ const routeMap = {
   '/wallet': '/wallet',
   '/streak': '/streak',
   '/contribute': '/contribute',
+  '/contributors': '/contributors',
   '/settings': '/settings',
   '/admin': '/admin',
 };
@@ -63,6 +64,7 @@ const DETAIL_TITLES = {
   '/wallet': ['Wallet', '/'],
   '/streak': ['Streak', '/'],
   '/contribute': ['Contributor', '/'],
+  '/contributors': ['Contributors', '/'],
   '/settings': ['Settings', '/'],
   '/admin': ['Admin', '/'],
   '/notifications': ['Notifications', '/'],

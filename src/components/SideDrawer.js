@@ -54,12 +54,12 @@ export default function SideDrawer({ open, user, coins, onClose }) {
 
         <nav className="mt-4 space-y-1">
           {isContributor(user) ? (
-            <Link href="/contribute" onClick={onClose} className="flex items-center gap-3 rounded-xl bg-primary/10 px-3 py-2.5 text-sm font-bold text-primary">
+            <Link href="/contributors" onClick={onClose} className="flex items-center gap-3 rounded-xl bg-primary/10 px-3 py-2.5 text-sm font-bold text-primary">
               <PenLine className="size-4 shrink-0" />
-              Contributor
+              Apex Contributors
             </Link>
           ) : !!user ? (
-            <Link href="/contribute" onClick={onClose} className="flex items-center gap-3 rounded-xl bg-primary/10 px-3 py-2.5 text-sm font-bold text-primary">
+            <Link href="/contributors" onClick={onClose} className="flex items-center gap-3 rounded-xl bg-primary/10 px-3 py-2.5 text-sm font-bold text-primary">
               <PenLine className="size-4 shrink-0" />
               Become a contributor
             </Link>
