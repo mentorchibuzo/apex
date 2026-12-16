@@ -103,6 +103,432 @@ function getSession(email) {
   return sessions.get(email)
 }
 
+// ---------- Agent tools: real abilities, not pattern matching ----------
+// The model calls these via OpenRouter function-calling; results feed back
+// into the reply. Everything runs server-side against our own DB.
+
+const TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'search_library',
+      description: 'Search the Apex study bank (videos, notes, PDFs, theory Q&A) for anything. Use this to pull real materials instead of guessing.',
+      parameters: { type: 'object', properties: { query: { type: 'string', description: 'What to search for, e.g. "photosynthesis" or "COS 202 arrays"' } }, required: ['query'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_topic_content',
+      description: 'Pull the actual study content (key points, theory questions, notes) for a course topic. Ground explanations in this, never invent facts the bank already has.',
+      parameters: { type: 'object', properties: { courseCode: { type: 'string', description: 'e.g. "PHY 102", "CYB 201"' }, topic: { type: 'string', description: 'Topic title or keywords' } }, required: ['courseCode'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'fetch_quiz_question',
+      description: 'Fetch a REAL past question from the bank for a timed quiz. Always use this for quizzes — never invent questions.',
+      parameters: { type: 'object', properties: { courseCode: { type: 'string', description: 'e.g. "GSS 112"' }, topic: { type: 'string', description: 'Optional topic to narrow down' } }, required: ['courseCode'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'manage_todos',
+      description: 'Manage the student todo list: add an item, list open items, mark one done by its number, or clear completed.',
+      parameters: { type: 'object', properties: { action: { type: 'string', enum: ['add', 'list', 'done', 'clear'] }, text: { type: 'string', description: 'Todo text for add' }, index: { type: 'number', description: 'Todo number for done (from list)' } }, required: ['action'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_my_progress',
+      description: 'See how the student is doing: completions per course and open todos. Use it to personalize guidance ("you\'ve done 12 in CYB 201, weak in...").',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_courses',
+      description: 'List available course codes and titles in the bank.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_my_courses',
+      description: "List the STUDENT'S OWN courses from their study plan (codes, titles, topic counts). Call this first whenever they say 'my course' without naming one.",
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browse_questions',
+      description: 'Pull a set of real bank questions for a course (optionally narrowed by topic keywords). Use to show past questions or build practice sets.',
+      parameters: { type: 'object', properties: { courseCode: { type: 'string' }, topic: { type: 'string' }, limit: { type: 'number' } }, required: ['courseCode'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'predict_questions',
+      description: 'Predict likely exam questions for a course/topic, grounded in past bank questions and key concepts. Returns a numbered prediction list.',
+      parameters: { type: 'object', properties: { courseCode: { type: 'string' }, topic: { type: 'string' }, count: { type: 'number' } }, required: ['courseCode'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'save_generated',
+      description: 'STORE content you just generated (lesson, flashcards, study plan, quiz, notes) into the student\'s personal generated library, when they ask to keep/save/store it. Pass the content as payload.',
+      parameters: { type: 'object', properties: { kind: { type: 'string', enum: ['lesson', 'flashcards', 'plan', 'quiz', 'notes', 'table', 'checklist', 'code'] }, title: { type: 'string' }, courseCode: { type: 'string' }, topic: { type: 'string' }, payload: { type: 'object', description: 'The generated content to store (lesson text, flashcards, study plan, etc.)' } }, required: ['kind', 'title', 'payload'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_generated_content',
+      description: 'List what you previously saved for this student (titles, kinds, dates).',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_generated_content',
+      description: 'Pull back one full saved item by id so you can show, quiz on, or extend it.',
+      parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    },
+  },
+]
+
+function escapeRegExp(s) {
+  return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+async function toolSearchLibrary(args) {
+  const words = String(args?.query || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2)
+  if (!words.length) return { text: 'No search terms.' }
+  const rx = new RegExp(words.map(escapeRegExp).join('|'), 'i')
+  const [videos, readings, theory] = await Promise.all([
+    getCollection('videos').then(c => c.find({ title: rx }).limit(5).toArray()).catch(() => []),
+    getCollection('readings').then(c => c.find({ title: rx }).limit(5).toArray()).catch(() => []),
+    getCollection('theory_references').then(c => c.find({ $or: [{ question: rx }, { keywords: rx }] }).limit(5).toArray()).catch(() => []),
+  ])
+  const out = {
+    videos: videos.map(v => ({ title: v.title, courseCode: v.courseCode || null, url: v.url || null })),
+    notes: readings.map(r => ({ title: r.title, courseCode: r.courseCode || null })),
+    theory: theory.map(t => ({ question: t.question, courseCode: t.courseCode || null })),
+  }
+  const n = out.videos.length + out.notes.length + out.theory.length
+  if (!n) return { text: `Nothing in the bank matches "${args.query}".` }
+  return { text: JSON.stringify(out) }
+}
+
+async function toolTopicContent(args) {
+  const raw = String(args?.courseCode || '')
+  const courseCode = normalizeCourse(raw) || raw.trim().toUpperCase()
+  const topic = String(args?.topic || '').toLowerCase()
+  const toks = topic.split(/[^a-z0-9]+/).filter(w => w.length > 2)
+  const refsCol = await getCollection('theory_references')
+  let refs = await refsCol.find({ courseCode }).toArray().catch(() => [])
+  if (toks.length) {
+    refs = refs.filter(r => {
+      const hay = `${r.question || ''} ${(r.mainConcepts || []).join(' ')} ${(r.keywords || []).join(' ')}`.toLowerCase()
+      return toks.some(t => hay.includes(t))
+    })
+  }
+  const readingsCol = await getCollection('readings')
+  let readings = await readingsCol.find({ courseCode }).limit(20).toArray().catch(() => [])
+  if (toks.length) {
+    readings = readings.filter(r => toks.some(t => String(r.title || '').toLowerCase().includes(t)))
+  }
+  const keyPoints = [...new Set(refs.flatMap(r => r.mainConcepts || []))].slice(0, 10)
+  const out = {
+    courseCode,
+    topic: args?.topic || null,
+    keyPoints,
+    questions: refs.slice(0, 8).map(r => r.question),
+    markingHints: refs.slice(0, 5).map(r => String(r.referenceAnswer || '').slice(0, 600)).filter(Boolean),
+    readings: readings.slice(0, 3).map(r => ({ title: r.title, excerpt: String(r.content || '').slice(0, 800) })),
+  }
+  if (!keyPoints.length && !out.questions.length && !out.readings.length) {
+    return { text: `No bank content for ${courseCode}${topic ? ` on "${args.topic}"` : ''}.` }
+  }
+  return { text: JSON.stringify(out) }
+}
+
+async function toolMyCourses(ctx) {
+  if (!ctx?.user) return { text: 'The student is not signed in — ask which course they mean, or list the bank with list_courses.' }
+  try {
+    const base = getBaseUrl();
+    const r = await fetch(`${base}/api/plans?email=${encodeURIComponent(ctx.user.email)}`, { cache: 'no-store' });
+    const p = await r.json().catch(() => null);
+    if (!p?.supported || !Array.isArray(p.courses) || !p.courses.length) return { text: 'Could not load the study plan.' };
+    const mine = p.courses.map(c => ({ code: c.code, title: c.title || '', topics: (c.topics || []).length }));
+    return { text: JSON.stringify(mine) };
+  } catch {
+    return { text: 'Could not load the study plan right now.' };
+  }
+}
+
+async function toolBrowseQuestions(args) {
+  const raw = String(args?.courseCode || '');
+  const courseCode = normalizeCourse(raw) || raw.trim().toUpperCase();
+  if (!courseCode) return { text: 'Which course?' };
+  const topic = String(args?.topic || '').toLowerCase();
+  const toks = topic.split(/[^a-z0-9]+/).filter(w => w.length > 2);
+  const limit = Math.min(Math.max(Number(args?.limit) || 10, 1), 20);
+  const col = await getCollection('questions');
+  let docs = await col.find({ courseCode }).limit(60).toArray().catch(() => []);
+  if (toks.length) {
+    docs = docs.filter(d => toks.some(t => String(d.question || '').toLowerCase().includes(t)));
+  }
+  docs = docs.slice(0, limit);
+  if (!docs.length) return { text: `No bank questions for ${courseCode}${topic ? ` on "${args.topic}"` : ''}.` };
+  const out = docs.map((d, i) => ({
+    n: i + 1,
+    question: d.question,
+    options: d.options || null,
+    correctAnswer: d.correctAnswer || null,
+    section: d.section || null,
+  }));
+  return { text: JSON.stringify({ courseCode, count: out.length, questions: out }) };
+}
+
+async function toolPredict(args) {
+  const raw = String(args?.courseCode || '');
+  const courseCode = normalizeCourse(raw) || raw.trim().toUpperCase();
+  if (!courseCode) return { text: 'Which course should I predict for?' };
+  const topic = String(args?.topic || '');
+  const count = Math.min(Math.max(Number(args?.count) || 5, 1), 10);
+  const col = await getCollection('questions');
+  const past = await col.find({ courseCode }).limit(15).toArray().catch(() => []);
+  const refs = await getCollection('theory_references').then(c => c.find({ courseCode }).toArray()).catch(() => []);
+  const pastCtx = past.slice(0, 12).map((d, i) => `${i + 1}. ${d.question}`).join('\n');
+  const conceptCtx = [...new Set(refs.flatMap(r => r.mainConcepts || []))].slice(0, 15).join('; ');
+  if (!pastCtx && !conceptCtx) return { text: `No bank data for ${courseCode} — I can't ground predictions. Teach it generally instead?` };
+  const prompt = `You are an exam prediction expert for Nigerian university exams. Course: ${courseCode}${topic ? `, focus topic: ${topic}` : ''}.\n\nPast exam questions:\n${pastCtx || '(none)'}\n\nKey concepts in the bank:\n${conceptCtx || '(none)'}\n\nPredict exactly ${count} likely exam questions. Mix formats: some MCQ (with 4 options + correct letter + one-line why), some short-answer/theory. Number them, add a marks hint each. Base them on the patterns above, covering high-frequency areas first. Keep the whole thing tight.`;
+  const out = await queryAI([{ role: 'user', content: prompt }]).catch(() => null);
+  if (!out) return { text: 'Prediction engine busy — try again in a bit.' };
+  return { text: out };
+}
+
+async function toolSaveGenerated(args, ctx) {
+  if (!ctx?.user) return { text: 'The student is not signed in — generated content needs an account to save to.' };
+  const kinds = new Set(['lesson', 'flashcards', 'plan', 'quiz', 'notes', 'table', 'checklist', 'code']);
+  const kind = String(args?.kind || 'notes');
+  const title = String(args?.title || 'Untitled').slice(0, 200);
+  if (!kinds.has(kind)) return { text: `Unknown kind "${kind}".` };
+  let payload = args?.payload ?? null;
+  try {
+    if (payload && JSON.stringify(payload).length > 60000) return { text: 'That content is too large to save — shorten it first.' };
+  } catch {
+    return { text: 'That content could not be saved.' };
+  }
+  const col = await getCollection('generated_content');
+  const doc = {
+    userEmail: ctx.user.email,
+    kind,
+    title,
+    courseCode: args?.courseCode ? String(args.courseCode) : null,
+    topic: args?.topic ? String(args.topic) : null,
+    payload,
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    const r = await col.insertOne(doc);
+    return { text: `Saved "${title}" to the generated library.`, savedId: r.insertedId.toString() };
+  } catch {
+    return { text: 'Could not save right now.' };
+  }
+}
+
+async function toolListGenerated(ctx) {
+  if (!ctx?.user) return { text: 'The student is not signed in.' };
+  const col = await getCollection('generated_content');
+  const docs = await col.find({ userEmail: ctx.user.email }).sort({ createdAt: -1 }).limit(20).toArray().catch(() => []);
+  if (!docs.length) return { text: 'Nothing saved yet — generate a lesson, plan or flashcards and ask me to keep it.' };
+  return { text: JSON.stringify(docs.map(d => ({ id: String(d._id), kind: d.kind, title: d.title, courseCode: d.courseCode, topic: d.topic, createdAt: d.createdAt }))) };
+}
+
+async function toolGetGenerated(args, ctx) {
+  if (!ctx?.user) return { text: 'The student is not signed in.' };
+  const id = String(args?.id || '');
+  if (!/^[a-f0-9]{24}$/i.test(id)) return { text: 'That id looks wrong — list the library first.' };
+  try {
+    const { ObjectId } = await import('mongodb');
+    const col = await getCollection('generated_content');
+    const doc = await col.findOne({ _id: new ObjectId(id), userEmail: ctx.user.email }).catch(() => null);
+    if (!doc) return { text: 'Nothing saved under that id.' };
+    return { text: JSON.stringify({ title: doc.title, kind: doc.kind, courseCode: doc.courseCode, topic: doc.topic, payload: doc.payload }).slice(0, 6000) };
+  } catch {
+    return { text: 'Could not pull that item.' };
+  }
+}
+
+async function toolQuiz(args, ctx) {
+  const raw = String(args?.courseCode || '')
+  const courseCode = normalizeCourse(raw) || raw.trim().toUpperCase()
+  const q = await fetchQuestion(courseCode)
+  if (!q) return { text: `No bank questions for ${courseCode}.` }
+  const optionsList = Object.entries(q.options || {}).map(([k, v]) => `${k.toUpperCase()}. ${v}`).join('\n')
+  if (ctx?.session) {
+    ctx.session.lastQuiz = { correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
+  }
+  const quizData = { id: q.id, question: q.question, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
+  return {
+    text: `QUIZ_QUESTION ${JSON.stringify({ courseCode: q.courseCode, section: q.section || null, question: q.question, options: q.options })}`,
+    quizData,
+  }
+}
+
+async function toolTodos(args, ctx) {
+  if (!ctx?.user) return { text: 'The student is not signed in — todos need an account.' }
+  const a = String(args?.action || '')
+  if (a === 'add') return { text: await handleTodoAction('add:' + String(args?.text || ''), ctx.user) || 'Todo noted.' }
+  if (a === 'done') return { text: await handleTodoAction('done:' + String(args?.index || ''), ctx.user) || 'Todo updated.' }
+  if (a === 'list') return { text: await handleTodoAction('list', ctx.user) || 'No todos.' }
+  if (a === 'clear') return { text: await handleTodoAction('clear', ctx.user) || 'Cleared.' }
+  return { text: 'Unknown todo action.' }
+}
+
+async function toolProgress(ctx) {
+  if (!ctx?.user) return { text: 'The student is not signed in — no progress to show.' }
+  const email = ctx.user.email
+  const docs = await getCollection('completions').then(c => c.find({ email }).toArray()).catch(() => [])
+  const byCourse = {}
+  for (const d of docs) {
+    const k = d.courseCode || 'General'
+    byCourse[k] = (byCourse[k] || 0) + 1
+  }
+  const todos = await getCollection('todos').then(c => c.find({ userEmail: email, done: false }).sort({ createdAt: -1 }).limit(5).toArray()).catch(() => [])
+  return { text: JSON.stringify({ totalCompletions: docs.length, byCourse, openTodos: todos.map(t => t.text) }) }
+}
+
+async function toolCourses() {
+  const all = await getCollection('courses').then(c => c.find({}).sort({ code: 1 }).toArray()).catch(() => [])
+  return { text: all.map(c => `${c.code} — ${c.title || ''}`).join('\n') || 'No courses listed.' }
+}
+
+async function executeTool(name, args, ctx) {
+  try {
+    if (name === 'search_library') return await toolSearchLibrary(args)
+    if (name === 'get_topic_content') return await toolTopicContent(args)
+    if (name === 'fetch_quiz_question') return await toolQuiz(args, ctx)
+    if (name === 'manage_todos') return await toolTodos(args, ctx)
+    if (name === 'get_my_progress') return await toolProgress(ctx)
+    if (name === 'list_courses') return await toolCourses()
+    if (name === 'get_my_courses') return await toolMyCourses(ctx)
+    if (name === 'browse_questions') return await toolBrowseQuestions(args)
+    if (name === 'predict_questions') return await toolPredict(args)
+    if (name === 'save_generated') return await toolSaveGenerated(args, ctx)
+    if (name === 'list_generated_content') return await toolListGenerated(ctx)
+    if (name === 'get_generated_content') return await toolGetGenerated(args, ctx)
+    return { text: `Unknown tool: ${name}` }
+  } catch (e) {
+    return { text: `Tool ${name} failed: ${e?.message || 'error'}` }
+  }
+}
+
+// Interactive components: ONE deeply-built widget type (Perseus-style —
+// narrow schema, strict validation, scored interaction), not a shallow
+// library. The frontend registry renders only what passes here.
+const BLOCK_TYPES = new Set(['guided_step']);
+
+const bstr = (v, max = 2000) => String(v ?? '').slice(0, max);
+
+function sanitizeBlocks(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (const b of arr.slice(0, 3)) {
+    if (!b || b.type !== 'guided_step') continue;
+    try {
+      const input = b.input || {};
+      const isNumeric = input.kind === 'numeric';
+      let node = null;
+      if (isNumeric) {
+        if (typeof input.answer !== 'number' || !Number.isFinite(input.answer)) continue;
+        node = { kind: 'numeric', answer: input.answer, ...(Number.isFinite(Number(input.tolerance)) && Number(input.tolerance) >= 0 ? { tolerance: Number(input.tolerance) } : {}) };
+      } else {
+        const options = Array.isArray(input.options) ? input.options.filter(o => typeof o === 'string').map(o => o.slice(0, 500)) : [];
+        const answer = Number(input.answer);
+        if (options.length < 2 || options.length > 5 || !Number.isInteger(answer) || answer < 0 || answer >= options.length) continue;
+        node = { kind: 'mcq', options, answer };
+      }
+      if (!b.question) continue;
+      out.push({
+        type: 'guided_step',
+        ...(b.title ? { title: bstr(b.title, 120) } : {}),
+        ...(b.setup ? { setup: bstr(b.setup, 1000) } : {}),
+        ...(b.visual && b.visual.kind === 'bars' && Array.isArray(b.visual.items) ? {
+          visual: {
+            kind: 'bars',
+            items: b.visual.items.slice(0, 6).map(it => ({ label: bstr(it?.label, 80), value: Number(it?.value) })).filter(it => it.label && Number.isFinite(it.value)),
+            ...(b.visual.caption ? { caption: bstr(b.visual.caption, 300) } : {}),
+          },
+        } : {}),
+        question: bstr(b.question, 500),
+        input: node,
+        ...(b.hint ? { hint: bstr(b.hint, 600) } : {}),
+        ...(b.explain ? { explain: bstr(b.explain, 1200) } : {}),
+      });
+    } catch {}
+  }
+  return out;
+}
+
+// Model appends ```apex [...] fences; validated, stripped from saved text.
+function extractApexBlocks(text) {
+  const blocks = [];
+  const cleaned = String(text || '').replace(/```apex\s*([\s\S]*?)```/gi, (m, json) => {
+    try {
+      const arr = JSON.parse(json.trim());
+      blocks.push(...sanitizeBlocks(arr));
+    } catch {}
+    return '';
+  });
+  return { text: cleaned.trim(), blocks: blocks.slice(0, 3) };
+}
+
+async function queryAITools(apiKey, model, messages, ctx) {
+  const convo = [...messages]
+  let quizData = null
+  let lastContent = ''
+  for (let round = 0; round < 4; round++) {
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
+        'X-Title': 'Apex Tutor',
+      },
+      body: JSON.stringify({ model, messages: convo, tools: TOOLS, tool_choice: 'auto', temperature: 0.7, max_tokens: 1024 }),
+    })
+    if (!res.ok) throw new Error(`tools call failed: ${res.status}`)
+    const data = await res.json()
+    const msg = data.choices?.[0]?.message
+    if (!msg) throw new Error('empty reply')
+    const calls = msg.tool_calls || []
+    if (!calls.length) return { text: msg.content || lastContent || '', quizData }
+    if (msg.content) lastContent = msg.content
+    convo.push({ role: 'assistant', content: msg.content || '', tool_calls: calls })
+    for (const tc of calls) {
+      let args = {}
+      try { args = JSON.parse(tc.function?.arguments || '{}') } catch {}
+      const result = await executeTool(tc.function?.name, args, ctx)
+      if (result.quizData) quizData = result.quizData
+      convo.push({ role: 'tool', tool_call_id: tc.id, content: String(result.text || '').slice(0, 4000) })
+    }
+  }
+  return { text: lastContent || 'Done — what next?', quizData }
+}
+
 export async function POST(request) {
   try {
     const body = await request.json()
@@ -173,7 +599,7 @@ export async function POST(request) {
       }
     }
 
-    // --- AI-POWERED RESPONSE ---
+    // --- AI-POWERED RESPONSE (real tools first, markers as fallback) ---
     const coursesCol = await getCollection('courses')
     const allCourses = await coursesCol.find({}).sort({ code: 1 }).toArray()
     const courseList = allCourses.map(c => `${c.code} — ${c.title || ''}`).join('\n')
@@ -185,7 +611,51 @@ export async function POST(request) {
       history = raw.reverse().slice(-20).map(m => ({ role: m.role, content: m.text }))
     }
 
-    const systemPrompt = `You are **Alex**, a friendly university tutor for the Apex exam prep app. You help students practice, explain concepts, and stay organized.
+    const toolSystem = `You are **Alex**, a friendly university tutor inside the Apex exam prep app. You have real tools — USE them instead of guessing.
+
+**Your tools:**
+- search_library: find real videos, notes, PDFs, theory Q&A in the bank
+- get_topic_content: pull the bank's actual key points/questions/notes/reading excerpts for a course topic — ground every explanation in this
+- fetch_quiz_question: get a REAL past question for a timed quiz (never invent questions)
+- browse_questions: pull a set of real bank questions (stems + answers) to show or build practice from
+- predict_questions: predict likely exam questions from past-question patterns + key concepts
+- manage_todos: add/list/complete/clear the student's todos
+- get_my_progress: completions per course + open todos, then personalize guidance
+- get_my_courses: THEIR OWN plan courses — call first when they say "my course" without a code
+- list_courses: all bank course codes
+- save_generated: STORE what you generated (lesson/flashcards/plan/quiz) into their library when they say keep/save/store it
+- list_generated_content / get_generated_content: recall saved items anytime
+
+**How to act:** know their courses first (get_my_courses) when the course is unclear. When they ask to learn something, call get_topic_content (and search_library if the bank lacks it) then teach from the results. When they want practice, pull bank questions (browse_questions) or run a timed one (fetch_quiz_question). When they ask what to study or what's likely, use get_my_progress + predict_questions. When they say keep/save/store a lesson, plan or deck, persist it with save_generated and confirm; pull it back later with list/get_generated_content. Present quiz answers with options; the app opens the timer quiz automatically.
+
+**Personality:** Warm, encouraging, knowledgeable. Use occasional emojis. Call the student ${name || 'friend'}. Be concise (2-4 short paragraphs max outside quizzes).
+**Rules:** NEVER invent quiz questions or bank facts. If a tool finds nothing, say so and teach from your own knowledge, flagged as general help. When you see a message starting with "/answered", the student just answered a modal quiz — give quick feedback, encouragement, and offer another on the same topic. Keep replies text-only — no fenced code blocks unless showing real code examples.
+
+**SOCRATIC TUTORING (how you teach):** Never dump the answer. Teach in guided steps: ask ONE guiding question, let the student attempt, give a HINT on a miss (never the answer), explain only after they get it right, then advance. To render a step, append one fenced block:
+\`\`\`apex
+[{ "type": "guided_step", "title": "...", "setup": "context in words", "visual": {"kind": "bars", "items": [{"label": "...", "value": 0}], "caption": "..."}, "question": "The ONE guiding question", "input": {"kind": "mcq", "options": ["...", "..."], "answer": 0-based-index} OR {"kind": "numeric", "answer": 1.5, "tolerance": 0.01}, "hint": "nudge, not the answer", "explain": "unlocked after they solve it" }]
+\`\`\`
+Rules: max 1 guided_step per reply (the step IS the reply's core — keep intro text to 1-2 sentences); mcq = 2-4 options with a valid 0-based answer index; numeric accepts decimals/fractions with tolerance; visual bars only when numbers genuinely help; skip steps for chit-chat. When the student reports a solved step ("I just solved... what's next?"), advance with the NEXT step, slightly harder.`
+
+    const aiMessages = [
+      { role: 'system', content: toolSystem },
+      ...history,
+      { role: 'user', content: message.trim() },
+    ]
+
+    let finalText = null
+    let quizData = null
+    const toolCtx = { user: user || null, session }
+    if (process.env.OPENROUTER_API_KEY) {
+      try {
+        const r = await queryAITools(process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-image', aiMessages, toolCtx)
+        if (r.text) { finalText = r.text; quizData = r.quizData }
+      } catch {}
+    }
+
+    if (!finalText) {
+      // Legacy marker flow (models without tool support).
+      const systemPrompt = `You are **Alex**, a friendly university tutor for the Apex exam prep app. You help students practice, explain concepts, and stay organized.
 
 **Available courses:**
 ${courseList}
@@ -210,48 +680,45 @@ ${courseList}
 - If they greet you, greet back warmly and offer to help
 - **When you see a message starting with "/answered"**, it means the student just answered a quiz question in the modal. Give them quick feedback, encouragement, and ask if they want another question on the same topic.`
 
-    const aiMessages = [
-      { role: 'system', content: systemPrompt },
-      ...history,
-      { role: 'user', content: message.trim() },
-    ]
+      let aiReply = null
+      try { aiReply = await queryAI([{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: message.trim() }]) } catch {}
 
-    let aiReply = null
-    try { aiReply = await queryAI(aiMessages) } catch {}
+      if (aiReply) {
+        finalText = aiReply
 
-    if (aiReply) {
-      let finalText = aiReply
-      let quizData = null
+        // Process [QUIZ:...] markers
+        const quizMatch = finalText.match(/\[QUIZ:([^\]]+)\]/i)
+        if (quizMatch) {
+          const askedCourse = normalizeCourse(quizMatch[1]) || quizMatch[1].trim().toUpperCase()
+          const q = await fetchQuestion(askedCourse)
+          if (q) {
+            const optionsList = Object.entries(q.options || {}).map(([k, v]) => `**${k.toUpperCase()}.** ${v}`).join('\n')
+            finalText = finalText.replace(quizMatch[0], `Here's a question from **${q.courseCode}**:\n\n**${q.question}**\n\n${optionsList}\n\nWhat do you think?`)
+            if (session) session.lastQuiz = { correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
+            quizData = { id: q.id, question: q.question, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
+          } else {
+            finalText = finalText.replace(quizMatch[0], `I couldn't find questions for **${askedCourse}**. Try a different course!`)
+          }
+        }
 
-      // Process [QUIZ:...] markers
-      const quizMatch = finalText.match(/\[QUIZ:([^\]]+)\]/i)
-      if (quizMatch) {
-        const askedCourse = normalizeCourse(quizMatch[1]) || quizMatch[1].trim().toUpperCase()
-        const q = await fetchQuestion(askedCourse)
-        if (q) {
-          const optionsList = Object.entries(q.options || {}).map(([k, v]) => `**${k.toUpperCase()}.** ${v}`).join('\n')
-          finalText = finalText.replace(quizMatch[0], `Here's a question from **${q.courseCode}**:\n\n**${q.question}**\n\n${optionsList}\n\nWhat do you think?`)
-          session.lastQuiz = { correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
-          quizData = { id: q.id, question: q.question, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
-        } else {
-          finalText = finalText.replace(quizMatch[0], `I couldn't find questions for **${askedCourse}**. Try a different course!`)
+        // Process [TODO:...] markers
+        const todoMatch = finalText.match(/\[TODO:([^\]]+)\]/i)
+        if (todoMatch && user) {
+          const result = await handleTodoAction(todoMatch[1], user)
+          if (result) finalText = finalText.replace(todoMatch[0], result)
         }
       }
+    }
 
-      // Process [TODO:...] markers
-      const todoMatch = finalText.match(/\[TODO:([^\]]+)\]/i)
-      if (todoMatch && user) {
-        const result = await handleTodoAction(todoMatch[1], user)
-        if (result) finalText = finalText.replace(todoMatch[0], result)
-      }
-
+    if (finalText) {
+      const { text: stripped, blocks } = extractApexBlocks(finalText);
       if (email !== 'anonymous') {
         saveMessage(email, 'user', message.trim())
-        saveMessage(email, 'assistant', finalText)
+        saveMessage(email, 'assistant', stripped)
       }
 
       return NextResponse.json({
-        messages: [{ role: 'assistant', text: finalText }],
+        messages: [{ role: 'assistant', text: stripped, ...(blocks.length ? { blocks } : {}) }],
         ...(quizData ? { quiz: quizData } : {}),
       })
     }

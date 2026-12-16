@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { X, Map, Users, Gamepad2, PlusCircle, Wallet, BarChart3, User, LogOut, PenLine, ShieldCheck, Inbox, Bell } from 'lucide-react';
+import { X, Map, Users, Target, PlusCircle, Wallet, BarChart3, User, LogOut, PenLine, ShieldCheck, Inbox, Bell } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { UserAvatarImage, VerifiedTick } from '@/components/UserAvatar';
 
 const ROWS = [
-  { href: '/plan', label: 'My Curriculum', icon: Map },
+  { href: '/', label: 'My Courses', icon: Map },
   { href: '/groups', label: 'Study Groups', icon: Users },
-  { href: '/races', label: 'Games & Races', icon: Gamepad2 },
+  { href: '/practice', label: 'Practice', icon: Target },
   { href: '/groups/create', label: 'Create', icon: PlusCircle },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
   { href: '/leaderboard', label: 'Rankings', icon: BarChart3 },

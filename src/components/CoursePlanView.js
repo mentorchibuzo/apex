@@ -2,10 +2,9 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, Zap, Timer, ListChecks, Trophy, Film, Music, FileText, BookOpen, Square, Volume2, ExternalLink, Plus, Layers, X, ChevronRight, Share2 } from 'lucide-react'
+import { ArrowLeft, Check, Film, Music, FileText, BookOpen, Square, Volume2, ExternalLink, Plus, X, ChevronRight, Share2 } from 'lucide-react'
 import UserAvatar from '@/components/UserAvatar'
 import CourseShareCard from '@/components/CourseShareCard'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import TikTokTabs from '@/components/TikTokTabs'
 import MediaCard from '@/components/MediaCard'
@@ -23,11 +22,9 @@ import { mockPlan, mockTopicContent } from '@/lib/demo-content'
 import { colorFor } from '@/lib/plan-colors'
 
 const TABS = [
-  { id: 'quiz', label: 'Quiz', icon: Zap },
   { id: 'video', label: 'Video', icon: Film },
   { id: 'audio', label: 'Audio', icon: Music },
   { id: 'text', label: 'Text', icon: BookOpen },
-  { id: 'flashcards', label: 'Cards', icon: Layers },
   { id: 'pdf', label: 'PDF', icon: FileText },
 ]
 
@@ -37,10 +34,10 @@ function fmtClock(secs) {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-// One course page shared by /plan/[course] and the contributor clone.
+// One centralized course page, served at /[course].
 // Pass contribute + onAdd handlers to get the contributor chrome
 // (header Add button + "+ Add here" under every topic).
-export default function CoursePlanView({ slug, backHref = '/plan', headerSuffix = '', contribute = false, onAddCourse, onAddTopic }) {
+export default function CoursePlanView({ slug, backHref = '/', headerSuffix = '', contribute = false, onAddCourse, onAddTopic }) {
   const [plan, setPlan] = useState(null)
   const [completions, setCompletions] = useState([])
   const [content, setContent] = useState(null)
@@ -157,6 +154,36 @@ export default function CoursePlanView({ slug, backHref = '/plan', headerSuffix 
     : []
   const blocks = sections.length ? sections : flat
 
+  // Leftovers: media in content.all that matched no topic never lands in
+  // any section (it sits in the API's 'other' bucket) — surface it in
+  // trailing "All X" blocks so no uploaded video/audio/PDF/note is
+  // invisible on the course page.
+  const shownKeys = new Set()
+  const keyOf = (it) => String(it?.id || '').replace(/^[vrt]-/, '')
+  blocks.forEach(s => {
+    ;['video', 'audio', 'pdf', 'text'].forEach(k => (s.content?.tabs?.[k] || []).forEach(it => {
+      if (it?.url) shownKeys.add(it.url)
+      shownKeys.add(keyOf(it))
+    }))
+  })
+  const leftTab = { video: [], audio: [], pdf: [], text: [] }
+  ;['video', 'audio', 'pdf', 'text'].forEach(k => {
+    for (const it of content?.all?.[k] || []) {
+      if (it?.url && shownKeys.has(it.url)) continue
+      if (!it?.url && shownKeys.has(keyOf(it))) continue
+      leftTab[k].push(it)
+    }
+  })
+  const leftoverTitles = { video: 'All videos', audio: 'All audio', pdf: 'All PDFs', text: 'All notes' }
+  const leftoverBlocks = ['video', 'audio', 'pdf', 'text']
+    .filter(k => leftTab[k].length > 0)
+    .map(k => ({
+      plan: { id: `all-${k}`, title: leftoverTitles[k], items: [] },
+      content: { id: `all-${k}`, title: leftoverTitles[k], tabs: { [k]: leftTab[k] } },
+      leftover: true,
+    }))
+  const allBlocks = [...blocks, ...leftoverBlocks]
+
   const totalItems = planTopics.reduce((n, t) => n + (t.items || []).length, 0)
   const doneItems = planTopics.reduce((n, t) => n + topicDoneCount(t.items, t.id, doneIds), 0)
   const coursePct = totalItems ? Math.round((doneItems / totalItems) * 100) : 0
@@ -197,15 +224,12 @@ export default function CoursePlanView({ slug, backHref = '/plan', headerSuffix 
     }
   }
 
-  const visible = tab === 'quiz' ? blocks
-    : tab === 'flashcards'
-      ? blocks.filter(s => (s.content.tabs?.text || []).length > 0)
-      : blocks.filter(s => (s.content.tabs?.[tab] || []).length > 0)
+  const visible = allBlocks.filter(s => !s.leftover || (s.content.tabs?.[tab] || []).length > 0)
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-5 pb-24 pt-4">
       <div className="flex items-center gap-2">
-        <Link href={backHref} className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted">
+        <Link href={backHref} className="flex size-9 shrink-0 items-center justify-center rounded-lg border hover:bg-muted">
           <ArrowLeft className="size-4" />
         </Link>
         <h1 className="min-w-0 flex-1 truncate text-sm font-bold">{code}{headerSuffix}</h1>
@@ -258,15 +282,13 @@ export default function CoursePlanView({ slug, backHref = '/plan', headerSuffix 
         />
       </div>
 
-      {tab === 'quiz' && <QuizCard course={String(slug).toLowerCase()} title={code} topics={planTopics} />}
-
-      {tab !== 'quiz' && visible.map((s, i) => (
+      {visible.map((s, i) => (
         <TopicSection key={s.plan.id} planTopic={s.plan} content={s.content} tab={tab} course={String(slug).toLowerCase()} doneIds={doneIds} flat={s.plan.id === 'all'}
           index={i} color={color} onChanged={refreshCompletions}
           onAdd={contribute && s.plan.id !== 'all' ? () => onAddTopic?.(s.content.title) : undefined} />
       ))}
 
-      {tab !== 'quiz' && visible.length === 0 && (
+      {visible.length === 0 && (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center text-muted-foreground">
           {offlineDemo ? (
             <>
@@ -299,69 +321,6 @@ export default function CoursePlanView({ slug, backHref = '/plan', headerSuffix 
           notes: (content?.totals?.pdf || 0) + (content?.totals?.text || 0),
         }}
       />
-    </div>
-  )
-}
-
-function QuizCard({ course, title, topics = [] }) {
-  // Standard entry: pick a topic (or everything), then the same quiz
-  // machine runs. Topic quizzes here are pure practice — no auto check-off.
-  const [picked, setPicked] = useState('all')
-  const valid = (topics || []).filter(t => t && t.id)
-  const quizHref = picked === 'all' || !picked
-    ? `/courses/${course}/quiz`
-    : `/courses/${course}/quiz?topic=${encodeURIComponent(picked)}&title=${encodeURIComponent(valid.find(t => String(t.id) === String(picked))?.title || '')}`
-  return (
-    <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
-      <div className="flex items-center gap-3">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-          <Zap className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-extrabold">{title} Quiz</p>
-          <p className="text-[11px] text-muted-foreground">Timed · scored · course question bank</p>
-        </div>
-      </div>
-      {!!valid.length && (
-        <div className="mt-3">
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Quiz me on</p>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              onClick={() => setPicked('all')}
-              className={'rounded-full px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ' + (picked === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}
-            >
-              All topics
-            </button>
-            {valid.map(t => (
-              <button
-                key={t.id}
-                onClick={() => setPicked(String(t.id))}
-                title={t.title}
-                className={'max-w-[160px] truncate rounded-full px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ' + (String(picked) === String(t.id) ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}
-              >
-                {t.title}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      <div className="mt-3 flex gap-4 text-center">
-        <div className="flex-1 rounded-xl bg-background/60 py-2">
-          <Timer className="mx-auto size-4 text-muted-foreground" />
-          <p className="mt-0.5 text-sm font-extrabold">Timed</p>
-        </div>
-        <div className="flex-1 rounded-xl bg-background/60 py-2">
-          <ListChecks className="mx-auto size-4 text-muted-foreground" />
-          <p className="mt-0.5 text-sm font-extrabold">Mixed</p>
-        </div>
-        <div className="flex-1 rounded-xl bg-background/60 py-2">
-          <Trophy className="mx-auto size-4 text-muted-foreground" />
-          <p className="mt-0.5 text-sm font-extrabold">—</p>
-        </div>
-      </div>
-      <Button asChild className="mt-3 h-12 w-full text-base">
-        <Link href={quizHref}>Start quiz{picked !== 'all' && picked ? ' · topic' : ''}</Link>
-      </Button>
     </div>
   )
 }
@@ -676,40 +635,35 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
         <MediaCard key={p.id} item={{ ...p, type: 'pdf' }} onView={markViewed} onOpenPdf={(item) => { markViewed(); speech.stop(); setReader({ kind: 'pdf', item }) }} />
       ))}
 
-      {['video', 'audio', 'text', 'pdf'].includes(tab) && items.length === 0 && (
-        <div className="rounded-xl border border-dashed bg-muted/20 px-3 py-3.5 text-center">
-          <p className="truncate text-[11px] font-semibold text-muted-foreground">Nothing here yet for “{content.title}”</p>
-          <div className="mt-2 flex justify-center gap-2">
-            <Link
-              href={`/contribute/${String(course || '').toLowerCase().replace(/\s+/g, '')}?topic=${encodeURIComponent(content.title || '')}&tab=video&add=1`}
-              className="flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-[11px] font-bold text-primary-foreground"
-            >
-              <Plus className="size-3" strokeWidth={3} /> Video
-            </Link>
-            <Link
-              href={`/contribute/${String(course || '').toLowerCase().replace(/\s+/g, '')}?topic=${encodeURIComponent(content.title || '')}&tab=text&add=1`}
-              className="flex items-center gap-1 rounded-lg border px-3.5 py-1.5 text-[11px] font-bold hover:bg-muted"
-            >
-              <Plus className="size-3" strokeWidth={3} /> Note
-            </Link>
+      {['video', 'audio', 'text', 'pdf'].includes(tab) && items.length === 0 && (() => {
+        const cta = {
+          video: { label: 'Video', tab: 'video' },
+          audio: { label: 'Audio', tab: 'audio' },
+          pdf: { label: 'PDF', tab: 'pdf' },
+          text: { label: 'Note', tab: 'text' },
+        }[tab]
+        return (
+          <div className="rounded-xl border border-dashed bg-muted/20 px-3 py-3.5 text-center">
+            <p className="truncate text-[11px] font-semibold text-muted-foreground">Nothing here yet for “{content.title}”</p>
+            <div className="mt-2 flex justify-center gap-2">
+              <Link
+                href={`/contribute/${String(course || '').toLowerCase().replace(/\s+/g, '')}?topic=${encodeURIComponent(content.title || '')}&tab=${cta.tab}&add=1`}
+                className="flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-[11px] font-bold text-primary-foreground"
+              >
+                <Plus className="size-3" strokeWidth={3} /> {cta.label}
+              </Link>
+              {tab !== 'text' && (
+                <Link
+                  href={`/contribute/${String(course || '').toLowerCase().replace(/\s+/g, '')}?topic=${encodeURIComponent(content.title || '')}&tab=text&add=1`}
+                  className="flex items-center gap-1 rounded-lg border px-3.5 py-1.5 text-[11px] font-bold hover:bg-muted"
+                >
+                  <Plus className="size-3" strokeWidth={3} /> Note
+                </Link>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-
-      {tab === 'flashcards' && (
-        <Link
-          href={`/courses/${course}/flashcards?topic=${encodeURIComponent(planTopic.id ?? content.id ?? '')}&title=${encodeURIComponent(content.title || '')}`}
-          className="flex items-center gap-3 rounded-2xl border bg-card p-4 transition-colors hover:bg-muted/40">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15">
-            <Layers className="size-5 text-violet-600" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-bold">{content.title} cards</span>
-            <span className="block truncate text-[11px] text-muted-foreground">Flip through the key questions</span>
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-        </Link>
-      )}
+        )
+      })()}
 
       {reader && (
         <FullscreenReader

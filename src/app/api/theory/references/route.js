@@ -24,6 +24,13 @@ export async function GET(request) {
       return NextResponse.json({ error: 'courseCode required' }, { status: 400 })
     }
 
+    // Lightweight availability probe: ?limit=0 returns { totalDocs }.
+    if (searchParams.get('limit') === '0') {
+      const refsCol = await getCollection('theory_references')
+      const total = await refsCol.countDocuments({ courseCode: normalizeCourse(courseCode) }).catch(() => 0)
+      return NextResponse.json({ totalDocs: total })
+    }
+
     if (withAnswer) {
       const user = await getUserFromToken(request)
       if (!user) {

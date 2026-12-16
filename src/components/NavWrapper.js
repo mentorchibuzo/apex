@@ -9,9 +9,23 @@ import { getUser, getToken } from '@/lib/auth';
 import { fetchJson, TTL } from '@/lib/fetch-json';
 
 const HIDDEN_ROUTES = ['/auth'];
+
+// Single-segment static routes — anything else single-segment that looks
+// like a course code (cyb201, gss212) is a centralized course page.
+const STATIC_FIRST = new Set(['plan', 'games', 'practice', 'alex', 'auth', 'contribute', 'courses', 'departments', 'dm', 'feed', 'folders', 'groups', 'leaderboard', 'logout', 'messages', 'notifications', 'profile', 'races', 'read', 'search', 'settings', 'streak', 'wallet', 'admin', '__']);
+
+function isCoursePath(pathname) {
+  const segs = String(pathname || '').split('/').filter(Boolean)
+  if (!segs.length || STATIC_FIRST.has(segs[0])) return false
+  if (!/^[a-z]{2,12}\d{1,4}$/i.test(segs[0])) return false
+  return segs.length <= 2
+}
 const routeMap = {
   '/': '/',
   '/plan': '/',
+  '/practice': '/practice',
+  '/games': '/practice',
+  '/alex': '/alex',
   '/groups': '/groups',
   '/spaces': '/groups',
   '/search': '/search',
@@ -20,12 +34,10 @@ const routeMap = {
   '/notifications': '/groups',
   '/courses': '/courses',
   '/departments': '/departments',
-  '/alex': '/alex',
   '/leaderboard': '/leaderboard',
   '/profile': '/profile',
-  '/games': '/games',
   '/dm': '/groups',
-  '/races': '/races',
+  '/races': '/practice',
   '/wallet': '/wallet',
   '/streak': '/streak',
   '/contribute': '/contribute',
@@ -34,19 +46,20 @@ const routeMap = {
 };
 
 // Tab roots keep the plain brand header (no back button).
-const TAB_ROOTS = new Set(['/', '/leaderboard', '/games', '/search', '/folders']);
+const TAB_ROOTS = new Set(['/', '/practice', '/alex', '/search', '/folders']);
 
 // Detail pages get back + contextual title. Parent = where back lands when
 // history is empty (fresh deep link).
 const DETAIL_TITLES = {
   '/courses': ['Course', '/courses'],
   '/departments': ['Departments', '/'],
-  '/alex': ['Alex', '/'],
-  '/leaderboard': ['Rankings', '/'],
+  '/alex': ['AI Tutor', '/'],
+  '/practice': ['Practice', '/'],
+  '/leaderboard': ['Rankings', '/practice'],
   '/profile': ['Profile', '/'],
-  '/games': ['Game', '/games'],
+  '/games': ['Practice', '/practice'],
   '/dm': ['Chat', '/groups?tab=inbox'],
-  '/races': ['Races', '/games'],
+  '/races': ['Races', '/practice'],
   '/wallet': ['Wallet', '/'],
   '/streak': ['Streak', '/'],
   '/contribute': ['Contributor', '/'],
@@ -108,12 +121,13 @@ export default function NavWrapper() {
     }
   }
 
-  // Group pages, deep plan pages, course pages and the profile bring their own
+  // Group pages, course pages (/[course], /[course]/[topic]), deep plan
+  // pages, course info pages, the AI hub and the profile bring their own
   // chrome — no global bar there. The plan index itself has no header of its
   // own, so it keeps the global one.
-  const hideTop = pathname === '/groups' || pathname.startsWith('/groups/') || pathname.startsWith('/plan/') || pathname.startsWith('/courses/') || pathname === '/profile' || pathname.startsWith('/profile/') || pathname === '/read';
+  const hideTop = pathname === '/groups' || pathname.startsWith('/groups/') || pathname.startsWith('/plan/') || pathname.startsWith('/courses/') || pathname === '/profile' || pathname.startsWith('/profile/') || pathname === '/read' || pathname === '/alex' || isCoursePath(pathname);
   // Inside a group detail/settings or a DM thread: no bottom tabs either (typer takes the room).
-  const hideNav = /^\/groups\/[^/]+/.test(pathname || '') || (pathname || '').startsWith('/dm/') || pathname === '/read';
+  const hideNav = /^\/groups\/[^/]+/.test(pathname || '') || (pathname || '').startsWith('/dm/') || pathname === '/read' || pathname === '/alex';
 
   const isTabRoot = TAB_ROOTS.has(active) && (pathname === active || (active === '/' && pathname === '/'));
   const detail = !hideTop && !isTabRoot ? detailFor(pathname) : null;

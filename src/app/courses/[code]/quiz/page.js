@@ -320,7 +320,7 @@ function QuizInner() {
         const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data.error || 'Could not save')
         haptic.success()
-        router.push(`/plan/${slug}/${encodeURIComponent(topicId)}`)
+        router.push(`/${slug}/${encodeURIComponent(topicId)}`)
       } catch (e) {
         setError(e?.message || 'Could not save — try again.')
       } finally {
@@ -573,7 +573,7 @@ function QuizInner() {
             <p className="px-6 text-sm text-muted-foreground">No questions for this course yet — explain what you learned instead ({EXPLAIN_MIN_WORDS}+ words).</p>
             <div className="space-y-2 px-6 pt-2">
               <TopicExplain topicId={topicId} topicTitle={topicTitle} slug={slug} />
-              <Link href={`/plan/${slug}/${encodeURIComponent(topicId)}`} className="block">
+              <Link href={`/${slug}/${encodeURIComponent(topicId)}`} className="block">
                 <Button variant="ghost" className="w-full">Back to topic</Button>
               </Link>
             </div>
@@ -639,7 +639,7 @@ function QuizInner() {
               <p className="px-6 text-sm text-muted-foreground">No quiz questions for this topic yet — explain what you learned instead ({EXPLAIN_MIN_WORDS}+ words).</p>
               <div className="space-y-2 px-6 pt-2">
                 <TopicExplain topicId={topicId} topicTitle={topicTitle} slug={slug} />
-                <Link href={`/plan/${slug}/${encodeURIComponent(topicId)}`} className="block">
+                <Link href={`/${slug}/${encodeURIComponent(topicId)}`} className="block">
                   <Button variant="ghost" className="w-full">Back to topic</Button>
                 </Link>
               </div>
@@ -661,7 +661,7 @@ function QuizInner() {
               <Button className="w-full py-5 text-base font-bold" onClick={handleStartTopicQuiz}>
                 Start topic quiz
               </Button>
-              <Link href={`/plan/${slug}/${encodeURIComponent(topicId)}`} className="block">
+              <Link href={`/${slug}/${encodeURIComponent(topicId)}`} className="block">
                 <Button variant="ghost" className="w-full">Study first</Button>
               </Link>
             </div>
@@ -1108,7 +1108,7 @@ function QuizInner() {
               {pct >= TOPIC_PASS_PCT ? (
                 <>
                   <p className="text-sm font-extrabold text-green-600 dark:text-green-400">Passed — topic checked off ✓</p>
-                  <Link href={autocheck ? `/plan/${String(code).toLowerCase().replace(/\s+/g, '')}/${encodeURIComponent(topicId)}` : `/courses/${code.toLowerCase()}/quiz`} className="mt-2 inline-block text-xs font-bold text-primary">
+                  <Link href={autocheck ? `/${String(code).toLowerCase().replace(/\s+/g, '')}/${encodeURIComponent(topicId)}` : `/courses/${code.toLowerCase()}/quiz`} className="mt-2 inline-block text-xs font-bold text-primary">
                     {autocheck ? 'Back to topic' : 'Back to quiz setup'}
                   </Link>
                 </>

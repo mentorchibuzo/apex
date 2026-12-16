@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Search, SearchX, LibraryBig, ClipboardList, BookOpen, PlayCircle, Headphones, Play, Music, SlidersHorizontal, X, Check, ChevronRight, ChevronDown, Gamepad2 } from 'lucide-react'
+import { Search, SearchX, LibraryBig, BookOpen, PlayCircle, Headphones, Play, Music, SlidersHorizontal, X, Check, ChevronRight } from 'lucide-react'
 import { fetchJson, TTL } from '@/lib/fetch-json'
 import { getUser } from '@/lib/auth'
 import { trackSearch } from '@/lib/telemetry'
@@ -12,26 +12,12 @@ import SaveToFolder from '@/components/SaveToFolder'
 import BookGrid, { BookCover } from '@/components/BookGrid'
 import VideoModal from '@/components/VideoModal'
 
-const GAMES = [
-  { href: '/games/chunk', label: 'Reassemble the explanation', blurb: 'Rebuild answers in order', tags: 'game chunk reorder definition' },
-  { href: '/games/sprint', label: 'Speed Sprint', blurb: 'Timed rapid-fire round', tags: 'game sprint timed mcq quiz' },
-  { href: '/games/pairs', label: 'Match Pairs', blurb: 'Match terms to meanings', tags: 'game pairs match term definition memory' },
-  { href: '/games/cloze', label: 'Cloze Blanks', blurb: 'Fill the missing words', tags: 'game cloze fill blank explanation' },
-  { href: '/games/blitz', label: 'Survival Blitz', blurb: 'Survive the streak', tags: 'game blitz survival streak hearts mcq quiz' },
-  { href: '/games/odd', label: 'Odd One Out', blurb: 'Spot the intruder', tags: 'game odd intruder terms discrimination' },
-  { href: '/games/boss', label: 'Boss Battle', blurb: 'Battle the boss', tags: 'game boss battle fight hp monster mcq quiz' },
-  { href: '/games/typing', label: 'Typing Rush', blurb: 'Type terms, fast', tags: 'game typing rush keyboard speed terms' },
-  { href: '/races', label: 'Races', blurb: 'Race live opponents', tags: 'race competition ghost live multiplayer' },
-]
-
-// Perlego-style unified tabs. Books = PDFs + notes + theory.
+// Perlego-style unified tabs. Books = PDFs + notes.
 const TABS = [
   { id: '', label: 'All' },
   { id: 'books', label: 'Books' },
-  { id: 'qa', label: 'Q&A' },
   { id: 'video', label: 'Videos' },
   { id: 'audio', label: 'Audio' },
-  { id: 'quiz', label: 'Quizzes' },
   { id: 'folders', label: 'Folders' },
 ]
 
@@ -153,8 +139,8 @@ function SearchPageInner() {
   // prefill instantly and client-side navigations refresh the search too.
   useEffect(() => {
     const t = urlType || ''
-    if (['video', 'audio', 'quiz', 'qa', 'folders'].includes(t)) setTab(t)
-    else if (t === 'theory') setTab('qa')
+    if (['video', 'audio', 'folders'].includes(t)) setTab(t)
+    else if (t === 'theory' || t === 'quiz' || t === 'qa') setTab('')
     else if (t === 'folder') setTab('folders')
     else if (['notes', 'pdf'].includes(t)) setTab('books')
     else if (!t) setTab('')
@@ -195,8 +181,7 @@ function SearchPageInner() {
   const match = (s) => !needle || String(s || '').toLowerCase().includes(needle)
   const hitCourses = courses.filter(c => match(c.code) || match(c.title)).slice(0, 8)
   const hitSpaces = spaces.filter(s => match(s.name) || match(s.description)).slice(0, 8)
-  const hitGames = GAMES.filter(g => match(g.label) || match(g.tags)).slice(0, 8)
-  const hasFallbackHits = hitCourses.length || hitSpaces.length || hitGames.length
+  const hasFallbackHits = hitCourses.length || hitSpaces.length
 
   // Flatten server groups into filterable book rows.
   const allItems = useMemo(() => {
@@ -204,7 +189,7 @@ function SearchPageInner() {
     if (!g) return []
     const out = []
     const push = (arr, kind) => (arr || []).forEach(i => out.push({ ...i, kind: i.kind || kind }))
-    push(g.quiz, 'quiz'); push(g.theory, 'theory'); push(g.notes, 'notes')
+    push(g.notes, 'notes')
     push(g.pdf, 'pdf'); push(g.video, 'video'); push(g.audio, 'audio'); push(g.folders, 'folder')
     return out
   }, [results])
@@ -220,9 +205,8 @@ function SearchPageInner() {
 
   const tabbed = useMemo(() => {
     if (!tab) return scoped
-    // Books are readable documents only — theory Q&A and curated folders live elsewhere.
+    // Books are readable documents only.
     if (tab === 'books') return scoped.filter(i => ['notes', 'pdf'].includes(i.kind))
-    if (tab === 'qa') return scoped.filter(i => i.kind === 'theory')
     if (tab === 'folders') return scoped.filter(i => i.kind === 'folder')
     return scoped.filter(i => i.kind === tab)
   }, [scoped, tab])
@@ -254,11 +238,9 @@ function SearchPageInner() {
   }, [tabbed, selCourses, selUploaders, sort])
 
   const books = filtered.filter(i => ['notes', 'pdf'].includes(i.kind))
-  const qas = filtered.filter(i => i.kind === 'theory')
   const folderHits = filtered.filter(i => i.kind === 'folder')
   const videos = filtered.filter(i => i.kind === 'video')
   const audios = filtered.filter(i => i.kind === 'audio')
-  const quizzes = filtered.filter(i => i.kind === 'quiz')
 
   function toggle(setter, v) {
     setter(prev => prev.includes(v) ? prev.filter(x => x !== v) : [...prev, v])
@@ -336,9 +318,8 @@ function SearchPageInner() {
     </div>
   )
 
-  // Shelf text mixes readable docs with theory Q&A — split them: questions are not books.
+  // Shelf text is readable docs only.
   const shelfBooksAll = (shelves?.text || []).filter(t => t.source !== 'theory')
-  const shelfQaAll = (shelves?.text || []).filter(t => t.source === 'theory')
   // Shelves never show other levels/departments — browsing stays in your
   // world. Search-with-query and the Everything toggle are the way out.
   const mineOnly = scopeMode === 'mine' && scopeObj && scopeObj.mode !== 'all'
@@ -347,9 +328,7 @@ function SearchPageInner() {
   const shelfAudio = (shelves?.audio || []).filter(keepShelf)
   const shelfPdf = (shelves?.pdf || []).filter(keepShelf)
   const shelfBooks = shelfBooksAll.filter(keepShelf)
-  const shelfQa = shelfQaAll.filter(keepShelf)
-  const shelfQuiz = (shelves?.quiz || []).filter(keepShelf)
-  const shelfScopedEmpty = !shelfVideos.length && !shelfAudio.length && !shelfPdf.length && !shelfBooks.length && !shelfQa.length && !shelfQuiz.length
+  const shelfScopedEmpty = !shelfVideos.length && !shelfAudio.length && !shelfPdf.length && !shelfBooks.length
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-6">
@@ -410,14 +389,6 @@ function SearchPageInner() {
             </Shelf>
           )}
 
-          {!!shelfQa.length && (!tab || tab === 'qa') && (
-            <Shelf title="Q&A" Icon={ClipboardList} count={shelfQa.length}>
-              <Rail>
-                {shelfQa.slice(0, 8).map(item => <RailQaCard key={item.id} item={item} />)}
-              </Rail>
-            </Shelf>
-          )}
-
           {!!shelfVideos.length && (!tab || tab === 'video') && (
             <Shelf title="Videos" Icon={PlayCircle} count={shelfVideos.length}>
               <div className="space-y-3">
@@ -456,25 +427,11 @@ function SearchPageInner() {
             </Shelf>
           )}
 
-          {!!shelfQuiz.length && (!tab || tab === 'quiz') && (
-            <Shelf title="Quizzes" Icon={ClipboardList} count={shelfQuiz.length}
-              expanded={expanded === 'quiz'} onSeeAll={() => setExpanded(expanded === 'quiz' ? null : 'quiz')}>
-              {(expanded === 'quiz' ? shelfQuiz : shelfQuiz.slice(0, 4)).map(g => <QuizCard key={g.id} item={g} />)}
-            </Shelf>
-          )}
-
-          {!tab && (
-            <Shelf title="Games" Icon={Gamepad2}>
-              <Rail>
-                {GAMES.slice(0, 8).map(g => <GameTile key={g.href} game={g} />)}
-              </Rail>
-            </Shelf>
-          )}
         </>
       )}
 
       {!needle && shelves && !shelfScopedEmpty && !!tab && (() => {
-        const counts = { books: (shelfPdf || []).length + (shelfBooks || []).length, qa: (shelfQa || []).length, video: (shelfVideos || []).length, audio: (shelfAudio || []).length, quiz: (shelfQuiz || []).length }
+        const counts = { books: (shelfPdf || []).length + (shelfBooks || []).length, video: (shelfVideos || []).length, audio: (shelfAudio || []).length }
         if (tab === 'folders' || (counts[tab] || 0) > 0) return null
         return (
           <EmptyState
@@ -496,8 +453,7 @@ function SearchPageInner() {
           <EmptyState
             icon={Search}
             tint="bg-sky-500/15 text-sky-600"
-            title={`Nothing for ${scopeObj.label} yet`}
-            sub="New uploads for your courses will appear here automatically."
+            title="Nothing here yet"
             action={
               <button onClick={() => setScopeMode('all')} className="rounded-xl border px-4 py-2 text-xs font-bold">Browse everything</button>
             }
@@ -579,23 +535,6 @@ function SearchPageInner() {
                 <BookGrid items={books} />
               </section>
             )}
-            {!!qas.length && (
-              <section className="space-y-2">
-                <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
-                  <ClipboardList className="size-4 text-muted-foreground" /> Q&amp;A
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{qas.length}</span>
-                </h2>
-                {tab === 'qa' ? (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {qas.map(item => <QaGridCard key={item.id} item={item} />)}
-                  </div>
-                ) : (
-                  <div className="divide-y divide-border rounded-2xl border">
-                    {qas.map(item => <QaRow key={item.id} item={item} />)}
-                  </div>
-                )}
-              </section>
-            )}
             {!!folderHits.length && (
               <section className="space-y-2">
                 <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
@@ -625,23 +564,13 @@ function SearchPageInner() {
                 <div className="divide-y divide-border">{audios.map(item => <AudioRow key={item.id} item={item} />)}</div>
               </section>
             )}
-            {!!quizzes.length && (
-              <section className="space-y-2">
-                <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
-                  <ClipboardList className="size-4 text-muted-foreground" /> Quizzes
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{quizzes.length}</span>
-                </h2>
-                {quizzes.map(item => <QuizCard key={item.id} item={item} />)}
-              </section>
-            )}
-
             {hasFallbackHits && (
               <>
                 {!!hitCourses.length && (
                   <section className="space-y-2">
                     <h2 className="px-1 text-sm font-bold">Courses</h2>
                     {hitCourses.map(c => (
-                      <Link key={c.code || c.title} href={`/courses/${(c.code || '').toLowerCase().replace(/\s+/g, '')}`} className="block rounded-xl border bg-card p-3 text-sm hover:bg-muted">
+                      <Link key={c.code || c.title} href={`/${(c.code || '').toLowerCase().replace(/\s+/g, '')}`} className="block rounded-xl border bg-card p-3 text-sm hover:bg-muted">
                         <span className="font-semibold">{c.code}</span> <span className="text-muted-foreground">{c.title}</span>
                       </Link>
                     ))}
@@ -654,23 +583,6 @@ function SearchPageInner() {
                       <Link key={s._id} href={`/groups/${s._id}`} className="block rounded-xl border bg-card p-3 text-sm hover:bg-muted">
                         <span className="font-semibold">{s.name}</span>
                         <span className="block text-xs text-muted-foreground">{s.memberCount || 0} members · {s.intent || 'steady-a'}</span>
-                      </Link>
-                    ))}
-                  </section>
-                )}
-                {!!hitGames.length && (
-                  <section className="space-y-2">
-                    <h2 className="px-1 text-sm font-bold">Games</h2>
-                    {hitGames.map(g => (
-                      <Link key={g.href} href={g.href} className="flex items-center gap-3 rounded-xl border bg-card p-3 transition-colors hover:bg-muted/40">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted">
-                          <Gamepad2 className="size-5 text-foreground" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold">{g.label}</span>
-                          <span className="block truncate text-[11px] text-muted-foreground">{g.blurb}</span>
-                        </span>
-                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                       </Link>
                     ))}
                   </section>
@@ -704,10 +616,6 @@ function SearchPageInner() {
   )
 }
 
-function qaHref(item) {
-  return item.href || (item.courseCode ? `/courses/${String(item.courseCode).toLowerCase().replace(/\s+/g, '')}/theory` : null)
-}
-
 // Q&A rail card + row: theory questions are questions, not books.
 function FolderCard({ item }) {
   return (
@@ -722,202 +630,8 @@ function FolderCard({ item }) {
   )
 }
 
-function GameTile({ game }) {
-  return (
-    <Link href={game.href} className="flex w-44 shrink-0 snap-start flex-col rounded-2xl border bg-card p-3.5 transition-colors hover:bg-muted/40">
-      <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
-        <Gamepad2 className="size-5 text-foreground" />
-      </span>
-      <span className="mt-2.5 line-clamp-2 text-[13px] font-bold leading-snug">{game.label}</span>
-      <span className="mt-0.5 truncate text-[11px] text-muted-foreground">{game.blurb}</span>
-      <span className="mt-2 flex items-center gap-0.5 text-[11px] font-bold text-primary">
-        Play <ChevronRight className="size-3.5" />
-      </span>
-    </Link>
-  )
-}
-
-function RailQaCard({ item }) {
-  const [flipped, setFlipped] = useState(false)
-  const href = qaHref(item)
-  const answer = item.answer || null
-  const concepts = Array.isArray(item.concepts) ? item.concepts : []
-  const canFlip = Boolean(answer || concepts.length)
-  const eyebrow = item.courseCode ? 'Q&A - ' + item.courseCode : 'Q&A'
-  const meta = metaOf(item)
-  return (
-    <div className="relative flex w-56 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-b from-emerald-500/[0.08] to-transparent p-3.5">
-      <div className="mb-2 flex items-center gap-1.5">
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-emerald-500 font-serif text-[11px] font-black italic text-white">Q</span>
-        <span className="truncate text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">{eyebrow}</span>
-      </div>
-      <div
-        onClick={() => { if (canFlip) setFlipped(v => !v) }}
-        className={canFlip ? 'relative w-full cursor-pointer' : 'relative w-full'}
-        style={{ perspective: '1000px' }}>
-        <div
-          className="relative w-full transition-transform duration-500"
-          style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)', minHeight: '9.5rem' }}>
-          <div className="absolute inset-0 flex min-w-0 flex-col space-y-1.5 overflow-hidden" style={{ backfaceVisibility: 'hidden' }}>
-            <span className="line-clamp-4 block flex-1 font-serif text-[15px] font-medium leading-snug">{item.question || item.title}</span>
-            {meta ? <span className="block truncate text-[11px] text-muted-foreground">{meta}</span> : null}
-          </div>
-          <div className="absolute inset-0 flex min-w-0 flex-col overflow-hidden rounded-xl bg-emerald-500/[0.07] p-2" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-            <span className="block shrink-0 text-[10px] font-extrabold uppercase tracking-widest text-emerald-600">Model answer</span>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {answer ? (
-                <span className="block text-[13px] leading-relaxed">{answer}</span>
-              ) : (
-                <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed">
-                  {concepts.map((c, i) => <li key={i}>{c}</li>)}
-                </ul>
-              )}
-            </div>
-            {href ? (
-              <Link href={href} onClick={e => e.stopPropagation()} className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-primary">
-                Full answer <ChevronRight className="size-3" />
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      </div>
-      <span className="mt-2.5 flex items-center gap-2" onClick={e => e.stopPropagation()}>
-        {canFlip ? (
-          <span className="flex-1 truncate rounded-full bg-emerald-500/10 px-2.5 py-1 text-center text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-            {flipped ? 'Tap to hide' : 'Tap card to reveal answer'}
-          </span>
-        ) : (
-          <span className="flex-1 truncate text-[11px] font-semibold text-muted-foreground">{item.courseCode || 'Q&A'}</span>
-        )}
-        <SaveToFolder payload={savePayload(item, 'theory')} />
-      </span>
-    </div>
-  )
-}
-
-// "GSS 212 · Theory · medium" → eyebrow keeps the course, meta keeps the rest.
-function metaOf(item) {
-  const parts = String(item.subtitle || '').split('·').map(s => s.trim()).filter(Boolean)
-  const rest = parts.filter(p => p !== (item.courseCode || '').trim())
-  return rest.join(' · ')
-}
-
 // Big flip card for the Q&A tab: room to breathe, question front,
 // model answer back. Same data as the rows, more presence.
-function QaGridCard({ item }) {
-  const [flipped, setFlipped] = useState(false)
-  const href = qaHref(item)
-  const answer = item.answer || null
-  const concepts = Array.isArray(item.concepts) ? item.concepts : []
-  const canFlip = !!(answer || concepts.length)
-  return (
-    <div className="relative flex min-h-48 flex-col overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-b from-emerald-500/[0.06] to-transparent p-5 shadow-sm">
-      <div className="mb-2 flex items-center gap-1.5">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500 font-serif text-sm font-black italic text-white">Q</span>
-        <span className="truncate text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Q&amp;A{item.courseCode ? ` · ${item.courseCode}` : ''}</span>
-      </div>
-      <div
-        onClick={() => canFlip && setFlipped(f => !f)}
-        className={`relative w-full flex-1 ${canFlip ? 'cursor-pointer' : ''}`}
-        style={{ perspective: '1000px' }}>
-        <div
-          className="relative w-full transition-transform duration-500"
-          style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)', minHeight: '9rem' }}>
-          {/* Front — question */}
-          <div className="absolute inset-0 flex min-w-0 flex-col overflow-hidden" style={{ backfaceVisibility: 'hidden' }}>
-            <p className="line-clamp-5 flex flex-1 items-center font-serif text-[17px] font-medium leading-snug">{item.question || item.title}</p>
-            {!!metaOf(item) && <p className="shrink-0 truncate text-[11px] text-muted-foreground">{metaOf(item)}</p>}
-          </div>
-          {/* Back — model answer */}
-          <div className="absolute inset-0 flex min-w-0 flex-col overflow-hidden rounded-xl bg-emerald-500/[0.07] p-2.5" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-            <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-widest text-emerald-600">Model answer</span>
-            <div className="min-h-0 flex-1 overflow-y-auto py-1">
-              {answer
-                ? <p className="text-sm leading-relaxed">{answer}</p>
-                : (
-                  <ul className="list-disc space-y-1 pl-4 text-sm leading-relaxed">
-                    {concepts.map((c, i) => <li key={i}>{c}</li>)}
-                  </ul>
-                )}
-            </div>
-            {href && (
-              <Link href={href} onClick={e => e.stopPropagation()} className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-primary">
-                Study the full answer <ChevronRight className="size-3" />
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
-      <span className="mt-3 flex items-center gap-2" onClick={e => e.stopPropagation()}>
-        {canFlip ? (
-          <span className="flex-1 truncate rounded-full bg-emerald-500/10 px-2.5 py-1 text-center text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-            {flipped ? 'Tap to hide' : 'Tap card to reveal answer'}
-          </span>
-        ) : (
-          <span className="flex-1 truncate text-[11px] font-semibold text-muted-foreground">Q&amp;A</span>
-        )}
-        <SaveToFolder payload={savePayload(item, 'theory')} />
-      </span>
-    </div>
-  )
-}
-
-function QaRow({ item }) {
-  const [open, setOpen] = useState(false)
-  const href = qaHref(item)
-  const text = item.question || item.title
-  const meta = metaOf(item)
-  const answer = item.answer || null
-  const concepts = Array.isArray(item.concepts) ? item.concepts : []
-  const canFlip = !!(answer || concepts.length)
-  return (
-    <div className="group px-4 py-3.5 transition-colors hover:bg-muted/50">
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500 font-serif text-base font-black italic text-white shadow-sm">Q</span>
-        <button
-          onClick={() => canFlip && setOpen(o => !o)}
-          aria-expanded={open}
-          className={`min-w-0 flex-1 text-left ${canFlip ? 'cursor-pointer' : 'cursor-default'}`}>
-          {item.courseCode && <span className="block text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Q&amp;A · {item.courseCode}</span>}
-          <span className={`mt-0.5 block font-serif text-[15px] font-medium leading-snug ${open ? '' : 'line-clamp-2'}`}>{text}</span>
-          {!!meta && <span className="mt-1 block truncate text-[11px] text-muted-foreground">{meta}</span>}
-          {canFlip && (
-            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-              {open ? 'Hide answer' : 'Tap to reveal answer'}
-              <ChevronDown className={`size-3 transition-transform ${open ? 'rotate-180' : ''}`} />
-            </span>
-          )}
-        </button>
-        <span className="flex shrink-0 items-center gap-0.5 pt-0.5">
-          <SaveToFolder payload={savePayload(item, 'theory')} />
-          {href && (
-            <Link href={href} aria-label="Open" className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-              <ChevronRight className="size-4" />
-            </Link>
-          )}
-        </span>
-      </div>
-      {open && canFlip && (
-        <div className="ml-8 mt-2.5 rounded-xl border-l-2 border-l-emerald-500 bg-muted/40 p-3">
-          <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-emerald-600">Model answer</p>
-          {answer
-            ? <p className="text-[13px] leading-relaxed text-muted-foreground">{answer}</p>
-            : (
-              <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-muted-foreground">
-                {concepts.map((c, i) => <li key={i}>{c}</li>)}
-              </ul>
-            )}
-          {href && (
-            <Link href={href} className="mt-1.5 inline-flex items-center gap-0.5 text-[11px] font-bold text-primary">
-              Study the full answer <ChevronRight className="size-3" />
-            </Link>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
 // Portrait rail card: same cover language as the grid, horizontal scroll.
 function RailBookCard({ item }) {
   const href = item.kind === 'pdf'
@@ -1024,30 +738,6 @@ function AudioRow({ item }) {
         {item.subtitle && <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>}
       </span>
       <SaveToFolder payload={savePayload(item, 'audio')} />
-    </div>
-  )
-}
-
-function QuizCard({ item }) {
-  const meta = metaOf(item)
-  return (
-    <div className="rounded-2xl border bg-card p-4 transition-colors hover:bg-muted/40">
-      <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15">
-          <ClipboardList className="size-5 text-amber-600" />
-        </span>
-        <span className="min-w-0 flex-1">
-          {item.courseCode && <span className="block text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{item.courseCode} · Quiz</span>}
-          <span className="mt-0.5 line-clamp-2 block text-sm font-medium leading-relaxed">{item.title}</span>
-          {!!(meta || item.subtitle) && <span className="mt-1 block truncate text-[11px] text-muted-foreground">{meta || item.subtitle}</span>}
-        </span>
-      </div>
-      <div className="mt-3 flex items-center gap-2 border-t pt-3">
-        <Link href={item.href} className="flex-1 rounded-xl bg-amber-600 py-2 text-center text-xs font-bold text-white transition-colors hover:bg-amber-700">
-          Start quiz
-        </Link>
-        <SaveToFolder payload={savePayload(item, 'quiz')} />
-      </div>
     </div>
   )
 }

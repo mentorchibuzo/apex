@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Home, Trophy, Gamepad2, Search, Folder } from 'lucide-react';
+import { Home, GraduationCap, Search, Folder, Orbit } from 'lucide-react';
 import { subscribeUploads } from '@/lib/uploads';
 
 const links = [
   { href: '/', label: 'Home', icon: Home },
-  { href: '/games', label: 'Games', icon: Gamepad2 },
-  { href: '/leaderboard', label: 'Rankings', icon: Trophy },
+  { href: '/practice', label: 'Practice', icon: GraduationCap },
+  { href: '/alex', label: 'AI', icon: Orbit, center: true },
   { href: '/search', label: 'Search', icon: Search },
-  { href: '/folders', label: 'Folders', icon: Folder },
+  { href: '/folders', label: 'Library', icon: Folder },
 ];
 
 function trackNav(href, isActive) {
@@ -46,10 +46,26 @@ export default function NavBar({ active }) {
           ))}
         </div>
       )}
-      <div className="flex items-center justify-around px-2 py-3 overflow-hidden sm:flex-col sm:gap-2 sm:py-4">
+      <div className="flex items-center justify-around px-2 py-2 overflow-hidden sm:flex-col sm:gap-2 sm:py-4">
         {links.map(l => {
           const Icon = l.icon;
           const on = isActive(l);
+          if (l.center) {
+            return (
+              <Link
+                key={l.href}
+                href={l.href}
+                onClick={() => trackNav(l.href, on)}
+                aria-label="AI Tutor"
+                className="relative flex flex-col items-center gap-1 rounded-xl px-3 py-1 text-xs transition-all duration-100 active:scale-90"
+              >
+                <span className={`flex size-12 items-center justify-center rounded-full shadow-lg transition-colors ${on ? 'bg-primary text-primary-foreground' : 'bg-primary text-primary-foreground/95 hover:opacity-90'}`}>
+                  <Icon className="size-6" strokeWidth={on ? 2.5 : 2} />
+                </span>
+                <span className={`hidden sm:block ${on ? 'text-primary font-semibold' : 'text-muted-foreground'}`}>{l.label}</span>
+              </Link>
+            );
+          }
           return (
             <Link
               key={l.href}

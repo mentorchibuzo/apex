@@ -1,4 +1,4 @@
-// Course block colors — shared by /plan and /plan/[course] so both stay in sync.
+// Course block colors — shared by home and /[course] so both stay in sync.
 // Kept in its own module (not a component file) so Fast Refresh doesn't
 // trigger full reloads when these are imported across routes.
 export const BLOCK_COLORS = ['#2563EB', '#7C3AED', '#F59E0B', '#059669', '#E11D48', '#0284C7'];

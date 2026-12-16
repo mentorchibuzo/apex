@@ -8,7 +8,7 @@ export async function generateMetadata({ params }) {
   const pageTitle = formattedCode + (title ? ` - ${title}` : '')
   const origin = getBaseUrl().replace(/\/+$/, '')
   const ogUrl = `${origin}/api/og?code=${encodeURIComponent(formattedCode)}`
-  const pageUrl = `${origin}/plan/${slug}`
+  const pageUrl = `${origin}/${slug}`
 
   return {
     title: pageTitle,

@@ -3,16 +3,16 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Search, ChevronRight, ArrowRight, ClipboardList, Layers, Gamepad2, Trophy } from 'lucide-react';
+import { Search, ChevronRight, ArrowRight } from 'lucide-react';
 import { getUser } from '@/lib/auth';
-import { reviewProfile } from '@/lib/profile-review';
 import { colorFor } from '@/lib/plan-colors';
 import { topicDoneCount } from '@/lib/progress';
-import QuizSetupModal from '@/components/game/QuizSetupModal';
+import { splitBySemester } from '@/lib/semesters';
+import SemesterDivider from '@/components/SemesterDivider';
 import { Skeleton } from '@/components/ui/skeleton';
 
-// Home: big search on top, 2x2 boxes (Quiz / Courses / Games / Rankings),
-// then your top courses — each tap wires straight to its page.
+// Home = My Courses. No boxes — courses ARE the home.
+// Each tap wires straight to its /plan course page.
 function Ring({ pct, size = 40 }) {
   const r = (size - 6) / 2
   const c = 2 * Math.PI * r
@@ -40,7 +40,7 @@ function HomeCourseBlock({ course, doneIds }) {
   return (
     <Link
       key={course.code}
-      href={`/plan/${slug}`}
+      href={`/${slug}`}
       className="flex w-full items-center gap-3 rounded-3xl p-4 text-left text-white transition-all active:scale-[0.99]"
       style={{ background: `linear-gradient(135deg, ${color}, ${color}CC)` }}
     >
@@ -58,46 +58,23 @@ function HomeCourseBlock({ course, doneIds }) {
   )
 }
 
-const BOXES_TOP = [
-  {
-    id: 'quiz', title: 'QUIZ', blurb: 'Pick a course, pick topics, start answering',
-    cta: 'Start', Icon: ClipboardList,
-    bg: 'linear-gradient(135deg, #059669, #0d9488)',
-  },
-  {
-    id: 'courses', title: 'COURSES', blurb: 'Your plan, progress and topics',
-    cta: 'Open', Icon: Layers,
-    bg: 'linear-gradient(135deg, #0284c7, #22d3ee)',
-  },
-  {
-    id: 'games', title: 'GAMES', blurb: 'Mix courses, then choose a game',
-    cta: 'Play', Icon: Gamepad2,
-    bg: 'linear-gradient(135deg, #7c3aed, #4f46e5)',
-  },
-  {
-    id: 'rankings', title: 'RANKINGS', blurb: '60% quiz · 40% contributions',
-    cta: 'View', Icon: Trophy,
-    bg: 'linear-gradient(135deg, #b45309, #f59e0b)',
-  },
-]
-
 export default function HomePage() {
   const router = useRouter()
   const [user, setUser] = useState(null)
   const [planCourses, setPlanCourses] = useState([])
   const [completions, setCompletions] = useState([])
   const [loading, setLoading] = useState(true)
-  const [bannerOff, setBannerOff] = useState(false)
   const [q, setQ] = useState('')
-  const [quizOpen, setQuizOpen] = useState(false)
 
   useEffect(() => {
     const u = getUser()
     setUser(u)
-    if (!u?.email) { setLoading(false); return }
+    // Auth is off: logged-out visitors get the general plan (no email).
+    const planUrl = u?.email ? '/api/plans?email=' + encodeURIComponent(u.email) : '/api/plans'
+    const compUrl = u?.email ? '/api/completions?email=' + encodeURIComponent(u.email) : null
     Promise.all([
-      fetch('/api/plans?email=' + encodeURIComponent(u.email), { cache: 'no-store' }).then(r => r.json()).catch(() => null),
-      fetch('/api/completions?email=' + encodeURIComponent(u.email), { cache: 'no-store' }).then(r => (Array.isArray(r) ? r : r.json()).catch(() => [])),
+      fetch(planUrl, { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+      compUrl ? fetch(compUrl, { cache: 'no-store' }).then(r => (Array.isArray(r) ? r : r.json()).catch(() => [])) : Promise.resolve([]),
     ]).then(([plan, comps]) => {
       if (plan?.supported) setPlanCourses(plan.courses || [])
       setCompletions(Array.isArray(comps) ? comps : [])
@@ -137,9 +114,11 @@ export default function HomePage() {
   }
 
   const doneIds = new Set((completions || []).map(c => `${c.topicId}:${c.itemId}`))
-  const topCourses = [...(planCourses || [])]
+  const sortedCourses = [...(planCourses || [])]
     .sort((a, b) => ((b.topics || []).length - (a.topics || []).length))
-    .slice(0, 4)
+
+  // Second-semester courses, same split as /plan
+  const { first, second } = splitBySemester(planCourses || [])
 
   function submitSearch(e) {
     e?.preventDefault?.()
@@ -147,37 +126,9 @@ export default function HomePage() {
     router.push(needle ? `/search?q=${encodeURIComponent(needle)}` : '/search')
   }
 
-  function handleBox(id) {
-    if (id === 'quiz') setQuizOpen(true)
-    else if (id === 'courses') router.push('/plan')
-    else if (id === 'games') router.push('/games')
-    else if (id === 'rankings') router.push('/leaderboard')
-  }
-
-  function startQuiz(sel) {
-    setQuizOpen(false)
-    const slug = sel.course.toLowerCase().replace(/\s+/g, '')
-    if (sel.topics.length === 1) {
-      router.push('/plan/' + slug + '/' + encodeURIComponent(sel.topics[0]))
-    } else {
-      router.push('/courses/' + slug + '/quiz')
-    }
-  }
-
   return (
     <div className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-5 pb-28 pt-4">
-      {!!user && !bannerOff && reviewProfile(user).needsReview && (
-        <div className="flex items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3">
-          <p className="flex-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
-            Your school, department or avatar needs a quick confirm so your plan stays accurate.
-          </p>
-          <Link href="/auth?review=1" className="shrink-0 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground">
-            Review
-          </Link>
-          <button onClick={() => setBannerOff(true)} aria-label="Dismiss" className="shrink-0 px-1 text-lg leading-none text-muted-foreground">×</button>
-        </div>
-      )}
-
+      {/* Profile review banner lives here when auth returns (fix-up flow was part of /auth). */}
       {!user && (
         <div className="flex items-center gap-4">
           <img src="/black-logo.png" alt="Apex" className="size-12 shrink-0 rounded-xl object-cover dark:hidden" />
@@ -186,15 +137,11 @@ export default function HomePage() {
             <h1 className="text-xl font-bold truncate">Apex</h1>
             <p className="text-xs text-muted-foreground">Master your exams with past questions</p>
           </div>
-          <Link href="/auth" className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shrink-0">
-            Sign In
-          </Link>
         </div>
       )}
 
       {/* Big search on top — typing + enter jumps to results with the query prefilled */}
-      {user && (
-        <form onSubmit={submitSearch} className="flex items-center gap-2 rounded-full border bg-card px-4 py-1 shadow-sm focus-within:border-primary/60">
+      <form onSubmit={submitSearch} className="flex items-center gap-2 rounded-full border bg-card px-4 py-1 shadow-sm focus-within:border-primary/60">
           <button type="submit" aria-label="Search" className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-primary">
             <Search className="size-[18px]" />
           </button>
@@ -210,64 +157,30 @@ export default function HomePage() {
             </button>
           )}
         </form>
-      )}
 
-      {/* 2x2: Quiz / Courses / Games / Rankings */}
-      {user && (
-        <div className="grid grid-cols-2 gap-2.5">
-          {BOXES_TOP.map(b => (
-            <button
-              key={b.id}
-              onClick={() => handleBox(b.id)}
-              className="relative flex min-h-36 flex-col items-start gap-1 overflow-hidden rounded-3xl p-4 text-left text-white shadow-lg transition-all active:scale-[0.97]"
-              style={{ background: b.bg }}
-            >
-              <b.Icon className="pointer-events-none absolute -bottom-4 -right-4 size-24 text-white/10" strokeWidth={1.5} />
-              <span className="relative flex size-11 items-center justify-center rounded-2xl bg-white/20">
-                <b.Icon className="size-6" />
-              </span>
-              <span className="relative mt-auto block pt-3 text-xl font-black leading-none">{b.title}</span>
-              <span className="relative block text-[11px] leading-snug text-white/75">{b.blurb}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Your courses — straight into each /plan course page */}
-      {user && topCourses.length > 0 && (
+      {/* My courses — the home. Only the Second Semester divider shows. */}
+      {sortedCourses.length > 0 && (
         <section className="space-y-3 pt-1">
-          <div className="flex items-baseline justify-between px-1">
-            <h2 className="text-sm font-extrabold uppercase tracking-wide text-muted-foreground">Your courses</h2>
-            <Link href="/plan" className="flex items-center gap-1 text-xs font-bold text-primary">
-              See all <ChevronRight className="size-3.5" />
+          <div className="flex items-baseline justify-end px-1">
+            <Link href="/practice" className="flex items-center gap-1 text-xs font-bold text-primary">
+              Practice <ChevronRight className="size-3.5" />
             </Link>
           </div>
-          {topCourses.map(c => <HomeCourseBlock key={c.code} course={c} doneIds={doneIds} />)}
+          {first.map(c => <HomeCourseBlock key={c.code} course={c} doneIds={doneIds} />)}
+          {second.length > 0 && <SemesterDivider label="Second Semester" />}
+          {second.map(c => <HomeCourseBlock key={c.code} course={c} doneIds={doneIds} />)}
         </section>
       )}
 
-      {user && (planCourses || []).length === 0 && (
+      {(planCourses || []).length === 0 && (
         <div className="rounded-2xl border border-dashed p-8 text-center">
           <p className="text-sm font-bold">No courses yet</p>
-          <p className="mx-auto mt-1 max-w-[260px] text-xs text-muted-foreground">Set your department and level so your plan can load.</p>
-          <Link href="/auth?review=1" className="mt-3 inline-block rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground">
-            Set it up
-          </Link>
+          <p className="mx-auto mt-1 max-w-[260px] text-xs text-muted-foreground">Couldn&apos;t load courses — check your connection.</p>
+          <button onClick={() => window.location.reload()} className="mt-3 inline-block rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground">
+            Retry
+          </button>
         </div>
       )}
-
-      {/* Not logged in: the way in. */}
-      {!user && (
-        <section className="overflow-hidden rounded-3xl p-6 text-center text-white" style={{ background: 'linear-gradient(135deg, #130f40, #2c2c54)' }}>
-          <h2 className="text-lg font-black">Your study plan lives here</h2>
-          <p className="mx-auto mt-1 max-w-[260px] text-xs text-white/70">Sign in to unlock your courses, quizzes and progress.</p>
-          <Link href="/auth" className="mt-4 inline-block rounded-full bg-white px-6 py-2.5 text-sm font-extrabold text-black">
-            Sign in
-          </Link>
-        </section>
-      )}
-
-      <QuizSetupModal open={quizOpen} onClose={() => setQuizOpen(false)} onStart={startQuiz} />
     </div>
   )
 }

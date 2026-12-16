@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Sparkles, ArrowLeft, Check, Plus, Trash2 } from 'lucide-react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useState, useEffect, useRef, Fragment } from 'react';
+import { Send, ArrowLeft, Check, Plus, Trash2, Timer, ListTodo, Lightbulb, Orbit } from 'lucide-react';
 import Link from 'next/link';
 import { getUser, getToken } from '@/lib/auth';
 import QuizModal from '@/components/QuizModal';
+import ApexBlocks from './apex-blocks/ApexBlocks';
 
 function TodoItem({ todo, onToggle, onDelete }) {
   return (
@@ -97,12 +97,13 @@ function TodoPanel({ todos, setTodos, onClose }) {
   );
 }
 
-function ChatPanel({ messages, loading, input, setInput, send, listRef, inputRef }) {
+function ChatPanel({ messages, loading, input, setInput, send, listRef, inputRef, actionsBar }) {
   return (
     <>
       <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
         {messages.map((m, i) => (
-          <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+          <Fragment key={i}>
+          <div className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
               m.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted/70 text-foreground'
             }`}>
@@ -111,6 +112,12 @@ function ChatPanel({ messages, loading, input, setInput, send, listRef, inputRef
               </div>
             </div>
           </div>
+          {m.role !== 'user' && Array.isArray(m.blocks) && m.blocks.length > 0 && (
+            <div className="mt-2">
+              <ApexBlocks blocks={m.blocks} onSend={send} />
+            </div>
+          )}
+          </Fragment>
         ))}
         {loading && (
           <div className="flex justify-start">
@@ -124,6 +131,8 @@ function ChatPanel({ messages, loading, input, setInput, send, listRef, inputRef
           </div>
         )}
       </div>
+
+      {actionsBar}
 
       <div className="flex shrink-0 items-center gap-2 border-t p-3">
         <input
@@ -159,10 +168,6 @@ export default function AlexChat({ fullPage }) {
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const listRef = useRef(null);
   const inputRef = useRef(null);
-  const pathname = usePathname();
-  const router = useRouter();
-
-  const isAlexPage = pathname === '/alex';
 
   useEffect(() => {
     const u = getUser();
@@ -263,26 +268,45 @@ export default function AlexChat({ fullPage }) {
   if (!mounted) return null;
 
   if (fullPage) {
+    const openTodos = todos.filter(t => !t.done).length;
+    const actionsBar = (
+      <div className="flex shrink-0 gap-2 overflow-x-auto px-5 pb-1 pt-3">
+        <button
+          onClick={() => send('Quiz me with a timer')}
+          disabled={loading}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3.5 py-2 text-xs font-bold text-primary transition-all active:scale-95 disabled:opacity-40"
+        >
+          <Timer className="size-3.5" /> Timer quiz
+        </button>
+        <button
+          onClick={() => setShowTodos(true)}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-95 hover:bg-muted"
+        >
+          <ListTodo className="size-3.5" /> Todos{openTodos > 0 ? ` (${openTodos})` : ''}
+        </button>
+        <button
+          onClick={() => { setInput('Explain '); try { inputRef.current?.focus() } catch {} }}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-95 hover:bg-muted"
+        >
+          <Lightbulb className="size-3.5" /> Explain a topic
+        </button>
+      </div>
+    );
     return (
       <>
         <QuizModal quiz={quiz} onClose={(result) => { setQuiz(null); if (result) send(`/answered ${result.selected} on ${result.courseCode} (${result.correct ? 'correct' : 'wrong'}, correct was ${result.correctAnswer})`); }} />
         {showTodos && <TodoPanel todos={todos} setTodos={setTodos} onClose={() => setShowTodos(false)} />}
-        <div className="mx-auto flex min-h-dvh max-w-3xl flex-col pb-24">
-          <div className="flex shrink-0 items-center gap-3 border-b bg-gradient-to-r from-primary/10 to-primary/5 px-5 py-4">
-            <Link href="/" className="flex size-9 items-center justify-center rounded-xl hover:bg-muted transition-colors">
+        <div className="mx-auto flex h-dvh w-full max-w-2xl flex-col pb-4">
+          <div className="flex shrink-0 items-center gap-3 border-b px-5 py-3.5">
+            <Link href="/" className="flex size-9 items-center justify-center rounded-xl hover:bg-muted transition-colors" aria-label="Back home">
               <ArrowLeft className="size-5 text-muted-foreground" />
             </Link>
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">A</div>
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+              <Orbit className="size-5" />
+            </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-base font-bold">Alex</span>
-                <span className="flex size-2 rounded-full bg-green-500" />
-                <span className="text-xs text-muted-foreground">Online</span>
-              </div>
-              <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                <Sparkles className="size-3" />
-                <span>AI tutor · timer quizzes · todo lists</span>
-              </div>
+              <div className="text-base font-bold leading-tight">Alex</div>
+              <div className="truncate text-xs text-muted-foreground">AI study companion · timer quizzes · todos</div>
             </div>
             <button
               onClick={() => setShowTodos(true)}
@@ -290,31 +314,18 @@ export default function AlexChat({ fullPage }) {
               title="Todos"
             >
               <Plus className="size-4 text-muted-foreground" />
-              {todos.filter(t => !t.done).length > 0 && (
+              {openTodos > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[8px] font-bold text-primary-foreground">
-                  {todos.filter(t => !t.done).length}
+                  {openTodos}
                 </span>
               )}
             </button>
           </div>
-          <ChatPanel messages={messages} loading={loading} input={input} setInput={setInput} send={send} listRef={listRef} inputRef={inputRef} />
+          <ChatPanel messages={messages} loading={loading} input={input} setInput={setInput} send={send} listRef={listRef} inputRef={inputRef} actionsBar={actionsBar} />
         </div>
       </>
     );
   }
 
-  if (isAlexPage) return null;
-
-  return (
-    <>
-      <QuizModal quiz={quiz} onClose={() => setQuiz(null)} />
-      <button
-        onClick={() => router.push('/alex')}
-        className="fixed bottom-22 right-4 z-50 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-all hover:scale-105 active:scale-95 sm:bottom-6"
-        aria-label="Open Alex"
-      >
-        <MessageCircle className="size-5" />
-      </button>
-    </>
-  );
+  return null;
 }
