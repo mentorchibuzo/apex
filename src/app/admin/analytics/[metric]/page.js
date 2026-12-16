@@ -48,7 +48,7 @@ export default function MetricDetailPage({ params }) {
   if (!data && loading) return (
     <div className="flex min-h-dvh flex-col bg-background">
       <Header metric={metric} Icon={Icon} />
-      <div className="mx-auto w-full max-w-5xl space-y-3 px-3 pt-3">
+      <div className="mx-auto w-full max-w-5xl space-y-3 px-3 pt-3 lg:max-w-none lg:px-8 lg:pt-6">
         <Skeleton className="h-8 w-48 rounded-lg" />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
@@ -61,7 +61,7 @@ export default function MetricDetailPage({ params }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background pb-24">
       <Header metric={metric} Icon={Icon} />
-      <div className="mx-auto w-full max-w-5xl space-y-4 px-3 pt-3">
+      <div className="mx-auto w-full max-w-5xl space-y-4 px-3 pt-3 lg:max-w-none lg:px-8 lg:pt-6">
         {metric === 'overview' && <OverviewDetail data={data} />}
         {metric === 'pwa' && <PWADetail data={data} />}
         {metric === 'refreshes' && <RefreshesDetail data={data} />}

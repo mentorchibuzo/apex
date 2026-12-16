@@ -43,7 +43,7 @@ export default function SearchesPage() {
   }, [range, router])
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4 lg:max-w-none lg:px-8 lg:pt-6">
       <div className="flex items-center gap-2">
         <Link href="/admin/analytics" aria-label="Back to stats" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
         <div className="min-w-0 flex-1">
@@ -70,7 +70,7 @@ export default function SearchesPage() {
           <button onClick={() => window.location.reload()} className="mt-3 rounded-xl border px-4 py-2 text-xs font-bold">Retry</button>
         </div>
       ) : (
-        <>
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2">
           <div>
             <h2 className="mb-1 flex items-center gap-1.5 px-1 text-sm font-bold"><Search className="size-4 text-muted-foreground" /> Top queries</h2>
             <Card>
@@ -87,7 +87,7 @@ export default function SearchesPage() {
               )) : <p className="py-4 text-center text-xs text-muted-foreground">No dead ends. Everything people want exists.</p>}
             </Card>
           </div>
-        </>
+        </div>
       )}
     </div>
   )

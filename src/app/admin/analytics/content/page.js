@@ -45,7 +45,7 @@ export default function ContentPage() {
   const uploads = (data?.uploadsByKind || []).reduce((a, u) => a + u.n, 0)
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4 lg:max-w-none lg:px-8 lg:pt-6">
       <div className="flex items-center gap-2">
         <Link href="/admin/analytics" aria-label="Back to stats" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
         <div className="min-w-0 flex-1">
@@ -72,8 +72,8 @@ export default function ContentPage() {
           <button onClick={() => window.location.reload()} className="mt-3 rounded-xl border px-4 py-2 text-xs font-bold">Retry</button>
         </div>
       ) : (
-        <>
-          <div className="grid grid-cols-3 gap-2">
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2">
+          <div className="grid grid-cols-3 gap-2 lg:col-span-2">
             <Card><p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Uploads</p><p className="text-2xl font-extrabold tabular-nums">{uploads}</p></Card>
             <Card><p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Notes</p><p className="text-2xl font-extrabold tabular-nums">{data.notesCreated || 0}</p><p className="text-[11px] text-muted-foreground">written</p></Card>
             <Card><p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Plays</p><p className="text-2xl font-extrabold tabular-nums">{data.videoPlays || 0}</p><p className="text-[11px] text-muted-foreground">videos</p></Card>
@@ -93,7 +93,7 @@ export default function ContentPage() {
               </Card>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   )

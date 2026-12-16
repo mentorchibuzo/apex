@@ -135,7 +135,7 @@ export default function AnalyticsHubPage() {
   const applyPreset = (r) => { setRange(r); setError('') }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-4 lg:max-w-none lg:px-8 lg:pt-6">
       <div className="flex items-center gap-2">
         <Link href="/admin" aria-label="Back to admin" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
         <div className="min-w-0 flex-1">
@@ -164,7 +164,7 @@ export default function AnalyticsHubPage() {
           </div>
         </div>
         {isCustom && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2 lg:max-w-lg">
             <label className="block">
               <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Start date</span>
               <input type="date" value={from} max={to || todayStr()} onChange={e => setFrom(e.target.value)}
@@ -211,7 +211,7 @@ export default function AnalyticsHubPage() {
                 <div className="mt-4 border-t pt-3">
                   <p className="text-xs font-bold">People over time</p>
                   <p className="text-[11px] text-muted-foreground">Active sessions, signed-in users and new signups per day</p>
-                  <div className="mt-2 h-44">
+                  <div className="mt-2 h-44 lg:h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={days} margin={{ top: 4, right: 4, bottom: 0, left: -18 }}>
                         <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
@@ -229,7 +229,7 @@ export default function AnalyticsHubPage() {
                 <div className="mt-4 border-t pt-3">
                   <p className="text-xs font-bold">Installs, downloads & events</p>
                   <p className="text-[11px] text-muted-foreground">App installs and file downloads per day vs total events</p>
-                  <div className="mt-2 h-44">
+                  <div className="mt-2 h-44 lg:h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={days} margin={{ top: 4, right: 4, bottom: 0, left: -18 }}>
                         <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
@@ -249,7 +249,7 @@ export default function AnalyticsHubPage() {
 
           <div className="space-y-2">
             <h2 className="px-1 text-sm font-bold text-muted-foreground">Drill down</h2>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <Drill href="/admin/analytics/insights" icon={ClipboardList} tint="bg-violet-500/15 text-violet-600"
                 title="Insights" sub={`${quiz.completionRate || 0}% finish · ${quiz.avgScore || 0}% avg`} />
               <Drill href="/admin/requests" icon={Inbox} tint="bg-amber-500/15 text-amber-600"
@@ -280,7 +280,7 @@ export default function AnalyticsHubPage() {
             <h2 className="px-1 text-sm font-bold text-muted-foreground">
               Period summary {isCustom && from && to ? `· ${fmtDate(from)} – ${fmtDate(to)}` : `· last ${rangeLabel}`}
             </h2>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               <SummaryTile icon={Clock} tint="bg-indigo-500/15 text-indigo-600" label="Avg session"
                 value={fmtDuration(data.avgSessionDuration)} sub="per session" />
               <SummaryTile icon={UserPlus} tint="bg-green-500/15 text-green-600" label="New users"
