@@ -184,7 +184,7 @@ export default function AlexChat({ fullPage }) {
           if (data.messages?.length > 0) {
             setMessages(data.messages);
           } else if (fullPage) {
-            setMessages([{ role: 'assistant', text: `Hey there! 👋 I'm **Alex**, your study tutor. I can help you practice with past questions, explain concepts, quiz you with a timer, and manage your todo list.\n\nTry:\n• *"Quiz me on PHY 102"*\n• *"Explain citizenship"*\n• *"Add review notes to my todo"*` }]);
+            setMessages([{ role: 'assistant', text: `Hey there! 👋 I'm **Alex**, your study tutor. I can help you practice with past questions, explain concepts, quiz you with a timer, and manage your todo list.\n\nTry:\n• *"Quiz me on PHY 102"*\n• *"Explain citizenship"*\n• *"Create my semester roadmap"*\n• *"Add review notes to my todo"*` }]);
           }
           setHistoryLoaded(true);
         })

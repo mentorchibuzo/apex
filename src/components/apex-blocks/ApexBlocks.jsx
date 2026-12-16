@@ -3,25 +3,32 @@
 import { useMemo } from 'react';
 import { motion } from 'motion/react';
 import GuidedStep from './GuidedStep';
+import Roadmap from './Roadmap';
 
-const RENDERERS = { guided_step: GuidedStep };
+const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap };
 
 export default function ApexBlocks({ blocks, onSend }) {
-  const list = useMemo(() => (Array.isArray(blocks) ? blocks.filter(b => b && b.type === 'guided_step') : []), [blocks]);
+  const list = useMemo(
+    () => (Array.isArray(blocks) ? blocks.filter(b => b && RENDERERS[b.type]) : []),
+    [blocks]
+  );
   if (!list.length) return null;
   return (
     <div className="space-y-3">
-      {list.map((b, i) => (
-        <motion.div
-          key={`guided-${i}`}
-          initial={{ opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-30px' }}
-          transition={{ duration: 0.35, delay: Math.min(i * 0.06, 0.24) }}
-        >
-          <GuidedStep block={b} onSend={onSend} />
-        </motion.div>
-      ))}
+      {list.map((b, i) => {
+        const Comp = RENDERERS[b.type];
+        return (
+          <motion.div
+            key={`${b.type}-${i}`}
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-30px' }}
+            transition={{ duration: 0.35, delay: Math.min(i * 0.06, 0.24) }}
+          >
+            <Comp block={b} onSend={onSend} />
+          </motion.div>
+        );
+      })}
     </div>
   );
 }
