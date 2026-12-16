@@ -24,14 +24,28 @@ export async function GET(request) {
 
     const mats = await getCollection('user_materials')
     const mine = { $or: [{ ownerEmail: email }, { uploaderEmail: email }] }
-    const [contributionsCount, publicCount, recentDocs, claimDocs] = await Promise.all([
+    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs] = await Promise.all([
       mats.countDocuments(mine).catch(() => 0),
       mats.countDocuments({ ...mine, ...PUBLIC_MATCH }).catch(() => 0),
       mats.find(mine).sort({ createdAt: -1 }).limit(8)
         .project({ title: 1, fileName: 1, itemKind: 1, courseCode: 1, createdAt: 1, isPublic: 1, url: 1 })
         .toArray().catch(() => []),
       getCollection('contributor_claims').then(cc => cc.find({ userEmail: email }).toArray()).catch(() => []),
+      mats.find(mine).project({ createdAt: 1 }).toArray().catch(() => []),
     ])
+
+    // Contribution activity (GitHub-style): uploads per day, last 182 days.
+    // createdAt is an ISO string on API uploads but a Date on seeded docs —
+    // bucket in JS so both count.
+    const dayCounts = {}
+    const cutoff = Date.now() - 182 * 86400000
+    for (const d of activityDocs) {
+      const t = new Date(d.createdAt).getTime()
+      if (!Number.isFinite(t) || t < cutoff) continue
+      const key = new Date(t).toISOString().slice(0, 10)
+      dayCounts[key] = (dayCounts[key] || 0) + 1
+    }
+    const activity = Object.entries(dayCounts).map(([date, count]) => ({ date, count })).sort((a, b) => a.date.localeCompare(b.date))
 
     const claims = {}
     for (const cl of claimDocs) claims[cl.taskKey] = cl.status
@@ -55,6 +69,7 @@ export async function GET(request) {
         url: m.url || null,
       })),
       claims,
+      activity,
     })
   } catch (error) {
     return NextResponse.json({ error: error.message || 'Could not load your contributor state' }, { status: 500 })

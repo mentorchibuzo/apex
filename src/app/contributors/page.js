@@ -26,6 +26,7 @@ function kindIcon(kind) {
 }
 
 const slugOf = (code) => String(code || '').toLowerCase().replace(/\s+/g, '')
+const fmtN = (n) => Number(n || 0).toLocaleString()
 
 function fmtDate(d) {
   if (!d) return ''
@@ -36,6 +37,79 @@ function fmtDate(d) {
 function authHeaders() {
   const t = getToken()
   return t ? { Authorization: `Bearer ${t}` } : {}
+}
+
+const LEVEL_CLS = ['bg-muted/70', 'bg-primary/25', 'bg-primary/50', 'bg-primary/75', 'bg-primary']
+const levelOf = (n) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 10 ? 3 : 4)
+
+// GitHub-style contribution graph: last ~26 weeks of upload activity.
+function ContributionGraph({ days }) {
+  const { cols, monthLabels, total } = useMemo(() => {
+    const byDay = new Map((days || []).map(d => [d.date, d.count]))
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    const start = new Date(today)
+    start.setDate(start.getDate() - (26 * 7 - 1))
+    start.setDate(start.getDate() - start.getDay()) // back to Sunday
+    const cols = []
+    let total = 0
+    for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
+      const key = d.toISOString().slice(0, 10)
+      const count = byDay.get(key) || 0
+      total += count
+      if (!cols.length || cols[cols.length - 1].length === 7) cols.push([])
+      cols[cols.length - 1].push({ date: new Date(d), count })
+    }
+    const monthLabels = []
+    let lastMonth = -1
+    cols.forEach((col, i) => {
+      const m = col[0]?.date.getMonth()
+      if (m !== undefined && m !== lastMonth && i > 0) {
+        monthLabels.push({ col: i, label: col[0].date.toLocaleDateString(undefined, { month: 'short' }) })
+        lastMonth = m
+      }
+    })
+    return { cols, monthLabels, total }
+  }, [days])
+
+  return (
+    <div className="mt-3">
+      <div className="overflow-x-auto pb-1">
+        <div className="inline-flex min-w-full flex-col gap-1.5">
+          <div className="relative h-3.5">
+            {monthLabels.map((m, i) => (
+              <span key={i} className="absolute text-[10px] font-semibold text-muted-foreground" style={{ left: `${(m.col / Math.max(cols.length, 1)) * 100}%` }}>{m.label}</span>
+            ))}
+          </div>
+          <div className="flex gap-[3px]">
+            {cols.map((col, wi) => (
+              <div key={wi} className="flex flex-col gap-[3px]">
+                {col.map((cell, di) => (
+                  <span
+                    key={di}
+                    title={`${fmtN(cell.count)} contribution${cell.count === 1 ? '' : 's'} · ${fmtDate(cell.date)}`}
+                    className={`size-[11px] shrink-0 rounded-[3px] sm:size-3 ${LEVEL_CLS[levelOf(cell.count)]}`}
+                  />
+                ))}
+                {Array.from({ length: 7 - col.length }).map((_, i) => (
+                  <span key={`f${i}`} className="size-[11px] shrink-0 rounded-[3px] bg-transparent sm:size-3" />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="mt-1.5 flex items-center justify-between gap-3">
+        <p className="text-[11px] text-muted-foreground">
+          <span className="font-bold text-foreground">{fmtN(total)}</span> contribution{total === 1 ? '' : 's'} in the last 6 months
+        </p>
+        <p className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+          Less
+          {LEVEL_CLS.map((c, i) => <span key={i} className={`size-[11px] rounded-[3px] ${c}`} />)}
+          More
+        </p>
+      </div>
+    </div>
+  )
 }
 
 export default function ContributorsPage() {
@@ -79,6 +153,7 @@ export default function ContributorsPage() {
   }, [])
 
   const isContributor = !!me?.isContributor
+  const hasActivity = !!(me?.activity && me.activity.length)
 
   async function apply() {
     if (!user) { router.push('/auth?next=/contributors'); return false }
@@ -150,91 +225,89 @@ export default function ContributorsPage() {
     return `/contribute/${slugOf(task.courseCode)}${tab ? `?tab=${tab}` : ''}${tab ? '&' : '?'}add=1`
   }
 
+  const pillBtn = 'flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60'
+
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-4 pb-24 pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
-      {/* Hero */}
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-7 px-4 pb-24 pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
+      {/* Hero — compact, one row */}
       <header>
-        <p className="flex items-center gap-2 text-sm font-extrabold tracking-tight">
-          <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary"><PenLine className="size-4" /></span>
+        <p className="flex items-center gap-2 text-[13px] font-extrabold tracking-tight">
+          <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary"><PenLine className="size-3.5" /></span>
           apex<span className="text-primary">.</span>
           <span className="font-semibold text-muted-foreground">Contributors</span>
         </p>
-        <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">Build knowledge together.</h1>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Help make quality learning resources available to every student. Pick a task, contribute, and get recognized.
-        </p>
-      </header>
-
-      {/* Apply / member state */}
-      {!isContributor && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold">Become a contributor</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-              {user
-                ? 'Applications are auto-accepted for now — editor access unlocks instantly so you can start submitting right away.'
-                : 'Sign in, then apply — applications are auto-accepted for now and unlock editor access instantly.'}
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <div className="min-w-0 max-w-xl">
+            <h1 className="text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">Build knowledge together.</h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              Quality learning resources for every student — pick a task, contribute, get recognized.
             </p>
           </div>
-          {user ? (
-            <button onClick={apply} disabled={applyBusy}
-              className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60">
-              {applyBusy ? <Loader2 className="size-4 animate-spin" /> : <>Apply to contribute <ArrowRight className="size-4" /></>}
-            </button>
-          ) : (
-            <Link href="/auth?next=/contributors"
-              className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98]">
-              Sign in to apply <ArrowRight className="size-4" />
-            </Link>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {isContributor ? (
+              <>
+                <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-extrabold text-emerald-600">
+                  <CheckCircle2 className="size-3.5" /> Contributor
+                </span>
+                <Link href="/contribute" className={pillBtn}>
+                  Workspace <ArrowRight className="size-3.5" />
+                </Link>
+              </>
+            ) : user ? (
+              <button onClick={apply} disabled={applyBusy} className={pillBtn}>
+                {applyBusy ? <Loader2 className="size-3.5 animate-spin" /> : <>Apply to contribute <ArrowRight className="size-3.5" /></>}
+              </button>
+            ) : (
+              <Link href="/auth?next=/contributors" className={pillBtn}>
+                Sign in to apply <ArrowRight className="size-3.5" />
+              </Link>
+            )}
+          </div>
         </div>
-      )}
-      {isContributor && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
-          <p className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold text-emerald-600">
-            <CheckCircle2 className="size-4 shrink-0" /> You’re a contributor
-          </p>
-          <Link href="/contribute" className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98]">
-            Open contributor workspace <ArrowRight className="size-3.5" />
-          </Link>
-        </div>
-      )}
-      {!!err && <p className="text-xs font-semibold text-red-500">{err}</p>}
+        {!!err && <p className="mt-2 text-xs font-semibold text-red-500">{err}</p>}
+        {!isContributor && (
+          <p className="mt-2 text-[11px] text-muted-foreground">Applications are auto-accepted for now — editor access unlocks instantly.</p>
+        )}
+      </header>
 
-      {/* Stats */}
-      <div className="grid max-w-lg grid-cols-3 gap-3">
-        <div>
-          <p className="text-3xl font-extrabold tabular-nums">{loading ? '·' : tasks.length}</p>
-          <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Available tasks</p>
+      {/* Activity — GitHub-style graph with compact stats */}
+      <section className="rounded-2xl border bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-sm font-bold">Contribution activity</h2>
+          <p className="text-xs text-muted-foreground">
+            <span className="font-extrabold tabular-nums text-foreground">{loading ? '·' : tasks.length}</span> open tasks
+            <span className="mx-1.5 text-border">|</span>
+            <span className="font-extrabold tabular-nums text-foreground">{fmtN(me?.contributionsCount)}</span> contributions
+            <span className="mx-1.5 text-border">|</span>
+            <span className="font-extrabold tabular-nums text-foreground">{fmtN(me?.points)}</span> pts
+          </p>
         </div>
-        <div>
-          <p className="text-3xl font-extrabold tabular-nums">{me?.contributionsCount ?? 0}</p>
-          <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Your contributions</p>
-        </div>
-        <div>
-          <p className="text-3xl font-extrabold tabular-nums">{me?.points ?? 0}</p>
-          <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Your points</p>
-        </div>
-      </div>
+        {hasActivity ? (
+          <ContributionGraph days={me.activity} />
+        ) : (
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            {user
+              ? 'Your activity graph appears here once you contribute — claim a task below and make your first upload.'
+              : 'Sign in and contribute to see your activity graph here.'}
+          </p>
+        )}
+      </section>
 
       {/* Tasks */}
       <section>
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-extrabold tracking-tight">What needs your help?</h2>
-          <span className="text-xs font-semibold text-muted-foreground">{filtered.length} open task{filtered.length === 1 ? '' : 's'}</span>
-          <div className="ml-auto flex-1 sm:max-w-[220px] sm:flex-none">
-            <label className="relative block">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search courses…"
-                className="w-full rounded-full border bg-card py-2 pl-8 pr-3 text-xs font-medium outline-none placeholder:text-muted-foreground/60 focus:border-primary/50" />
-            </label>
-          </div>
+          <h2 className="text-base font-extrabold tracking-tight">What needs your help?</h2>
+          <label className="relative ml-auto block w-36 sm:w-44">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search courses…"
+              className="w-full rounded-full border bg-card py-1.5 pl-8 pr-3 text-xs font-medium outline-none placeholder:text-muted-foreground/60 focus:border-primary/50" />
+          </label>
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {typeOptions.map(t => (
             <button key={t} onClick={() => setTypeFilter(t)}
-              className={'rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors ' + (typeFilter === t ? 'bg-foreground text-background' : 'border text-muted-foreground hover:bg-muted')}>
+              className={'rounded-full px-3 py-1 text-[11px] font-extrabold transition-colors ' + (typeFilter === t ? 'bg-foreground text-background' : 'border text-muted-foreground hover:bg-muted')}>
               {t === 'all' ? 'All tasks' : TASK_META[t]?.label || t}
             </button>
           ))}
@@ -242,7 +315,7 @@ export default function ContributorsPage() {
 
         {loading ? (
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map(i => <div key={i} className="h-36 animate-pulse rounded-2xl bg-muted" />)}
+            {[1, 2, 3].map(i => <div key={i} className="h-32 animate-pulse rounded-2xl bg-muted" />)}
           </div>
         ) : filtered.length === 0 ? (
           <p className="mt-4 rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
@@ -256,19 +329,17 @@ export default function ContributorsPage() {
               const status = claims[task.key]
               const busy = busyKey === task.key
               return (
-                <div key={task.key} className="flex flex-col rounded-2xl border bg-card p-4">
+                <div key={task.key} className="flex flex-col rounded-2xl border bg-card p-3.5">
                   <div className="flex items-center gap-2">
                     <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.tint}`}>
                       <Icon className="size-3" /> {meta.label}
                     </span>
                     <span className="ml-auto truncate text-[11px] font-semibold text-muted-foreground">{task.dept} · {task.level}</span>
                   </div>
-                  <p className="mt-3 text-sm font-bold leading-snug">{task.label}</p>
+                  <p className="mt-2.5 text-sm font-bold leading-snug">{task.label}</p>
                   <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{task.detail}</p>
-                  {task.courseTitle && <p className="mt-1 truncate text-[11px] text-muted-foreground/80">{task.courseTitle}</p>}
-                  <div className="mt-auto flex items-center gap-2 pt-4">
+                  <div className="mt-auto flex items-center gap-2 pt-3">
                     <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-extrabold text-amber-600">+{task.points} pts</span>
-                    <span className="text-[11px] font-semibold text-muted-foreground">{task.count} topic{task.count === 1 ? '' : 's'}</span>
                     <span className="ml-auto flex items-center gap-2">
                       {status === 'submitted' ? (
                         <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-extrabold text-emerald-600">
@@ -302,7 +373,7 @@ export default function ContributorsPage() {
       {isContributor && (
         <section>
           <div className="flex items-center gap-3">
-            <h2 className="text-lg font-extrabold tracking-tight">My contributions</h2>
+            <h2 className="text-base font-extrabold tracking-tight">My contributions</h2>
             <Link href="/contribute" className="ml-auto flex items-center gap-1 text-xs font-extrabold text-primary hover:opacity-80">
               Contributor workspace <ArrowRight className="size-3.5" />
             </Link>
@@ -316,8 +387,8 @@ export default function ContributorsPage() {
               {(me?.recent || []).map(r => {
                 const { Icon, tint } = kindIcon(r.itemKind)
                 return (
-                  <div key={r.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tint}`}><Icon className="size-4" /></span>
+                  <div key={r.id} className="flex items-center gap-3 px-4 py-2.5">
+                    <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${tint}`}><Icon className="size-4" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{r.title}</span>
                       <span className="block text-[11px] text-muted-foreground">{r.courseCode || 'No course'} · {fmtDate(r.createdAt)}</span>
@@ -336,23 +407,23 @@ export default function ContributorsPage() {
       {/* Leaderboard */}
       {!!leaders.length && (
         <section>
-          <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
-            <Trophy className="size-5 text-amber-500" /> Leaderboard
+          <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight">
+            <Trophy className="size-4 text-amber-500" /> Leaderboard
           </h2>
           <div className="mt-3 divide-y divide-border rounded-2xl border bg-card">
             {leaders.map((l, i) => {
               const mine = me && l.email === me.email
               const initial = String(l.name || l.email || '?').trim().charAt(0).toUpperCase()
               return (
-                <div key={l.email} className={`flex items-center gap-3 px-4 py-3 ${mine ? 'bg-primary/5' : ''}`}>
+                <div key={l.email} className={`flex items-center gap-3 px-4 py-2.5 ${mine ? 'bg-primary/5' : ''}`}>
                   <span className={'w-6 shrink-0 text-center text-sm font-extrabold tabular-nums ' + (i === 0 ? 'text-amber-500' : 'text-muted-foreground')}>{i + 1}</span>
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-extrabold">{initial}</span>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-extrabold">{initial}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">{l.name || l.email}{mine ? ' (you)' : ''}</span>
                     <span className="block truncate text-[11px] text-muted-foreground">{[l.department, l.level].filter(Boolean).join(' · ') || l.email}</span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="text-sm font-extrabold tabular-nums">{l.points}</span>{' '}
+                    <span className="text-sm font-extrabold tabular-nums">{fmtN(l.points)}</span>{' '}
                     <span className="text-[11px] font-semibold text-muted-foreground">pts</span>
                   </span>
                 </div>
