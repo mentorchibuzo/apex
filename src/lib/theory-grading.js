@@ -1,4 +1,4 @@
-import { gradeBatchWithText } from '@/lib/openrouter'
+import { gradeBatchWithText, hasAiKey } from '@/lib/openrouter'
 
 function buildMarkingGuide(reference) {
   return {
@@ -9,7 +9,7 @@ function buildMarkingGuide(reference) {
 }
 
 export async function gradeTheoryExam(answers, references) {
-  const hasLlmKey = !!process.env.OPENROUTER_API_KEY
+  const hasLlmKey = hasAiKey()
 
   if (!hasLlmKey) {
     return answers.map((a, i) => ({

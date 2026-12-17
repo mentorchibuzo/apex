@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
 import { composePredictions } from '@/lib/predictor'
+import { resolveAiConfig } from '@/lib/openrouter'
 import { getBaseUrl } from '@/lib/base-url'
 
 const COURSE_ALIASES = {
@@ -45,14 +46,14 @@ async function fetchQuestion(courseCode) {
 }
 
 async function queryAI(messages) {
-  const apiKey = process.env.OPENROUTER_API_KEY
-  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite'
+  const cfg = resolveAiConfig()
+  const { apiKey, baseUrl, model } = cfg
   if (!apiKey) return null
 
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 30000)
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       signal: ctrl.signal,
       headers: {
@@ -780,7 +781,8 @@ async function buildKeyDatesBlock(user, requestedCode) {
   }
 }
 
-async function queryAITools(apiKey, model, messages, ctx) {
+async function queryAITools(cfg, messages, ctx) {
+  const { apiKey, baseUrl, model } = cfg
   const convo = [...messages]
   let quizData = null
   let toolBlock = null
@@ -790,7 +792,7 @@ async function queryAITools(apiKey, model, messages, ctx) {
     const timer = setTimeout(() => ctrl.abort(), 30000)
     let res
     try {
-      res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      res = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         signal: ctrl.signal,
         headers: {
@@ -985,9 +987,10 @@ Rules: max 1 guided_step per reply (the step IS the reply's core — keep intro 
     let quizData = null
     let toolBlock = null
     const toolCtx = { user: user || null, session }
-    if (process.env.OPENROUTER_API_KEY) {
+    const aiCfg = resolveAiConfig()
+    if (aiCfg.apiKey) {
       try {
-        const r = await queryAITools(process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite', aiMessages, toolCtx)
+        const r = await queryAITools(aiCfg, aiMessages, toolCtx)
         if (r.text) { finalText = r.text; quizData = r.quizData; toolBlock = r.block || null }
       } catch {}
     }

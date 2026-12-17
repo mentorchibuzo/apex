@@ -1,28 +1,46 @@
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
+const GROQ_BASE = 'https://api.groq.com/openai/v1'
 
 // Tool-capable text model. (The previous default, gemini-2.5-flash-image,
 // is an image model without tool support — wrong for grading/chat.)
 const DEFAULT_MODEL = 'google/gemini-2.5-flash-lite'
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
+
+// One AI config for the whole app: OpenRouter when its key is set,
+// otherwise Groq (OpenAI-compatible) when GROQ_API_KEY is set.
+export function resolveAiConfig() {
+  if (process.env.OPENROUTER_API_KEY) {
+    return { apiKey: process.env.OPENROUTER_API_KEY, baseUrl: OPENROUTER_BASE, model: process.env.OPENROUTER_MODEL || DEFAULT_MODEL, provider: 'openrouter' }
+  }
+  if (process.env.GROQ_API_KEY) {
+    return { apiKey: process.env.GROQ_API_KEY, baseUrl: GROQ_BASE, model: process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL, provider: 'groq' }
+  }
+  return { apiKey: null, baseUrl: OPENROUTER_BASE, model: DEFAULT_MODEL, provider: null }
+}
+
+export function hasAiKey() {
+  return !!resolveAiConfig().apiKey
+}
 
 export async function chatCompletion(messages, { model, temperature = 0.3, maxTokens = 1024 } = {}) {
-  const apiKey = process.env.OPENROUTER_API_KEY
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY not configured')
+  const cfg = resolveAiConfig()
+  if (!cfg.apiKey) throw new Error('No AI provider key configured (OPENROUTER_API_KEY or GROQ_API_KEY)')
 
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 45000)
   let res
   try {
-    res = await fetch(`${OPENROUTER_BASE}/chat/completions`, {
+    res = await fetch(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',
       signal: ctrl.signal,
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${cfg.apiKey}`,
         'Content-Type': 'application/json',
         'HTTP-Referer': process.env.FRONTEND_URL || 'https://quiz.apex.app',
         'X-Title': 'Apex Theory Grader',
       },
       body: JSON.stringify({
-        model: model || process.env.OPENROUTER_MODEL || DEFAULT_MODEL,
+        model: model || cfg.model,
         messages,
         temperature,
         max_tokens: maxTokens,

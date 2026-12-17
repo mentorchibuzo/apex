@@ -1,4 +1,5 @@
 import { getCollection } from '@/lib/db'
+import { resolveAiConfig } from '@/lib/openrouter'
 
 // Dedicated exam-question predictor.
 // Method (all computed from the bank, nothing invented):
@@ -168,8 +169,10 @@ function attachEvidence(analysis, items) {
 
 const normStem = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
-async function composeWithModel(analysis, count, apiKey) {
-  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite'
+async function composeWithModel(analysis, count) {
+  const cfg = resolveAiConfig()
+  if (!cfg.apiKey) return []
+  const { apiKey, baseUrl: base, model } = cfg
   const evidence = [
     `Course: ${analysis.code}`,
     `Past questions in bank: ${analysis.totalQuestions} (${analysis.years ? `${analysis.years.min}–${analysis.years.max}` : 'years not recorded'}); format mix: ${analysis.formatMix.mcq} MCQ, ${analysis.formatMix.theory} theory.`,
@@ -184,7 +187,7 @@ async function composeWithModel(analysis, count, apiKey) {
   const timer = setTimeout(() => ctrl.abort(), 30000)
   let res
   try {
-    res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
       signal: ctrl.signal,
       headers: {
@@ -214,10 +217,9 @@ export async function composePredictions(rawCode, count = 8, { topic = '' } = {}
     return { analysis, predictions: [], mode: 'bank' }
   }
 
-  const apiKey = process.env.OPENROUTER_API_KEY
-  if (apiKey) {
+  if (resolveAiConfig().apiKey) {
     try {
-      const rawItems = await composeWithModel(analysis, n, apiKey)
+      const rawItems = await composeWithModel(analysis, n)
       const generated = attachEvidence(analysis, rawItems)
       if (generated.length) return { analysis, predictions: generated.slice(0, n), mode: 'generated' }
     } catch {}

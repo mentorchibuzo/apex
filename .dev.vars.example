@@ -15,6 +15,8 @@ CLOUDINARY_API_SECRET=your-cloudinary-secret
 
 OPENROUTER_API_KEY=your-openrouter-key
 OPENROUTER_MODEL=google/gemini-2.5-flash-lite
+GROQ_API_KEY=your-groq-key
+GROQ_MODEL=openai/gpt-oss-20b
 
 RESEND_API_KEY=re_xxxx
 SENDER_EMAIL=onboarding@resend.dev

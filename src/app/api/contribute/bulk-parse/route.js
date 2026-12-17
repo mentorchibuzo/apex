@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getUserFromToken } from '@/lib/auth-server'
+import { resolveAiConfig } from '@/lib/openrouter'
 
 // Bulk past-question intake: a contributor pastes a whole paper as plain
 // text; the model converts it into structured bank questions, batch by
@@ -29,9 +30,9 @@ function chunkText(text) {
 }
 
 async function aiParseBatch(chunk, courseCode, topic) {
-  const apiKey = process.env.OPENROUTER_API_KEY
+  const cfg = resolveAiConfig()
+  const { apiKey, baseUrl, model } = cfg
   if (!apiKey) return null
-  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite'
   const prompt = `You convert raw past-exam question text into structured bank questions.
 
 Rules:
@@ -49,7 +50,7 @@ Text:
   const timer = setTimeout(() => ctrl.abort(), 45000)
   let res
   try {
-    res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       signal: ctrl.signal,
       headers: {
@@ -103,7 +104,7 @@ export async function POST(request) {
     const courseCode = String(body?.courseCode || '').trim() || null
     const topic = String(body?.topic || '').trim() || null
     if (text.length < 50) return NextResponse.json({ error: 'Paste at least one full question (with its answer if you have it).' }, { status: 400 })
-    if (!process.env.OPENROUTER_API_KEY) {
+    if (!resolveAiConfig().apiKey) {
       return NextResponse.json({ error: 'AI parsing is unavailable right now — no model is configured on the server.' }, { status: 503 })
     }
 
