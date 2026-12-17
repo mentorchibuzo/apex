@@ -10,7 +10,7 @@ Live app: https://apex-tau-gules.vercel.app
 
 - **Course plans** — topics with Videos / Audio / PDFs / Notes tabs, progress tracking, and generated audio from notes (browser text-to-speech)
 - **Timed exam practice** — real past questions in a timer quiz, instant scoring; theory answers scored by keywords with optional LLM grading
-- **Alex, the AI tutor** — hybrid by design: a deterministic rule engine (quizzes, roadmaps, key dates, answer checking — works with no AI key) in front of an OpenRouter tool-calling agent grounded in the bank (search, topic content, predictions, todos, saved plans). Structured replies render through a server-validated block registry
+- **Alex, the AI tutor** — hybrid by design: a deterministic rule engine (quizzes, roadmaps, key dates, answer checking — works with no AI key) in front of an OpenRouter tool-calling agent grounded in the bank (search, topic content, predictions, todos, saved plans). Structured replies render through a server-validated block registry. A dedicated predictor (`src/lib/predictor.js`) powers likely-exam-question packs in chat and via `GET /api/predict`
 - **My Files** — personal library with folders, uploads, scan-to-note (on-device OCR), live lecture transcription, and offline pinning with snapshot fallback
 - **Apex Contributors** — a contribution marketplace: apply, claim tasks auto-generated from real bank gaps (missing PDFs, past questions, videos, notes), submit through the existing review pipeline, earn points and climb the leaderboard, with a GitHub-style activity graph
 - **Admin analytics** — full-width PC dashboards: traffic, signups, content demand (including zero-result searches = content gaps) and stability telemetry

@@ -7,8 +7,9 @@ import { motion } from 'motion/react';
 import GuidedStep from './GuidedStep';
 import Roadmap from './Roadmap';
 import KeyDates from './KeyDates';
+import Predictions from './Predictions';
 
-const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap, key_dates: KeyDates };
+const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap, key_dates: KeyDates, predictions: Predictions };
 
 export default function ApexBlocks({ blocks, onSend }) {
   const list = useMemo(

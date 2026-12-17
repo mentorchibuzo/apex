@@ -8,6 +8,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
+import { composePredictions } from '@/lib/predictor'
 import { getBaseUrl } from '@/lib/base-url'
 
 const COURSE_ALIASES = {
@@ -183,7 +184,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'predict_questions',
-      description: 'Predict likely exam questions for a course/topic, grounded in past bank questions and key concepts. Returns a numbered prediction list.',
+      description: 'Predict likely exam questions for a course/topic using frequency, recency, concept-coverage and format analysis of the bank. Returns a predictions component (topics, confidence, evidence) to show the student — introduce it briefly, do not re-list the questions.',
       parameters: { type: 'object', properties: { courseCode: { type: 'string' }, topic: { type: 'string' }, count: { type: 'number' } }, required: ['courseCode'] },
     },
   },
@@ -312,17 +313,28 @@ async function toolPredict(args) {
   const courseCode = normalizeCourse(raw) || raw.trim().toUpperCase();
   if (!courseCode) return { text: 'Which course should I predict for?' };
   const topic = String(args?.topic || '');
-  const count = Math.min(Math.max(Number(args?.count) || 5, 1), 10);
-  const col = await getCollection('questions');
-  const past = await col.find({ courseCode }).limit(15).toArray().catch(() => []);
-  const refs = await getCollection('theory_references').then(c => c.find({ courseCode }).toArray()).catch(() => []);
-  const pastCtx = past.slice(0, 12).map((d, i) => `${i + 1}. ${d.question}`).join('\n');
-  const conceptCtx = [...new Set(refs.flatMap(r => r.mainConcepts || []))].slice(0, 15).join('; ');
-  if (!pastCtx && !conceptCtx) return { text: `No bank data for ${courseCode} — I can't ground predictions. Teach it generally instead?` };
-  const prompt = `You are an exam prediction expert for Nigerian university exams. Course: ${courseCode}${topic ? `, focus topic: ${topic}` : ''}.\n\nPast exam questions:\n${pastCtx || '(none)'}\n\nKey concepts in the bank:\n${conceptCtx || '(none)'}\n\nPredict exactly ${count} likely exam questions. Mix formats: some MCQ (with 4 options + correct letter + one-line why), some short-answer/theory. Number them, add a marks hint each. Base them on the patterns above, covering high-frequency areas first. Keep the whole thing tight.`;
-  const out = await queryAI([{ role: 'user', content: prompt }]).catch(() => null);
-  if (!out) return { text: 'Prediction engine busy — try again in a bit.' };
-  return { text: out };
+  const count = Math.min(Math.max(Number(args?.count) || 8, 1), 12);
+  try {
+    const { analysis, predictions, mode } = await composePredictions(courseCode, count, { topic });
+    if (!predictions.length) {
+      return { text: `No bank data for ${courseCode} yet — I can't ground predictions for it. Teach it generally instead?` };
+    }
+    const block = sanitizePredictions({
+      type: 'predictions',
+      title: `Likely exam questions — ${courseCode}`,
+      summary: `${analysis.totalQuestions} past questions analyzed${analysis.years ? ` · ${analysis.years.min}–${analysis.years.max}` : ''}`,
+      mode,
+      courseCode,
+      analysis: { totalQuestions: analysis.totalQuestions, topicsAnalyzed: analysis.topics.length },
+      items: predictions,
+    });
+    return {
+      text: `(${predictions.length} predicted questions for ${courseCode}${topic ? ` on ${topic}` : ''} are shown to the student as a component with topics, confidence and evidence. Briefly introduce what it shows — do NOT re-list the questions as text.)`,
+      block,
+    };
+  } catch {
+    return { text: 'Prediction engine busy — try again in a bit.' };
+  }
 }
 
 async function toolSaveGenerated(args, ctx) {
@@ -448,7 +460,7 @@ async function executeTool(name, args, ctx) {
 // Model output is treated as untrusted input: everything below is
 // schema-checked, length-capped and color-validated; anything malformed
 // is dropped silently rather than rendered.
-const BLOCK_TYPES = new Set(['guided_step', 'roadmap', 'key_dates']);
+const BLOCK_TYPES = new Set(['guided_step', 'roadmap', 'key_dates', 'predictions']);
 
 const bstr = (v, max = 2000) => String(v ?? '').slice(0, max);
 
@@ -509,6 +521,32 @@ function sanitizeKeyDates(b) {
   };
 }
 
+function sanitizePredictions(b) {
+  const items = (Array.isArray(b?.items) ? b.items : []).slice(0, 12)
+    .map(it => ({
+      question: bstr(it?.question, 600),
+      topic: bstr(it?.topic, 80),
+      format: it?.format === 'mcq' ? 'mcq' : 'theory',
+      confidence: Math.max(0, Math.min(100, Math.round(Number(it?.confidence) || 0))),
+      ...(it?.basis ? { basis: bstr(it.basis, 200) } : {}),
+      ...(it?.marks ? { marks: bstr(it.marks, 40) } : {}),
+      ...(hexColor(it?.color) ? { color: hexColor(it.color) } : {}),
+    }))
+    .filter(it => it.question && it.topic);
+  if (!items.length) return null;
+  const totalQ = Number(b?.analysis?.totalQuestions);
+  const topicsN = Number(b?.analysis?.topicsAnalyzed);
+  return {
+    type: 'predictions',
+    title: bstr(b.title, 120) || 'Likely exam questions',
+    ...(b.summary ? { summary: bstr(b.summary, 300) } : {}),
+    mode: b.mode === 'bank' ? 'bank' : 'generated',
+    ...(b.courseCode ? { courseCode: bstr(b.courseCode, 32) } : {}),
+    ...(Number.isFinite(totalQ) ? { analysis: { totalQuestions: totalQ, topicsAnalyzed: Number.isFinite(topicsN) ? topicsN : 0 } } : {}),
+    items,
+  };
+}
+
 function sanitizeBlocks(arr) {
   if (!Array.isArray(arr)) return [];
   const out = [];
@@ -520,6 +558,10 @@ function sanitizeBlocks(arr) {
     }
     if (b.type === 'key_dates') {
       try { const r = sanitizeKeyDates(b); if (r) out.push(r); } catch {}
+      continue;
+    }
+    if (b.type === 'predictions') {
+      try { const r = sanitizePredictions(b); if (r) out.push(r); } catch {}
       continue;
     }
     if (b.type !== 'guided_step') continue;
@@ -679,6 +721,26 @@ const EXAM_INTENT = /(exam|test).{0,40}\b(when|date|dates|start|starts|begin|sch
 // rhythm (Week 1 start · Week 6 checkpoint · Week 10 revision · exams after
 // Week 12) for the student's own courses — clearly relative, never fake
 // calendar dates presented as real.
+const PREDICT_INTENT = /\b(predict|likely|possible|expected|guess).{0,40}\b(questions?|exam|paper)\b|\bexam\b.{0,20}\b(look like|pattern)\b|\bhot topics?\b|\bprepare\b.{0,40}\b(exam|tomorrow)\b|\bcram\b/i;
+
+async function buildPredictionsBlock(courseCode, count = 8, topic = '') {
+  try {
+    const { analysis, predictions, mode } = await composePredictions(courseCode, count, { topic });
+    if (!predictions.length) return null;
+    return sanitizePredictions({
+      type: 'predictions',
+      title: `Likely exam questions — ${courseCode}`,
+      summary: `${analysis.totalQuestions} past questions analyzed${analysis.years ? ` · ${analysis.years.min}–${analysis.years.max}` : ''}`,
+      mode,
+      courseCode,
+      analysis: { totalQuestions: analysis.totalQuestions, topicsAnalyzed: analysis.topics.length },
+      items: predictions,
+    });
+  } catch {
+    return null;
+  }
+}
+
 async function buildKeyDatesBlock(user, requestedCode) {
   try {
     const { courseCodes } = await resolveCourseCodes(user, requestedCode);
@@ -716,6 +778,7 @@ async function buildKeyDatesBlock(user, requestedCode) {
 async function queryAITools(apiKey, model, messages, ctx) {
   const convo = [...messages]
   let quizData = null
+  let toolBlock = null
   let lastContent = ''
   for (let round = 0; round < 4; round++) {
     const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -733,7 +796,7 @@ async function queryAITools(apiKey, model, messages, ctx) {
     const msg = data.choices?.[0]?.message
     if (!msg) throw new Error('empty reply')
     const calls = msg.tool_calls || []
-    if (!calls.length) return { text: msg.content || lastContent || '', quizData }
+    if (!calls.length) return { text: msg.content || lastContent || '', quizData, block: toolBlock }
     if (msg.content) lastContent = msg.content
     convo.push({ role: 'assistant', content: msg.content || '', tool_calls: calls })
     for (const tc of calls) {
@@ -741,10 +804,11 @@ async function queryAITools(apiKey, model, messages, ctx) {
       try { args = JSON.parse(tc.function?.arguments || '{}') } catch {}
       const result = await executeTool(tc.function?.name, args, ctx)
       if (result.quizData) quizData = result.quizData
+      if (result.block) toolBlock = result.block
       convo.push({ role: 'tool', tool_call_id: tc.id, content: String(result.text || '').slice(0, 4000) })
     }
   }
-  return { text: lastContent || 'Done — what next?', quizData }
+  return { text: lastContent || 'Done — what next?', quizData, block: toolBlock }
 }
 
 export async function POST(request) {
@@ -838,6 +902,23 @@ export async function POST(request) {
       }
     }
 
+    // --- DEDICATED PREDICTOR (deterministic intent → prediction component) ---
+    if (PREDICT_INTENT.test(message)) {
+      const pCode = extractCourseCodeFromText(message);
+      if (pCode) {
+        const block = await buildPredictionsBlock(pCode, 8);
+        if (block) {
+          const soon = /\b(tomorrow|prepare|cram|tonight)\b/i.test(message);
+          const reply = soon
+            ? `Here's your exam prediction pack for ${pCode} 🎯 — start with the high-confidence topics and tap any row to drill it before tomorrow.`
+            : `Here are the questions most likely to appear in ${pCode}, predicted from the past questions in the bank 🎯 — tap any row to drill that topic.`;
+          if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+          return NextResponse.json({ messages: [{ role: 'assistant', text: reply, blocks: [block] }] });
+        }
+      }
+      // No course named or no bank data — fall through to the AI, which can ask.
+    }
+
     // --- AI-POWERED RESPONSE (real tools first, markers as fallback) ---
     const coursesCol = await getCollection('courses')
     const allCourses = await coursesCol.find({}).sort({ code: 1 }).toArray()
@@ -857,7 +938,7 @@ export async function POST(request) {
 - get_topic_content: pull the bank's actual key points/questions/notes/reading excerpts for a course topic — ground every explanation in this
 - fetch_quiz_question: get a REAL past question for a timed quiz (never invent questions)
 - browse_questions: pull a set of real bank questions (stems + answers) to show or build practice from
-- predict_questions: predict likely exam questions from past-question patterns + key concepts
+- predict_questions: predict likely exam questions — runs the dedicated predictor (frequency/recency/concept analysis) and returns a predictions component with topics, confidence and evidence; introduce it briefly, do not re-list the questions
 - manage_todos: add/list/complete/clear the student's todos
 - get_my_progress: completions per course + open todos, then personalize guidance
 - get_my_courses: THEIR OWN plan courses — call first when they say "my course" without a code
@@ -888,11 +969,12 @@ Rules: max 1 guided_step per reply (the step IS the reply's core — keep intro 
 
     let finalText = null
     let quizData = null
+    let toolBlock = null
     const toolCtx = { user: user || null, session }
     if (process.env.OPENROUTER_API_KEY) {
       try {
         const r = await queryAITools(process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-image', aiMessages, toolCtx)
-        if (r.text) { finalText = r.text; quizData = r.quizData }
+        if (r.text) { finalText = r.text; quizData = r.quizData; toolBlock = r.block || null }
       } catch {}
     }
 
@@ -955,13 +1037,14 @@ ${courseList}
 
     if (finalText) {
       const { text: stripped, blocks } = extractApexBlocks(finalText);
+      const allBlocks = toolBlock && !blocks.some(b => b.type === 'predictions') ? [...blocks, toolBlock] : blocks;
       if (email !== 'anonymous') {
         saveMessage(email, 'user', message.trim())
         saveMessage(email, 'assistant', stripped)
       }
 
       return NextResponse.json({
-        messages: [{ role: 'assistant', text: stripped, ...(blocks.length ? { blocks } : {}) }],
+        messages: [{ role: 'assistant', text: stripped, ...(allBlocks.length ? { blocks: allBlocks } : {}) }],
         ...(quizData ? { quiz: quizData } : {}),
       })
     }
