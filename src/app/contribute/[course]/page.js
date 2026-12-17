@@ -53,11 +53,18 @@ export default function ContributeCoursePage({ params }) {
   const [newTitle, setNewTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [returnTo, setReturnTo] = useState(null)
 
   useEffect(() => {
     const u = getUser()
     setUser(u)
     setReady(true)
+    // Return path from the contributors marketplace (?return=/contributors):
+    // back buttons and post-submit navigation honor it when present.
+    try {
+      const r = new URLSearchParams(window.location.search).get('return')
+      if (r && r.startsWith('/') && !r.startsWith('//') && !r.startsWith('/auth')) setReturnTo(r)
+    } catch {}
     fetchJson(`/api/course-content?course=${encodeURIComponent(slug)}`, { token: getToken(), ttl: TTL.list })
       .then(d => { if (d.courseCode) setContent(d) })
       .catch(() => {})
@@ -73,7 +80,12 @@ export default function ContributeCoursePage({ params }) {
     const validTab = TABS.some(t => t.id === tabParam) ? tabParam : null
     if (validTab) setTab(validTab)
     const topicParam = (sp.get('topic') || '').trim()
-    if (!topicParam) return
+    if (!topicParam) {
+      // No topic named (e.g. a contributor task deep link): open the add
+      // sheet at course level instead of dropping the intent on the floor.
+      if (sp.get('add') === '1') setAddFor({ topic: null, kind: validTab || tab })
+      return
+    }
     const hit = content.topics.find(t => String(t.title || '').trim().toLowerCase() === topicParam.toLowerCase())
     const kind = validTab || tab
     if (hit) {
@@ -111,7 +123,7 @@ export default function ContributeCoursePage({ params }) {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-6">
         <div className="flex items-center gap-2">
-          <Link href="/contribute" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
+          <Link href={returnTo || '/contribute'} className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
           <h1 className="flex-1 text-xl font-bold">Contributor</h1>
         </div>
         <p className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">Sign in to manage content.</p>
@@ -123,7 +135,7 @@ export default function ContributeCoursePage({ params }) {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-6">
         <div className="flex items-center gap-2">
-          <Link href="/contribute" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
+          <Link href={returnTo || '/contribute'} className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
           <h1 className="flex-1 text-xl font-bold">Contributor</h1>
         </div>
         <div className="rounded-2xl border p-6 text-center">
@@ -138,7 +150,7 @@ export default function ContributeCoursePage({ params }) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-28 pt-4">
       <div className="flex items-center gap-2">
-        <Link href="/contribute" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
+        <Link href={returnTo || '/contribute'} className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted"><ArrowLeft className="size-4" /></Link>
         <h1 className="min-w-0 flex-1 truncate text-sm font-bold">{code} · Contributor</h1>
         <button onClick={() => setFindOnline(true)} aria-label="Find free books and media online" title="Find online"
           className="flex size-9 shrink-0 items-center justify-center rounded-full border hover:bg-muted">
@@ -224,7 +236,7 @@ export default function ContributeCoursePage({ params }) {
           kind={addFor.kind || tab}
           programme={prog(code)}
           onClose={() => setAddFor(null)}
-          onDone={() => { setAddFor(null); window.location.reload() }}
+          onDone={() => { setAddFor(null); if (returnTo) { window.location.href = returnTo; return } window.location.reload() }}
         />
       )}
       {findOnline && (
@@ -233,7 +245,7 @@ export default function ContributeCoursePage({ params }) {
           topic={null}
           programme={prog(code)}
           onClose={() => setFindOnline(false)}
-          onDone={() => { setFindOnline(false); window.location.reload() }}
+          onDone={() => { setFindOnline(false); if (returnTo) { window.location.href = returnTo; return } window.location.reload() }}
         />
       )}
 
