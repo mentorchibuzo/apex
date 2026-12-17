@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   PenLine, ArrowRight, CheckCircle2, ClipboardList, PlayCircle, Headphones,
-  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, Building2, Globe,
+  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
 
@@ -247,6 +247,11 @@ export default function ContributorsPage() {
     return ['all', ...present]
   }, [tasks])
 
+  // Scope changes can remove the selected type — fall back to all.
+  useEffect(() => {
+    if (typeFilter !== 'all' && !typeOptions.includes(typeFilter)) setTypeFilter('all')
+  }, [typeOptions, typeFilter])
+
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return tasks.filter(t =>
@@ -359,26 +364,29 @@ export default function ContributorsPage() {
           </label>
         </div>
 
-        {(hasDept || scope === 'department') && (
-          <div className="mt-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
-            <button onClick={() => loadTasks('department')} disabled={tasksBusy}
-              className={'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ' + (scope === 'department' ? 'bg-primary text-primary-foreground' : 'border text-muted-foreground hover:bg-muted')}>
-              <Building2 className="size-3" /> My department
-            </button>
-            <button onClick={() => loadTasks('all')} disabled={tasksBusy}
-              className={'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ' + (scope === 'all' ? 'bg-foreground text-background' : 'border text-muted-foreground hover:bg-muted')}>
-              <Globe className="size-3" /> All public tasks
-            </button>
-          </div>
-        )}
-
-        <div className="mt-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
-          {typeOptions.map(t => (
-            <button key={t} onClick={() => setTypeFilter(t)}
-              className={'rounded-full px-3 py-1 text-[11px] font-extrabold transition-colors ' + (typeFilter === t ? 'bg-foreground text-background' : 'border text-muted-foreground hover:bg-muted')}>
-              {t === 'all' ? 'All tasks' : TASK_META[t]?.label || t}
-            </button>
-          ))}
+        {/* One compact toolbar: scope + type as pill selects (no chip rows) */}
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          {(hasDept || scope === 'department') && (
+            <label className="relative block sm:w-44">
+              <span className="sr-only">Task scope</span>
+              <select value={scope} disabled={tasksBusy} onChange={e => loadTasks(e.target.value)}
+                className="w-full appearance-none rounded-full border bg-card py-2 pl-3.5 pr-8 text-xs font-bold outline-none transition-colors focus:border-primary/50 disabled:opacity-50">
+                <option value="department">My department</option>
+                <option value="all">All public tasks</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            </label>
+          )}
+          <label className="relative block sm:w-44">
+            <span className="sr-only">Task type</span>
+            <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+              className="w-full appearance-none rounded-full border bg-card py-2 pl-3.5 pr-8 text-xs font-bold outline-none transition-colors focus:border-primary/50">
+              {typeOptions.map(t => (
+                <option key={t} value={t}>{t === 'all' ? 'All task types' : TASK_META[t]?.label || t}</option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          </label>
         </div>
 
         {loading ? (
