@@ -83,16 +83,20 @@ function matchTopic(text, topicTitles, topicTokens) {
   if (!toks.size || !topicTitles.length) return null
   const exact = topicTitles.find(t => t.toLowerCase() === String(text || '').trim().toLowerCase())
   if (exact) return exact
-  let best = null, bestScore = 0
+  // Geometric-mean overlap: a long seed sentence mentioning one word of a
+  // short title must not count as covering that topic.
+  let best = null, bestScore = 0, bestHits = 0, bestTopicSize = Infinity
   topicTitles.forEach((title, i) => {
     const b = topicTokens[i]
     if (!b.size) return
     let hit = 0
     for (const t of toks) if (b.has(t)) hit++
-    const score = hit / Math.min(toks.size, b.size)
-    if (score > bestScore) { bestScore = score; best = title }
+    const score = hit / Math.sqrt(toks.size * b.size)
+    if (score > bestScore) { bestScore = score; best = title; bestHits = hit; bestTopicSize = b.size }
   })
-  return bestScore >= 0.35 ? best : null
+  if (bestScore < 0.35) return null
+  if (bestTopicSize > 1 && bestHits < 2) return null
+  return best
 }
 
 // Curriculum titles are not always titles — some are whole paragraphs.
@@ -228,9 +232,24 @@ export async function generateTasks({ prefixes = null } = {}) {
     }
   }
 
-  // Most-underserved first: topics missing everything surface at the top.
+  // Most-underserved first, but balanced across types: pure deficit
+  // sorting fills the page with one kind of work (empty courses have
+  // hundreds of deficit-3 topics) and hides notes/PDF/question tasks.
+  // Round-robin by type keeps every kind of contribution visible.
   tasks.sort((a, b) => b.deficit - a.deficit || b.points - a.points || b.topics - a.topics || a.courseCode.localeCompare(b.courseCode))
-  return { tasks: tasks.slice(0, 60), total: tasks.length }
+  const byType = {}
+  for (const t of tasks) (byType[t.type] = byType[t.type] || []).push(t)
+  const balanced = []
+  const TYPE_ORDER = ['missing_resources', 'past_questions', 'video_resources', 'topic_completion', 'audio_resources', 'verification']
+  let progressed = true
+  while (balanced.length < 60 && progressed) {
+    progressed = false
+    for (const ty of TYPE_ORDER) {
+      const queue = byType[ty]
+      if (queue?.length) { balanced.push(queue.shift()); progressed = true; if (balanced.length >= 60) break }
+    }
+  }
+  return { tasks: balanced, total: tasks.length }
 }
 
 // Single source of truth for points, shared by /me and the leaderboard

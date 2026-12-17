@@ -285,7 +285,7 @@ function StartInner() {
 
   return (
     <div className="mx-auto min-h-dvh w-full max-w-2xl px-4 pb-24 pt-5 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8">
-      <div className="mx-auto w-full max-w-2xl">
+      <div className="mx-auto w-full max-w-2xl lg:max-w-5xl">
         <div className="flex items-center gap-2">
           <Link href="/contributors" aria-label="Back to contributors" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted">
             <ArrowLeft className="size-4" />
@@ -323,8 +323,9 @@ function StartInner() {
             <h1 className="mt-3 text-lg font-extrabold tracking-tight sm:mt-1 sm:text-2xl">{headline}</h1>
             <p className="mt-1 hidden max-w-md text-sm text-muted-foreground sm:block">{meta.sub}</p>
 
+            <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_1.1fr]">
             {isVideo && (
-              <div className="mx-auto mt-5 aspect-video w-full max-w-md overflow-hidden rounded-3xl bg-black">
+              <div className="aspect-video w-full overflow-hidden rounded-3xl bg-black">
                 {ytId ? (
                   <iframe key={ytId} src={`https://www.youtube-nocookie.com/embed/${ytId}`} title="Video preview" className="size-full" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowFullScreen />
                 ) : (
@@ -336,8 +337,8 @@ function StartInner() {
               </div>
             )}
 
-            {!isVideo && !isNotes && !isQuestions && (
-              <div className="mt-5 rounded-3xl p-6 text-white sm:p-8" style={{ background: `linear-gradient(135deg, ${color}, ${color}CC)` }}>
+            {!isVideo && (
+              <div className="rounded-3xl p-6 text-white sm:p-8" style={{ background: `linear-gradient(135deg, ${color}, ${color}CC)` }}>
                 <span className="flex size-12 items-center justify-center rounded-2xl bg-white/20"><Icon className="size-6" /></span>
                 {isAudio && linkUrl && /^https?:\/\//.test(linkUrl) && (
                   <audio src={linkUrl} controls preload="metadata" className="mt-4 w-full" />
@@ -345,11 +346,17 @@ function StartInner() {
                 {isPdf && (
                   <p className="mt-3 max-w-md text-sm text-white/75">Students will read this on the {course} course page under PDFs.</p>
                 )}
+                {isNotes && (
+                  <p className="mt-3 max-w-md text-sm text-white/75">Students will read this in the {course} theory section.</p>
+                )}
+                {isQuestions && (
+                  <p className="mt-3 max-w-md text-sm text-white/75">Reviewed before it joins the {course} question bank.</p>
+                )}
               </div>
             )}
 
             {(isVideo || isAudio || isPdf) && (
-              <form onSubmit={submitMedia} className="mt-6 space-y-4">
+              <form onSubmit={submitMedia} className="space-y-4">
                 <div>
                   <label className={labelCls}>{isVideo ? 'Video link' : isAudio ? 'Audio link' : 'PDF link'}</label>
                   <div className="flex gap-2">
@@ -367,8 +374,8 @@ function StartInner() {
                     )}
                   </div>
                   <button type="button" onClick={() => setShowPicker(s => !s)}
-                    className="mt-2.5 flex items-center gap-1.5 text-xs font-extrabold text-primary transition-opacity hover:opacity-80">
-                    <FolderOpen className="size-3.5" /> {showPicker ? 'Hide my files' : 'Choose from My Files instead'}
+                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-full border py-3 text-sm font-extrabold transition-colors hover:bg-muted">
+                    <FolderOpen className="size-4" /> {showPicker ? 'Hide my files' : 'Choose from My Files'}
                   </button>
                   {showPicker && (
                     <div className="mt-3">
@@ -397,7 +404,7 @@ function StartInner() {
             )}
 
             {isNotes && (
-              <form onSubmit={submitNotes} className="mt-6 space-y-4">
+              <form onSubmit={submitNotes} className="space-y-4">
                 <div>
                   <label className={labelCls}>Title</label>
                   <input value={noteTitle} onChange={e => setNoteTitle(e.target.value)} placeholder="Note title" className={inputCls} />
@@ -418,7 +425,7 @@ function StartInner() {
             )}
 
             {isQuestions && (
-              <form onSubmit={submitQuestion} className="mt-6 space-y-4">
+              <form onSubmit={submitQuestion} className="space-y-4">
                 <div>
                   <label className={labelCls}>Question</label>
                   <textarea value={question} onChange={e => setQuestion(e.target.value)} rows={3} autoFocus
@@ -448,6 +455,7 @@ function StartInner() {
                 </button>
               </form>
             )}
+            </div>
           </>
         )}
       </div>
