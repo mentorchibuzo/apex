@@ -169,7 +169,7 @@ function attachEvidence(analysis, items) {
 const normStem = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
 async function composeWithModel(analysis, count, apiKey) {
-  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-image'
+  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite'
   const evidence = [
     `Course: ${analysis.code}`,
     `Past questions in bank: ${analysis.totalQuestions} (${analysis.years ? `${analysis.years.min}–${analysis.years.max}` : 'years not recorded'}); format mix: ${analysis.formatMix.mcq} MCQ, ${analysis.formatMix.theory} theory.`,
@@ -180,16 +180,22 @@ async function composeWithModel(analysis, count, apiKey) {
     `Sample past stems: ${analysis.hotQuestions.slice(0, 8).map(q => q.question).join(' / ')}`,
   ].join('\n')
   const prompt = `You predict likely university exam questions from bank evidence only. Do NOT copy sample stems — write NEW questions in the same style.\n\n${evidence}\n\nWrite exactly ${count} predicted questions. Cover hot topics first, include at least one from coverage gaps if listed, and match the format mix. Return ONLY a JSON array of objects: [{"question":"...","topic":"...","format":"mcq"|"theory","marks":"10 marks"}].`
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-      'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
-      'X-Title': 'Apex Predictor',
-    },
-    body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.6, max_tokens: 1400 }),
-  })
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 30000)
+  let res
+  try {
+    res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
+        'X-Title': 'Apex Predictor',
+      },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.6, max_tokens: 1400 }),
+    })
+  } catch { return [] } finally { clearTimeout(timer) }
   if (!res.ok) return []
   const data = await res.json().catch(() => ({}))
   const text = data.choices?.[0]?.message?.content || ''

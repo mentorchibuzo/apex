@@ -9,6 +9,7 @@ import {
   prefixesForProgramme, deptOf, ownerExpr, getTierSlots, computeTierHolders, tierOfUser,
   ORGANIZER_ORDER, STANDARD_MIN_SLOTS,
 } from '@/lib/contributor-tasks'
+import { resolveUserAvatar } from '@/lib/dice-avatar'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +28,29 @@ function manageableFor(tier) {
   if (tier === 'faculty') return ['dept', 'level']
   if (tier === 'dept') return ['level']
   return []
+}
+
+const FACULTY_SCIENCES = ['COS', 'CSC', 'ICT', 'IFT', 'CYB', 'MTH', 'STA', 'PHY', 'CHM']
+
+// Which faculty bucket this organizer belongs to (their configured
+// department list lives in apex_config.faculty_departments[key]).
+function facultyKeyFor(user) {
+  const prefixes = prefixesForProgramme(programmeCodeOf(user?.department) || '') || []
+  if (prefixes.some(p => FACULTY_SCIENCES.includes(p))) return 'sciences'
+  return (prefixes[0] || 'faculty').toLowerCase()
+}
+
+async function loadFacultyDepartments() {
+  const col = await getCollection('apex_config').catch(() => null)
+  const doc = col ? await col.findOne({ _id: 'faculty_departments' }).catch(() => null) : null
+  return doc?.faculties && typeof doc.faculties === 'object' ? doc.faculties : {}
+}
+
+async function loadSchoolProfile() {
+  const col = await getCollection('apex_config').catch(() => null)
+  const doc = col ? await col.findOne({ _id: 'school_profile' }).catch(() => null) : null
+  if (!doc || (!doc.name && !doc.imageUrl)) return null
+  return { name: doc.name || '', imageUrl: doc.imageUrl || '' }
 }
 
 function normCourse(code) {
@@ -62,6 +86,19 @@ export async function GET(request) {
     const myTier = tierOfUser(user, points, holders)
     const scope = organizerScope(user, points, myTier)
     if (!scope) return NextResponse.json({ error: 'Organizers only — climb from Contributor/Reviewer by earning points, or ask an admin.' }, { status: 403 })
+
+    // Faculty organizers manage their faculty's department list: departments
+    // they add join their scope (every level in those departments).
+    let facultyDepartments = []
+    let facultyKey = null
+    if (scope.tier === 'faculty') {
+      facultyKey = facultyKeyFor(user)
+      const allFaculties = await loadFacultyDepartments().catch(() => ({}))
+      facultyDepartments = Array.isArray(allFaculties[facultyKey]) ? allFaculties[facultyKey] : []
+      const extraPrefixes = [...new Set(facultyDepartments.flatMap(d => prefixesForProgramme(d.code) || [d.code]))]
+      if (extraPrefixes.length) scope.prefixes = [...new Set([...(scope.prefixes || []), ...extraPrefixes])]
+    }
+    const schoolProfile = await loadSchoolProfile().catch(() => null)
 
     const [coursesCol, curriculumCol, topicsCol, questionsCol, matsCol, readingsCol] = await Promise.all([
       getCollection('courses'), getCollection('curriculum_courses'), getCollection('curriculum_topics'),
@@ -130,7 +167,7 @@ export async function GET(request) {
     // People under this organizer: contributors/reviewers in scope.
     const usersCol = await getCollection('users')
     const peopleDocs = await usersCol.find({ $or: [{ role: { $in: ['editor', 'official', 'admin'] } }, { admin: true }] })
-      .project({ email: 1, name: 1, role: 1, admin: 1, department: 1, level: 1 }).limit(300).toArray().catch(() => [])
+      .project({ email: 1, name: 1, role: 1, admin: 1, department: 1, level: 1, avatar: 1, avatarConfig: 1 }).limit(300).toArray().catch(() => [])
     const inPeopleScope = (p) => {
       if (!scope.prefixes) return true
       const prefixes = prefixesForProgramme(programmeCodeOf(p.department) || '')
@@ -168,7 +205,10 @@ export async function GET(request) {
       tier: scope.tier,
       tierLabel: TIER_LABEL[scope.tier],
       scopeLabel: scope.label,
-      canAddCourse: scope.tier === 'faculty' || scope.tier === 'school',
+      canAddCourse: scope.tier === 'dept' || scope.tier === 'faculty' || scope.tier === 'school',
+      facultyKey,
+      facultyDepartments,
+      schoolProfile,
       manageable: manageableFor(scope.tier),
       slots: ORGANIZER_ORDER.map(t => ({ tier: t, slots: slots[t], holders: holders[t]?.size || 0, min: STANDARD_MIN_SLOTS[t] })),
       myPoints: points,
@@ -178,9 +218,11 @@ export async function GET(request) {
         const contributions = liveBy[email] || 0
         const reviews = revCounts[email] || 0
         const pts = contributions * POINTS_PER_MATERIAL + reviews * POINTS_PER_REVIEW
+        const resolvedAvatar = resolveUserAvatar(p)
         return {
           email, name: p.name || '', role: p.role || 'student', admin: !!p.admin,
           department: p.department || '', level: p.level || '',
+          authorAvatar: resolvedAvatar.kind !== 'none' ? resolvedAvatar.url : null,
           contributions, reviews,
           points: pts,
           tier: tierOfUser(p, pts, holders),
@@ -222,12 +264,49 @@ export async function POST(request) {
       return NextResponse.json({ success: true, slots: next })
     }
 
+    // Faculty departments: a Faculty organizer adds/removes departments in
+    // their faculty; their courses (every level) then join the faculty scope.
+    // The School organizer oversees all of it.
+    if (action === 'add-faculty-department' || action === 'remove-faculty-department') {
+      if (!(scope.tier === 'faculty' || scope.tier === 'school')) return NextResponse.json({ error: 'Only Faculty organizers manage faculty departments' }, { status: 403 })
+      const key = scope.tier === 'school' ? String(body.facultyKey || 'sciences').trim().slice(0, 40) || 'sciences' : facultyKeyFor(user)
+      const code = String(body.code || '').toUpperCase().trim().replace(/\s+/g, '')
+      if (!/^[A-Z]{2,5}$/.test(code)) return NextResponse.json({ error: 'Department code looks wrong — use e.g. AGR' }, { status: 400 })
+      const col = await getCollection('apex_config')
+      const doc = await col.findOne({ _id: 'faculty_departments' }).catch(() => null)
+      const faculties = doc?.faculties && typeof doc.faculties === 'object' ? { ...doc.faculties } : {}
+      let list = Array.isArray(faculties[key]) ? [...faculties[key]] : []
+      if (action === 'add-faculty-department') {
+        const name = String(body.name || '').trim().slice(0, 120)
+        if (name.length < 3) return NextResponse.json({ error: 'Give the department a name' }, { status: 400 })
+        if (list.some(d => d.code === code)) return NextResponse.json({ error: `${code} is already in this faculty` }, { status: 409 })
+        list.push({ code, name })
+      } else {
+        list = list.filter(d => d.code !== code)
+      }
+      faculties[key] = list
+      await col.updateOne({ _id: 'faculty_departments' }, { $set: { faculties, updatedBy: me, updatedAt: now } }, { upsert: true })
+      return NextResponse.json({ success: true, facultyKey: key, departments: list })
+    }
+
+    // School identity: name + image, managed by the School organizer only.
+    if (action === 'set-school-profile') {
+      if (scope.tier !== 'school') return NextResponse.json({ error: 'Only the School organizer manages the school identity' }, { status: 403 })
+      const name = String(body.name || '').trim().slice(0, 120)
+      const imageUrl = String(body.imageUrl || '').trim().slice(0, 1000)
+      if (imageUrl && !/^https?:\/\//.test(imageUrl)) return NextResponse.json({ error: 'Image link must start with http(s)://' }, { status: 400 })
+      if (!name && !imageUrl) return NextResponse.json({ error: 'Give the school a name or an image' }, { status: 400 })
+      const col = await getCollection('apex_config')
+      await col.updateOne({ _id: 'school_profile' }, { $set: { name, imageUrl, updatedBy: me, updatedAt: now } }, { upsert: true })
+      return NextResponse.json({ success: true })
+    }
+
     const coursesCol = await getCollection('courses')
     const curriculumCol = await getCollection('curriculum_courses')
     const topicsCol = await getCollection('curriculum_topics')
 
     if (action === 'add-course') {
-      if (!(scope.tier === 'faculty' || scope.tier === 'school')) return NextResponse.json({ error: 'Only Faculty and School organizers can add courses' }, { status: 403 })
+      if (!(scope.tier === 'dept' || scope.tier === 'faculty' || scope.tier === 'school')) return NextResponse.json({ error: 'Only Department, Faculty and School organizers can add courses' }, { status: 403 })
       const code = normCourse(body.code)
       const title = String(body.title || '').trim().slice(0, 200)
       if (!code || !/^[A-Z]{2,4} \d{3}$/.test(code)) return NextResponse.json({ error: 'Code looks wrong — use e.g. COS 204' }, { status: 400 })

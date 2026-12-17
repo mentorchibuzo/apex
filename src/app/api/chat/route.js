@@ -46,23 +46,28 @@ async function fetchQuestion(courseCode) {
 
 async function queryAI(messages) {
   const apiKey = process.env.OPENROUTER_API_KEY
-  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-image'
+  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite'
   if (!apiKey) return null
 
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-      'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
-      'X-Title': 'Apex Tutor',
-    },
-    body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 1024 }),
-  })
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 30000)
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
+        'X-Title': 'Apex Tutor',
+      },
+      body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 1024 }),
+    })
 
-  if (!res.ok) return null
-  const data = await res.json()
-  return data.choices?.[0]?.message?.content || null
+    if (!res.ok) return null
+    const data = await res.json()
+    return data.choices?.[0]?.message?.content || null
+  } catch { return null } finally { clearTimeout(timer) }
 }
 
 async function loadHistory(email) {
@@ -781,16 +786,25 @@ async function queryAITools(apiKey, model, messages, ctx) {
   let toolBlock = null
   let lastContent = ''
   for (let round = 0; round < 4; round++) {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-        'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
-        'X-Title': 'Apex Tutor',
-      },
-      body: JSON.stringify({ model, messages: convo, tools: TOOLS, tool_choice: 'auto', temperature: 0.7, max_tokens: 1024 }),
-    })
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 30000)
+    let res
+    try {
+      res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+          'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
+          'X-Title': 'Apex Tutor',
+        },
+        body: JSON.stringify({ model, messages: convo, tools: TOOLS, tool_choice: 'auto', temperature: 0.7, max_tokens: 1024 }),
+      })
+    } catch (e) {
+      if (e?.name === 'AbortError') throw new Error('AI request timed out')
+      throw e
+    } finally { clearTimeout(timer) }
     if (!res.ok) throw new Error(`tools call failed: ${res.status}`)
     const data = await res.json()
     const msg = data.choices?.[0]?.message
@@ -973,7 +987,7 @@ Rules: max 1 guided_step per reply (the step IS the reply's core — keep intro 
     const toolCtx = { user: user || null, session }
     if (process.env.OPENROUTER_API_KEY) {
       try {
-        const r = await queryAITools(process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-image', aiMessages, toolCtx)
+        const r = await queryAITools(process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite', aiMessages, toolCtx)
         if (r.text) { finalText = r.text; quizData = r.quizData; toolBlock = r.block || null }
       } catch {}
     }

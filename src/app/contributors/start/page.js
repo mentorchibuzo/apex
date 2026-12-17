@@ -27,6 +27,8 @@ const META = {
   audio_resources: { icon: Headphones, headline: 'Add audio', sub: 'Paste an audio link or upload a file. Short chapter audio works best.' },
   missing_resources: { icon: FileText, headline: 'Upload a PDF', sub: 'Paste a PDF link or upload a PDF file for this topic. For written notes, take the “Write notes” task instead.' },
   topic_completion: { icon: NotebookPen, headline: 'Write the notes', sub: 'Open the editor, write the note, done — it joins the course bank after review.' },
+  improve_content: { icon: NotebookPen, headline: 'Improve the notes', sub: 'Open the topic’s current material and deepen it — fill the gaps, fix weak explanations, add examples.' },
+  correct_content: { icon: CheckCircle2, headline: 'Check & correct', sub: 'Check the existing resources for this topic for accuracy and flag or fix what is wrong.' },
   past_questions: { icon: ClipboardList, headline: 'Add a past question', sub: 'Write one exam-style question with options and the correct answer.' },
   verification: { icon: CheckCircle2, headline: 'Verify materials', sub: 'Check the course materials and confirm what is accurate.' },
 }
@@ -292,7 +294,7 @@ function StartInner() {
   const isVideo = type === 'video_resources'
   const isAudio = type === 'audio_resources'
   const isPdf = type === 'missing_resources'
-  const isNotes = type === 'topic_completion'
+  const isNotes = type === 'topic_completion' || type === 'improve_content'
   const isQuestions = type === 'past_questions'
 
   return (
@@ -320,7 +322,7 @@ function StartInner() {
             </button>
             {!!error && <p className="w-full text-xs font-semibold text-red-500">{error}</p>}
           </section>
-        ) : type === 'verification' ? (
+        ) : type === 'verification' || type === 'correct_content' ? (
           <section className="mt-6 rounded-3xl p-6 text-white sm:p-8" style={{ background: `linear-gradient(135deg, ${color}, ${color}CC)` }}>
             <span className="flex size-12 items-center justify-center rounded-2xl bg-white/20"><Icon className="size-6" /></span>
             <h1 className="mt-4 text-xl font-extrabold sm:text-2xl">{headline}</h1>

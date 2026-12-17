@@ -1,26 +1,37 @@
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
 
-const DEFAULT_MODEL = 'google/gemini-2.5-flash-image'
+// Tool-capable text model. (The previous default, gemini-2.5-flash-image,
+// is an image model without tool support — wrong for grading/chat.)
+const DEFAULT_MODEL = 'google/gemini-2.5-flash-lite'
 
 export async function chatCompletion(messages, { model, temperature = 0.3, maxTokens = 1024 } = {}) {
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey) throw new Error('OPENROUTER_API_KEY not configured')
 
-  const res = await fetch(`${OPENROUTER_BASE}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': process.env.FRONTEND_URL || 'https://quiz.apex.app',
-      'X-Title': 'Apex Theory Grader',
-    },
-    body: JSON.stringify({
-      model: model || process.env.OPENROUTER_MODEL || DEFAULT_MODEL,
-      messages,
-      temperature,
-      max_tokens: maxTokens,
-    }),
-  })
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 45000)
+  let res
+  try {
+    res = await fetch(`${OPENROUTER_BASE}/chat/completions`, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': process.env.FRONTEND_URL || 'https://quiz.apex.app',
+        'X-Title': 'Apex Theory Grader',
+      },
+      body: JSON.stringify({
+        model: model || process.env.OPENROUTER_MODEL || DEFAULT_MODEL,
+        messages,
+        temperature,
+        max_tokens: maxTokens,
+      }),
+    })
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('AI request timed out after 45s')
+    throw e
+  } finally { clearTimeout(timer) }
 
   if (!res.ok) {
     const err = await res.text()

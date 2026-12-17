@@ -82,10 +82,10 @@ export async function GET(request) {
     ])
 
     const items = [
-      ...qs.map(d => ({ collection: 'questions', id: String(d._id), title: String(d.question || '').slice(0, 120) || 'Untitled question', courseCode: d.courseCode || null, topic: null, kind: d.questionType || 'quiz', status: d.status || 'approved', createdAt: d.createdAt || null, link: d.courseCode ? `/courses/${courseSlug(d.courseCode)}/quiz` : '/contribute' })),
-      ...rs.map(d => ({ collection: 'readings', id: String(d._id), title: d.title || 'Untitled note', courseCode: d.courseCode || null, topic: d.topic || null, kind: 'notes', status: d.status || 'approved', createdAt: d.createdAt || null, link: d.courseCode ? `/courses/${courseSlug(d.courseCode)}/theory` : '/contribute' })),
-      ...ms.map(d => ({ collection: 'user_materials', id: String(d._id), title: d.title || d.fileName || 'Untitled file', courseCode: d.courseCode || null, topic: d.topic || null, kind: d.itemKind || 'file', status: d.status || 'approved', createdAt: d.createdAt || null, link: d.url || '/folders' })),
-      ...vs.map(d => ({ collection: 'videos', id: String(d._id), title: d.title || 'Untitled video', courseCode: d.courseCode || null, topic: d.topic || null, kind: 'video', status: d.status || 'approved', createdAt: null, link: d.courseCode ? `/courses/${courseSlug(d.courseCode)}` : '/search' })),
+      ...qs.map(d => ({ collection: 'questions', id: String(d._id), title: String(d.question || '').slice(0, 120) || 'Untitled question', courseCode: d.courseCode || null, topic: null, kind: d.questionType || 'quiz', status: d.status || 'approved', createdAt: d.createdAt || null, link: `/profile/contributions/questions/${d._id}` })),
+      ...rs.map(d => ({ collection: 'readings', id: String(d._id), title: d.title || 'Untitled note', courseCode: d.courseCode || null, topic: d.topic || null, kind: 'notes', status: d.status || 'approved', createdAt: d.createdAt || null, link: `/profile/contributions/readings/${d._id}` })),
+      ...ms.map(d => ({ collection: 'user_materials', id: String(d._id), title: d.title || d.fileName || 'Untitled file', courseCode: d.courseCode || null, topic: d.topic || null, kind: d.itemKind || 'file', status: d.status || 'approved', createdAt: d.createdAt || null, link: `/profile/contributions/user_materials/${d._id}` })),
+      ...vs.map(d => ({ collection: 'videos', id: String(d._id), title: d.title || 'Untitled video', courseCode: d.courseCode || null, topic: d.topic || null, kind: 'video', status: d.status || 'approved', createdAt: null, link: `/profile/contributions/videos/${d._id}` })),
     ].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
 
     const byStatus = { pending: 0, approved: 0, rejected: 0, revoked: 0 }

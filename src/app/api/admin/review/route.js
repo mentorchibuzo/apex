@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb'
 import { getCollection } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth-server'
 import { notifyAdmins, notifyUser } from '@/lib/notify'
+import { toItem, toSuggestion } from '@/lib/review-item'
 
 // GET /api/admin/review — the moderation queue. Editor publishes land here
 // as `pending` instead of going live. The general admin sees every pending
@@ -65,97 +66,41 @@ function similarity(a, b) {
   return overlap / Math.max(a.length, b.length)
 }
 
-function titleOf(d) {
-  return d.title || d.fileName || d.question || 'Untitled'
-}
-
-function shortVal(v, n = 140) {
-  try {
-    const s = typeof v === 'string' ? v : JSON.stringify(v)
-    const clean = String(s ?? '').replace(/\s+/g, ' ').trim()
-    return clean.length > n ? clean.slice(0, n - 1).trimEnd() + '…' : clean
-  } catch { return '—' }
-}
-
-function toItem(collection, d) {
-  const base = {
-    collection,
-    id: String(d._id),
-    title: titleOf(d),
-    kind: d.questionType || d.itemKind || (collection === 'readings' ? 'notes' : 'file'),
-    courseCode: d.courseCode || null,
-    topic: d.topic || d.section || null,
-    author: d.authorEmail || d.ownerEmail || d.addedBy || null,
-    createdAt: d.createdAt || null,
-    status: d.status || 'approved',
-    reviewedBy: d.reviewedBy || null,
-    reviewedAt: d.reviewedAt || null,
-    reviewNote: d.reviewNote || null,
-    changeNote: d.changeNote || null,
-    references: Array.isArray(d.references) ? d.references : [],
-    attachments: Array.isArray(d.attachments) ? d.attachments : [],
-    versions: (Array.isArray(d.versions) ? d.versions : []).map((v, i) => ({
-      v: v.v, at: v.at, by: v.by, note: v.note, idx: i,
-      hasSnapshot: !!v.snapshot,
-    })),
-    hasHistory: Array.isArray(d.versions) && d.versions.length > 0,
-  }
-  if (collection === 'questions') {
-    base.preview = {
-      question: d.question, options: d.options || null,
-      correctAnswer: d.correctAnswer ?? d.correct_answer ?? null,
-      blankAnswers: d.blankAnswers || null, pairs: d.pairs || null,
-      explanation: d.explanation || null,
-    }
-  } else if (collection === 'readings') {
-    const plain = String(d.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-    base.preview = { title: d.title, snippet: plain.slice(0, 400), content: d.content || '' }
-  } else {
-    base.preview = {
-      fileName: d.fileName, url: d.url || null, mime: d.mime || null,
-      size: d.size ?? null, itemKind: d.itemKind || null, description: d.description || null,
-    }
-  }
-  return base
-}
-
 function conflictKey(items) {
   // Group by course + first significant token so the UI gets stable groups.
   const toks = items.map(i => sigTokens(i.title)[0] || normTitle(i.title).slice(0, 12)).sort()
   return `${items[0]?.courseCode || 'general'}::${toks[0] || 'misc'}`
 }
 
-function toSuggestion(s, target) {
-  const diffs = []
-  const patch = s.patch || {}
-  for (const [k, v] of Object.entries(patch)) {
-    diffs.push({ key: k, from: shortVal(target ? target[k] : undefined, 200), to: shortVal(v, 200) })
-  }
-  return {
-    collection: 'suggestions',
-    id: String(s._id),
-    title: `Edit: ${s.targetTitle || titleOf(target || {})}`,
-    kind: 'suggestion',
-    courseCode: s.targetCourse || target?.courseCode || null,
-    topic: s.targetTopic || target?.topic || target?.section || null,
-    author: s.suggestedBy || null,
-    createdAt: s.createdAt || null,
-    status: s.status || 'pending',
-    reviewedBy: s.reviewedBy || null,
-    reviewedAt: s.reviewedAt || null,
-    reviewNote: s.reviewNote || null,
-    targetRef: { collection: s.collection, id: String(s.targetId) },
-    preview: {
-      note: s.note || '', references: Array.isArray(s.references) ? s.references : [],
-      diffs, targetTitle: s.targetTitle || titleOf(target || {}),
-    },
-  }
-}
-
 export async function GET(request) {
   try {
     const admin = await requireAdmin(request)
     if (!admin) return NextResponse.json({ error: 'Admin only' }, { status: 403 })
+
+    // Single item — the reviewer's detail page (/admin/review/[collection]/[id]).
+    const { searchParams } = new URL(request.url)
+    const oneCollection = searchParams.get('collection')
+    const oneId = searchParams.get('id')
+    if (oneCollection && oneId) {
+      let oid
+      try { oid = new ObjectId(String(oneId)) } catch { return NextResponse.json({ error: 'Bad id' }, { status: 400 }) }
+      if (oneCollection === 'suggestions') {
+        const sCol = await getCollection('suggestions').catch(() => null)
+        const s = sCol ? await sCol.findOne({ _id: oid }).catch(() => null) : null
+        if (!s) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+        let target = null
+        try {
+          const tCol = await getCollection(s.collection)
+          target = s.targetId ? await tCol.findOne({ _id: new ObjectId(String(s.targetId)) }).catch(() => null) : null
+        } catch {}
+        return NextResponse.json({ item: toSuggestion(s, target) })
+      }
+      if (!COLLECTIONS.includes(oneCollection)) return NextResponse.json({ error: 'Bad collection' }, { status: 400 })
+      const col = await getCollection(oneCollection).catch(() => null)
+      const doc = col ? await col.findOne({ _id: oid }).catch(() => null) : null
+      if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      return NextResponse.json({ item: toItem(oneCollection, doc) })
+    }
 
     const [qCol, rCol, mCol, sCol] = await Promise.all([
       getCollection('questions').catch(() => null),
@@ -283,10 +228,8 @@ export async function POST(request) {
     const contributorOf = (d) => d ? String(d.authorEmail || d.ownerEmail || d.addedBy || '') : ''
     const titleOf = (d) => String(d?.title || d?.fileName || d?.question || 'Your submission').slice(0, 100)
     const linkFor = (d, collectionName) => {
-      const slug = String(d?.courseCode || '').toLowerCase().replace(/\s+/g, '')
-      if (collectionName === 'questions' && slug) return `/courses/${slug}/quiz`
-      if (collectionName === 'readings' && slug) return `/courses/${slug}/theory`
-      if (collectionName === 'user_materials') return '/folders'
+      // Contributor lands on THEIR item's detail page, not a generic course page.
+      if (d?._id && collectionName) return `/profile/contributions/${collectionName}/${d._id}`
       return '/contribute'
     }
     const sCol = await getCollection('suggestions').catch(() => null)

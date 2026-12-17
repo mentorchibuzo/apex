@@ -14,7 +14,7 @@ CLOUDINARY_API_KEY=your-cloudinary-key
 CLOUDINARY_API_SECRET=your-cloudinary-secret
 
 OPENROUTER_API_KEY=your-openrouter-key
-OPENROUTER_MODEL=google/gemini-2.5-flash
+OPENROUTER_MODEL=google/gemini-2.5-flash-lite
 
 RESEND_API_KEY=re_xxxx
 SENDER_EMAIL=onboarding@resend.dev

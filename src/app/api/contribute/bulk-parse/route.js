@@ -31,7 +31,7 @@ function chunkText(text) {
 async function aiParseBatch(chunk, courseCode, topic) {
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey) return null
-  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-image'
+  const model = process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash-lite'
   const prompt = `You convert raw past-exam question text into structured bank questions.
 
 Rules:
@@ -45,16 +45,22 @@ Course: ${courseCode || 'unknown'}${topic ? `\nTopic: ${topic}` : ''}
 
 Text:
 <<<${chunk}>>>`
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-      'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
-      'X-Title': 'Apex Bulk Import',
-    },
-    body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 2000 }),
-  })
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 45000)
+  let res
+  try {
+    res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
+        'X-Title': 'Apex Bulk Import',
+      },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.2, max_tokens: 2000 }),
+    })
+  } catch { return null } finally { clearTimeout(timer) }
   if (!res.ok) return null
   const data = await res.json().catch(() => ({}))
   const text = data.choices?.[0]?.message?.content || ''

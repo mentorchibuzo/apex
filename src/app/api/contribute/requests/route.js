@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { ObjectId } from 'mongodb'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken, requireAdmin } from '@/lib/auth-server'
 import { notifyAdmins, notifyUser } from '@/lib/notify'
@@ -81,6 +82,14 @@ export async function GET(request) {
     }
     const admin = await requireAdmin(request)
     if (!admin) return NextResponse.json({ error: 'Admins only' }, { status: 403 })
+    // Single request — the reviewer's detail page (/admin/requests/[id]).
+    const oneId = searchParams.get('id')
+    if (oneId) {
+      let doc = null
+      try { doc = await col.findOne({ _id: new ObjectId(String(oneId)) }) } catch {}
+      if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      return NextResponse.json({ request: serialize(doc) })
+    }
     const status = (searchParams.get('status') || 'pending').toLowerCase()
     const filter = status === 'all' ? {} : { status }
     const docs = await col.find(filter).sort({ createdAt: -1 }).limit(100).toArray()

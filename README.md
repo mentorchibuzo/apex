@@ -71,7 +71,7 @@ A fresh database starts empty — run a seed script (see below) or add courses/c
 | `MONGODB_URI` | ✅ | MongoDB connection string |
 | `JWT_API_KEY` | ✅ | Secret used to sign/verify session tokens |
 | `OPENROUTER_API_KEY` | — | Enables Alex's AI tools; without it Alex falls back to the rule engine |
-| `OPENROUTER_MODEL` | — | Defaults to `google/gemini-2.5-flash-image` |
+| `OPENROUTER_MODEL` | — | Defaults to `google/gemini-2.5-flash-lite` (tool-capable text model) |
 | `CLOUDINARY_*` | — | Upload storage (cloud name, key, secret) |
 | `BREVO_API_KEY` / `RESEND_API_KEY` | — | Email delivery for sign-in codes (Gmail SMTP via `EMAIL`/`EMAIL_PASS` also supported) |
 | `SENDER_EMAIL`, `SENDER_NAME` | — | From identity for transactional email |

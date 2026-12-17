@@ -12,6 +12,9 @@ export const TASK_TYPES = {
   video_resources: { label: 'Video lessons', tab: 'video' },
   audio_resources: { label: 'Audiobooks', tab: 'audio' },
   topic_completion: { label: 'Topic notes', tab: 'text' },
+  improve_content: { label: 'Improve content', tab: 'text' },
+  correct_content: { label: 'Check & correct', tab: null },
+  new_topic: { label: 'New topic', tab: null },
   verification: { label: 'Needs verification', tab: null },
 }
 
@@ -298,12 +301,19 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
     ;(topicsByCourse[code] = topicsByCourse[code] || []).push(title)
   }
 
+  // Token sets computed ONCE per course (not per row) — on a big bank
+  // this is the difference between instant and a page that never loads.
+  const tokensByCourse = {}
+  for (const code of Object.keys(topicsByCourse)) {
+    tokensByCourse[code] = topicsByCourse[code].map(tokenSet)
+  }
+
   // Question counts per topic (section match, then overlap).
   const qByTopic = {}
   for (const row of sectionAgg) {
     const code = normCode(row._id?.code)
     const titles = topicsByCourse[code] || []
-    const topic = matchTopic(row._id?.section, titles, titles.map(tokenSet))
+    const topic = matchTopic(row._id?.section, titles, tokensByCourse[code] || [])
     if (!topic) continue
     qByTopic[code] = qByTopic[code] || {}
     qByTopic[code][topic] = (qByTopic[code][topic] || 0) + row.n
@@ -321,7 +331,7 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
     if (kind === 'pdf') pdfByCourse[code] = (pdfByCourse[code] || 0) + row.n
     if (kind !== 'pdf' && kind !== 'video') continue
     const titles = topicsByCourse[code] || []
-    const topic = matchTopic(row._id?.topic, titles, titles.map(tokenSet))
+    const topic = matchTopic(row._id?.topic, titles, tokensByCourse[code] || [])
     if (!topic) continue
     matByTopic[code] = matByTopic[code] || {}
     const bucket = (matByTopic[code][topic] = matByTopic[code][topic] || { pdf: 0, video: 0 })
@@ -333,7 +343,7 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
   for (const r of readingDocs) {
     const code = normCode(r.courseCode)
     const titles = topicsByCourse[code] || []
-    const topic = matchTopic(r.title, titles, titles.map(tokenSet))
+    const topic = matchTopic(r.title, titles, tokensByCourse[code] || [])
     if (!topic) continue
     readByTopic[code] = readByTopic[code] || {}
     readByTopic[code][topic] = (readByTopic[code][topic] || 0) + 1
@@ -342,7 +352,6 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
   const tasks = []
   for (const code of scopedCodes) {
     const titles = topicsByCourse[code] || []
-    if (titles.length < 5) continue
     const base = {
       courseCode: code,
       courseTitle: meta[code]?.title || '',
@@ -353,6 +362,15 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
     }
     const push = (type, label, detail, points, topicTitle, deficit) =>
       tasks.push({ key: `${type}:${code}:${topicTitle || ''}`, type, label, detail, points, topicTitle: topicTitle || null, topicShort: topicTitle ? shortTopicTitle(topicTitle) : null, deficit, ...base })
+
+    // Create-new work: a course with few/no curriculum topics needs its
+    // topic list built first — previously these courses generated no
+    // tasks at all and were invisible.
+    if (titles.length < 5) {
+      push('new_topic', `Create new topics for ${code}`,
+        titles.length ? `${code} · only ${titles.length} topic${titles.length === 1 ? '' : 's'} in the curriculum so far` : `${code} · no topics in the curriculum yet`,
+        30, null, 3)
+    }
 
     for (const topicTitle of titles) {
       const short = shortTopicTitle(topicTitle)
@@ -370,6 +388,20 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
         push('topic_completion', `Write notes for “${short}”`, `${code} · PDF exists, no written notes yet`, 20, topicTitle, ++deficit)
       }
       if (videos === 0) { push('video_resources', `Add a video for “${short}”`, `${code} · no video lesson for this topic yet`, 20, topicTitle, ++deficit) }
+
+      // Improve / correct work on what already exists:
+      const present = [
+        qs > 0 && 'past questions',
+        pdfs > 0 && 'a PDF',
+        videos > 0 && 'a video',
+        notes > 0 && 'notes',
+      ].filter(Boolean)
+      if (present.length === 1) {
+        push('improve_content', `Improve “${short}”`, `${code} · only ${present[0]} so far — deepen this topic`, 15, topicTitle, 1)
+      }
+      if (pdfs + videos >= 2 && notes === 0 && qs === 0) {
+        push('correct_content', `Check & correct “${short}”`, `${code} · ${pdfs + videos} existing resources to verify for accuracy`, 15, topicTitle, 1)
+      }
     }
 
     // Course-wide gaps stay course-level: audiobooks and verification.
@@ -389,7 +421,7 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
   const byType = {}
   for (const t of tasks) (byType[t.type] = byType[t.type] || []).push(t)
   const balanced = []
-  const TYPE_ORDER = ['missing_resources', 'past_questions', 'video_resources', 'topic_completion', 'audio_resources', 'verification']
+  const TYPE_ORDER = ['missing_resources', 'past_questions', 'video_resources', 'topic_completion', 'improve_content', 'correct_content', 'new_topic', 'audio_resources', 'verification']
   let progressed = true
   while (balanced.length < 60 && progressed) {
     progressed = false

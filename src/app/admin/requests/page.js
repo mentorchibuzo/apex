@@ -1,10 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { Suspense, useState, useEffect } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { ArrowLeft, Check, X } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { getToken, isAdmin } from '@/lib/auth'
+import BottomSheet from '@/components/BottomSheet'
+import { RequestDetailBody } from '@/components/RequestDetailBody'
 
 function headers() {
   const t = getToken()
@@ -23,13 +25,14 @@ function timeAgo(iso) {
 // Admin triage for contributor requests: approve flips the user to editor
 // on the spot and tells them; decline just tells them. Admins only —
 // everyone else never sees this page (or the APIs behind it).
-export default function AdminRequestsPage() {
+function AdminRequestsContent() {
   const router = useRouter()
-  const [filter, setFilter] = useState('pending')
+  const searchParams = useSearchParams()
+  const initialFilter = ['pending', 'approved', 'declined', 'all'].includes(searchParams.get('status')) ? searchParams.get('status') : 'pending'
+  const [filter, setFilter] = useState(initialFilter)
   const [rows, setRows] = useState([])
   const [pendingCount, setPendingCount] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
 
   async function load(f) {
@@ -50,18 +53,23 @@ export default function AdminRequestsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter])
 
-  async function decide(email, action) {
-    if (busy) return
-    setBusy(email + action)
-    setError('')
-    try {
-      const res = await fetch('/api/contribute/requests', {
-        method: 'PATCH', headers: headers(), body: JSON.stringify({ email, action }),
-      })
-      const d = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(d.error || `Failed (${res.status})`)
-      load(filter)
-    } catch (e) { setError(e.message) } finally { setBusy('') }
+  // In-context sheet: ?status=…&request=<id> over this same list.
+  const openRequest = searchParams.get('request')
+
+  function goFilter(f) {
+    setFilter(f)
+    router.replace(`/admin/requests?status=${f}`, { scroll: false })
+  }
+
+  function openInContext(id) {
+    router.replace(`/admin/requests?status=${filter}&request=${encodeURIComponent(id)}`, { scroll: false })
+  }
+  function closeInContext() {
+    router.replace(`/admin/requests?status=${filter}`, { scroll: false })
+  }
+  function handleDone() {
+    closeInContext()
+    load(filter)
   }
 
   return (
@@ -76,7 +84,7 @@ export default function AdminRequestsPage() {
 
       <div className="flex gap-5 overflow-x-auto border-b px-1 text-sm font-bold">
         {['pending', 'approved', 'declined', 'all'].map(f => (
-          <button key={f} onClick={() => setFilter(f)}
+          <button key={f} onClick={() => goFilter(f)}
             className={'shrink-0 pb-2 capitalize ' + (filter === f ? 'border-b-2 border-primary text-foreground' : 'text-muted-foreground')}>
             {f}
           </button>
@@ -94,7 +102,7 @@ export default function AdminRequestsPage() {
       ) : (
         <div className="space-y-2">
           {rows.map(r => (
-            <div key={r.id} className="rounded-2xl border bg-card p-3.5">
+            <button key={r.id} type="button" onClick={() => openInContext(r.id)} className="block w-full rounded-2xl border bg-card p-3.5 text-left transition hover:bg-accent/50">
               <div className="flex items-start gap-3">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold">{r.name || r.email}</span>
@@ -104,28 +112,32 @@ export default function AdminRequestsPage() {
                       {[r.department, r.level].filter(Boolean).join(' · ')}
                     </span>
                   )}
-                  {r.note && <span className="mt-1 block text-xs italic leading-relaxed">“{r.note}”</span>}
+                  {r.note && <span className="mt-1 block truncate text-xs italic leading-relaxed">“{r.note}”</span>}
                   <span className="mt-1 block text-[11px] text-muted-foreground">
                     {timeAgo(r.createdAt)}{r.status !== 'pending' && ` · ${r.status}${r.decidedBy ? ` by ${r.decidedBy}` : ''}`}
                   </span>
                 </span>
-                {r.status === 'pending' && (
-                  <span className="flex shrink-0 gap-1.5">
-                    <button onClick={() => decide(r.email, 'decline')} disabled={!!busy}
-                      aria-label="Decline" className="flex size-9 items-center justify-center rounded-xl border text-red-500 hover:bg-red-500/10 disabled:opacity-50">
-                      <X className="size-4" />
-                    </button>
-                    <button onClick={() => decide(r.email, 'approve')} disabled={!!busy}
-                      aria-label="Approve as editor" className="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50">
-                      <Check className="size-4" strokeWidth={3} />
-                    </button>
-                  </span>
-                )}
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${r.status === 'pending' ? 'bg-amber-500/15 text-amber-600' : r.status === 'approved' ? 'bg-green-500/15 text-green-600' : 'bg-red-500/15 text-red-600'}`}>{r.status}</span>
+                <ChevronRight className="size-4 shrink-0 self-center text-muted-foreground" />
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}
+
+      {openRequest && (
+        <BottomSheet title="Contributor request" onClose={closeInContext}>
+          <RequestDetailBody id={openRequest} onDone={handleDone} />
+        </BottomSheet>
+      )}
     </div>
+  )
+}
+
+export default function AdminRequestsPage() {
+  return (
+    <Suspense>
+      <AdminRequestsContent />
+    </Suspense>
   )
 }

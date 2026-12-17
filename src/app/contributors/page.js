@@ -6,14 +6,18 @@
 // /api/contributors/tasks; submissions flow through the existing
 // /contribute review pipeline.
 
-import { useState, useEffect, useMemo } from 'react'
+import { Suspense, useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowRight, Building2, CheckCircle2, ClipboardList, GraduationCap, Layers, PenLine, PlayCircle, Headphones,
-  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, ChevronRight, Users,
+  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, ChevronRight, Users, Sparkles,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
+import BottomSheet from '@/components/BottomSheet'
+import { ReviewerItemEditor, kindMeta } from '@/components/ReviewerItemEditor'
+import { AuthorAvatar, authorDisplayName } from '@/components/AuthorChip'
+import { OrganizerConsole } from '@/components/OrganizerConsole'
 
 const TASK_META = {
   missing_resources: { label: 'Needs a PDF', icon: FileText, tint: 'bg-sky-500/10 text-sky-600' },
@@ -21,6 +25,9 @@ const TASK_META = {
   video_resources: { label: 'Video lessons', icon: PlayCircle, tint: 'bg-rose-500/10 text-rose-600' },
   audio_resources: { label: 'Audiobooks', icon: Headphones, tint: 'bg-emerald-500/10 text-emerald-600' },
   topic_completion: { label: 'Topic notes', icon: NotebookPen, tint: 'bg-amber-500/10 text-amber-600' },
+  improve_content: { label: 'Improve content', icon: PenLine, tint: 'bg-orange-500/10 text-orange-600' },
+  correct_content: { label: 'Check & correct', icon: ShieldCheck, tint: 'bg-teal-500/10 text-teal-600' },
+  new_topic: { label: 'New topic', icon: Sparkles, tint: 'bg-fuchsia-500/10 text-fuchsia-600' },
   verification: { label: 'Needs verification', icon: ShieldCheck, tint: 'bg-teal-500/10 text-teal-600' },
 }
 
@@ -74,6 +81,14 @@ function fmtDate(d) {
 function authHeaders() {
   const t = getToken()
   return t ? { Authorization: `Bearer ${t}` } : {}
+}
+
+// Bounded fetch: a slow/hung endpoint must RESOLVE into an error state,
+// never leave the page on a skeleton forever.
+async function fetchTimeout(url, opts = {}, ms = 15000) {
+  const c = new AbortController()
+  const t = setTimeout(() => c.abort(), ms)
+  try { return await fetch(url, { ...opts, signal: c.signal }) } finally { clearTimeout(t) }
 }
 
 const LEVEL_CLS = ['bg-muted/70', 'bg-primary/25', 'bg-primary/50', 'bg-primary/75', 'bg-primary']
@@ -232,7 +247,7 @@ function ContributorsSkeleton() {
   )
 }
 
-export default function ContributorsPage() {
+function ContributorsContent() {
   const router = useRouter()
   const [user, setUserState] = useState(null)
   const [me, setMe] = useState(null)
@@ -262,7 +277,7 @@ export default function ContributorsPage() {
   async function loadMe() {
     if (!getToken()) return
     try {
-      const r = await fetch('/api/contributors/me', { headers: authHeaders() })
+      const r = await fetchTimeout('/api/contributors/me', { headers: authHeaders() })
       if (!r.ok) return
       const d = await r.json().catch(() => ({}))
       setMe(d)
@@ -276,12 +291,14 @@ export default function ContributorsPage() {
     setTasksBusy(true)
     try {
       const url = nextScope === 'all' ? '/api/contributors/tasks?scope=all' : nextScope === 'organize' ? '/api/contributors/tasks?scope=organize' : '/api/contributors/tasks'
-      const d = await fetch(url, { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
+      const d = await fetchTimeout(url, { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
       if (Array.isArray(d?.tasks)) setTasks(d.tasks)
       if (Number.isFinite(d?.total)) setTotalTasks(d.total)
       if (d?.scope === 'organize') setScope('organize')
       else if (d?.scope === 'department') { setScope('department'); setHasDept(true) }
       else if (nextScope === 'all') setScope('all')
+    } catch (e) {
+      setErr(e?.name === 'AbortError' ? 'Tasks took too long to load — switch scope or reload to try again.' : 'Could not load tasks right now.')
     } finally {
       setTasksBusy(false)
     }
@@ -290,12 +307,18 @@ export default function ContributorsPage() {
   useEffect(() => {
     setUserState(getUser())
     ;(async () => {
-      const lRes = await fetch('/api/contributors/leaderboard').then(r => r.json()).catch(() => ({}))
-      if (Array.isArray(lRes?.leaders)) setLeaders(lRes.leaders)
-      await loadTasks('department')
-      await loadMe()
-      setLoading(false)
-      setBooted(true)
+      try {
+        const lRes = await fetchTimeout('/api/contributors/leaderboard').then(r => r.json()).catch(() => ({}))
+        if (Array.isArray(lRes?.leaders)) setLeaders(lRes.leaders)
+        await loadTasks('department')
+        await loadMe()
+      } catch {}
+      finally {
+        // Always resolve out of the skeleton — a hung endpoint shows the
+        // page (with its error state), never an endless loader.
+        setLoading(false)
+        setBooted(true)
+      }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -311,20 +334,67 @@ export default function ContributorsPage() {
   ])
   const [activeTier, setActiveTier] = useState('')
   useEffect(() => {
-    if (me && attainedTiers.length && !activeTier) setActiveTier(attainedTiers[attainedTiers.length - 1])
+    if (me && attainedTiers.length && !activeTier) {
+      // Shared links carry ?tier=level etc — honor it when attained so the
+      // recipient lands on the exact tier view that was shared.
+      let initial = attainedTiers[attainedTiers.length - 1]
+      try {
+        const t = new URLSearchParams(window.location.search).get('tier')
+        if (t && attainedTiers.includes(t)) initial = t
+      } catch {}
+      setActiveTier(initial)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, activeTier])
   function selectTier(k) {
     setActiveTier(k)
+    try {
+      const qs = new URLSearchParams(window.location.search)
+      qs.set('tier', k)
+      window.history.replaceState(window.history.state, '', `/contributors?${qs.toString()}`)
+    } catch {}
   }
   const organizerActive = ['level', 'dept', 'faculty', 'school'].includes(activeTier)
   const levelViewActive = !!activeTier && activeTier !== 'contributor'
   const [revData, setRevData] = useState(null)
+  // Queue panel on THIS page: tapping an item opens the reviewer editor
+  // in-context as a sheet over this page (URL ?item=<collection>:<id>) —
+  // no jump to another page, no context switch.
+  const searchParams = useSearchParams()
+  const [revNotice, setRevNotice] = useState('')
+  const revParts = (searchParams.get('item') || '').split(':')
+  const revOpenItem = revParts.length === 2 && revData?.pending
+    ? revData.pending.find(i => i.collection === revParts[0] && i.id === revParts[1]) || null
+    : null
+  function openRev(item) {
+    setRevNotice('')
+    const qs = new URLSearchParams(window.location.search)
+    qs.set('item', `${item.collection}:${item.id}`)
+    router.replace(`/contributors?${qs.toString()}`, { scroll: false })
+  }
+  function closeRev() {
+    const qs = new URLSearchParams(window.location.search)
+    qs.delete('item')
+    qs.delete('mode')
+    const s = qs.toString()
+    router.replace(s ? `/contributors?${s}` : '/contributors', { scroll: false })
+  }
+  async function handleRevDone(action) {
+    const was = revOpenItem
+    setRevNotice(action === 'approve' ? 'Approved ✓ — now live' : action === 'reject' ? 'Declined — contributor notified with your reason' : 'Edits saved ✓')
+    closeRev()
+    const d = await fetch('/api/contributors/review', { headers: authHeaders() }).then(r => (r.ok ? r.json() : null)).catch(() => null)
+    if (d) setRevData(d)
+    if (action === 'edit' && was && d) {
+      const fresh = (d.pending || []).find(i => i.collection === was.collection && i.id === was.id)
+      if (fresh) openRev(fresh)
+    }
+  }
   const [orgData, setOrgData] = useState(null)
   const [orgError, setOrgError] = useState('')
   useEffect(() => {
     if (activeTier !== 'reviewer' || revData) return
-    fetch('/api/contributors/review', { headers: authHeaders() })
+    fetchTimeout('/api/contributors/review', { headers: authHeaders() }, 20000)
       .then(r => (r.ok ? r.json() : null))
       .then(d => setRevData(d || { pending: [], recent: [], counts: { pending: 0 } }))
       .catch(() => setRevData({ pending: [], recent: [], counts: { pending: 0 } }))
@@ -414,7 +484,8 @@ export default function ContributorsPage() {
   }, [tasks, q, typeFilter])
 
   const ctaHref = (task) => {
-    if (task.type === 'verification') return `/${slugOf(task.courseCode)}`
+    if (task.type === 'new_topic') return `/contribute/${slugOf(task.courseCode)}`
+    if (task.type === 'verification' || task.type === 'correct_content') return `/${slugOf(task.courseCode)}`
     const params = new URLSearchParams({ type: task.type, course: task.courseCode, points: String(task.points || '') })
     if (task.topicTitle) params.set('topic', task.topicTitle)
     if (task.topicShort) params.set('topicShort', task.topicShort)
@@ -470,47 +541,47 @@ export default function ContributorsPage() {
             </div>
             <span className="shrink-0 text-xs font-extrabold" style={{ color: TIER_META[activeTier]?.color }}>{TIER_META[activeTier]?.label}</span>
           </div>
+          {/* Reviewer tier = the queue, and nothing but the queue.
+              The queue card stands on its own — NOT nested inside a
+              “Review queue · N waiting” panel div. */}
           {activeTier === 'reviewer' && (
-            <div className="page-enter mt-3 rounded-3xl border p-4 sm:p-5" style={{ background: 'color-mix(in srgb, #059669 7%, transparent)', borderColor: 'color-mix(in srgb, #059669 28%, transparent)' }}>
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-extrabold">Review queue{revData ? ` · ${revData.pending?.length ?? 0} waiting` : ''}</p>
-                <Link href="/contributors/Reviewer" className="flex items-center gap-1 text-xs font-extrabold text-emerald-600 hover:opacity-80">
-                  Open queue <ArrowRight className="size-3.5" />
-                </Link>
+            <div className="page-enter mt-4">
+              <div className="flex items-center gap-3 px-1">
+                <h2 className="text-base font-extrabold tracking-tight">Review queue</h2>
+                {revData && (
+                  <span className="ml-auto rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-extrabold text-amber-700 dark:text-amber-400">
+                    {revData.pending?.length ?? 0} waiting
+                  </span>
+                )}
               </div>
+              {!!revNotice && <p className="mt-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">{revNotice}</p>}
               {revData == null ? (
                 <div className="mt-3 space-y-2" aria-hidden="true">
                   <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
                   <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
                 </div>
               ) : revData.pending?.length ? (
-                <ul className="mt-3 space-y-2">
-                  {revData.pending.slice(0, 8).map(it => (
-                    <li key={`${it.collection}-${it.id}`}>
-                      <Link href={`/contributors/Reviewer?item=${encodeURIComponent(`${it.collection}:${it.id}`)}`} className="flex items-center gap-2 text-sm transition-colors hover:text-emerald-700">
-                        <span className="min-w-0 flex-1 truncate font-semibold">{it.title}</span>
-                        <span className="shrink-0 text-[11px] font-bold text-muted-foreground">{[it.courseCode, it.author].filter(Boolean).join(' · ')}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-muted-foreground">Queue clear ✓ — nothing waiting.</p>
-              )}
-              {!!revData?.recent?.length && (
-                <>
-                  <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Your recent verdicts</p>
-                  <ul className="mt-2 space-y-1.5">
-                    {revData.recent.slice(0, 3).map(it => (
-                      <li key={`r-${it.collection}-${it.id}`} className="flex items-center gap-2 text-sm">
-                        <span className="min-w-0 flex-1 truncate text-muted-foreground">{it.title}</span>
-                        <span className={'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ' + (it.status === 'rejected' ? 'bg-red-500/10 text-red-600' : 'bg-emerald-500/10 text-emerald-600')}>
-                          {it.status === 'rejected' ? 'Declined' : 'Approved'}
+                <div className="mt-3 divide-y divide-border overflow-hidden rounded-2xl border bg-card">
+                  {revData.pending.map(it => {
+                    const { Icon, tint } = kindMeta(it)
+                    return (
+                      <button key={`${it.collection}-${it.id}`} type="button" onClick={() => openRev(it)} className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left transition-colors hover:bg-muted/60">
+                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tint}`}><Icon className="size-4" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">{it.title}</span>
+                          <span className="mt-0.5 flex items-center gap-1.5">
+                            <AuthorAvatar item={it} size={18} />
+                            <span className="min-w-0 truncate text-[11px] font-bold">{authorDisplayName(it)}</span>
+                            {it.courseCode && <span className="shrink-0 text-[11px] text-muted-foreground">· {it.courseCode}</span>}
+                          </span>
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
+                        <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="mt-3 rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">Queue clear ✓ — nothing waiting.</p>
               )}
             </div>
           )}
@@ -573,16 +644,21 @@ export default function ContributorsPage() {
       </section>
       )}
 
+      {/* Organizer tiers = the console, right here on this page.
+          As level head: add topics to your level's courses, rename/edit
+          topics and courses, organise contributors, message people. */}
       {organizerActive && (
-        <p className="text-sm text-muted-foreground">
-          <span className="font-extrabold" style={{ color: TIER_META[activeTier].color }}>{TIER_META[activeTier].label}</span>
-          {orgData?.scopeLabel ? ` · ${orgData.scopeLabel}` : ''} — tasks in your territory.{' '}
-          <Link href="/contributors/organize" className="font-extrabold hover:underline" style={{ color: TIER_META[activeTier].color }}>Console</Link>
-        </p>
+        <div className="page-enter">
+          <div className="flex items-center gap-3 px-1">
+            <h2 className="text-base font-extrabold tracking-tight" style={{ color: TIER_META[activeTier].color }}>{TIER_META[activeTier].label}</h2>
+            {orgData?.scopeLabel && <span className="truncate text-sm font-semibold text-muted-foreground">· {orgData.scopeLabel}</span>}
+          </div>
+          <OrganizerConsole embedded />
+        </div>
       )}
 
       {/* Tasks */}
-      <section className={activeTier === 'reviewer' ? 'hidden' : undefined}>
+      <section className={levelViewActive ? 'hidden' : undefined}>
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-base font-extrabold tracking-tight">What needs your help?</h2>
           <label className="relative ml-auto block w-36 sm:w-44">
@@ -674,8 +750,8 @@ export default function ContributorsPage() {
         )}
       </section>
 
-      {/* My contributions */}
-      {isContributor && (
+      {/* My contributions — hidden on Reviewer/Organizer tiers: those views are queue/console only */}
+      {!levelViewActive && isContributor && (
         <section>
           <div className="flex items-center gap-3">
             <h2 className="text-base font-extrabold tracking-tight">My contributions</h2>
@@ -706,8 +782,8 @@ export default function ContributorsPage() {
         </section>
       )}
 
-      {/* Leaderboard */}
-      {!!leaders.length && (
+      {/* Leaderboard — hidden on Reviewer/Organizer tiers: those views are queue/console only */}
+      {!levelViewActive && !!leaders.length && (
         <section>
           <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight">
             <Trophy className="size-4 text-amber-500" /> Leaderboard
@@ -735,9 +811,25 @@ export default function ContributorsPage() {
         </section>
       )}
 
-      <p className="max-w-xl text-[11px] leading-relaxed text-muted-foreground">
-        Tasks are generated from real gaps in the course bank. Contributions go through the normal review flow — approved work earns points and appears on your profile.
-      </p>
+      {!levelViewActive && (
+        <p className="max-w-xl text-[11px] leading-relaxed text-muted-foreground">
+          Tasks are generated from real gaps in the course bank. Contributions go through the normal review flow — approved work earns points and appears on your profile.
+        </p>
+      )}
+
+      {revOpenItem && (
+        <BottomSheet title="Review item" wide onClose={closeRev}>
+          <ReviewerItemEditor key={`${revOpenItem.collection}-${revOpenItem.id}`} item={revOpenItem} onDone={handleRevDone} />
+        </BottomSheet>
+      )}
     </div>
+  )
+}
+
+export default function ContributorsPage() {
+  return (
+    <Suspense>
+      <ContributorsContent />
+    </Suspense>
   )
 }

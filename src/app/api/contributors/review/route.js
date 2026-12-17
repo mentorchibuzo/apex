@@ -4,6 +4,7 @@ import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
 import { notifyUser } from '@/lib/notify'
 import { POINTS_PER_REVIEW } from '@/lib/contributor-tasks'
+import { resolveUserAvatar } from '@/lib/dice-avatar'
 
 export const dynamic = 'force-dynamic'
 
@@ -185,6 +186,31 @@ export async function GET(request) {
     }
     pendingAll.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
     recentAll.sort((a, b) => String(b.reviewedAt || b.createdAt || '').localeCompare(String(a.reviewedAt || a.createdAt || '')))
+
+    // Attach the contributor's name + avatar to every item — a queue row
+    // should read as a person (avatar + name), not a bare email string.
+    const authorEmails = [...new Set([...pendingAll, ...recentAll].map(i => i.author).filter(Boolean))]
+    const people = {}
+    if (authorEmails.length) {
+      const uCol = await getCollection('users').catch(() => null)
+      // Case-insensitive email match — stored user emails may not be lowercased.
+      const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const or = authorEmails.map(e => ({ email: new RegExp(`^${esc(e)}$`, 'i') }))
+      const docs = uCol ? await uCol.find({ $or: or }).project({ email: 1, name: 1, avatar: 1, avatarConfig: 1 }).toArray().catch(() => []) : []
+      for (const u of docs) {
+        const key = String(u.email || '').toLowerCase()
+        const resolved = resolveUserAvatar(u)
+        people[key] = {
+          authorName: u.name || null,
+          authorAvatar: resolved.kind !== 'none' ? resolved.url : null,
+        }
+      }
+    }
+    for (const it of [...pendingAll, ...recentAll]) {
+      const p = it.author ? people[String(it.author).toLowerCase()] : null
+      it.authorName = p?.authorName || null
+      it.authorAvatar = p?.authorAvatar || null
+    }
 
     return NextResponse.json({
       pending: pendingAll.slice(0, 50),
