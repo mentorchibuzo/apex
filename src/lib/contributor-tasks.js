@@ -25,6 +25,49 @@ export function deptOf(code) {
   return String(code || '').match(/^[A-Z]+/)?.[0] || ''
 }
 
+// Department → course-code prefixes. Departments and course codes don't
+// line up 1:1 (Computer Science runs both COS and CSC codes), so scope
+// filtering works on prefix groups, not single codes.
+const CODE_GROUPS = {
+  COS: ['COS', 'CSC'],
+  CSC: ['COS', 'CSC'],
+  ICT: ['ICT', 'IFT'],
+  IFT: ['IFT', 'ICT'],
+  CYB: ['CYB'],
+  MTH: ['MTH'],
+  STA: ['STA'],
+  PHY: ['PHY'],
+  CHM: ['CHM'],
+  INS: ['INS'],
+}
+
+const NAME_TO_CODE = {
+  'computer science': 'COS',
+  'software engineering': 'CSC',
+  'information technology': 'ICT',
+  'cybersecurity': 'CYB',
+  'data science': 'CSC',
+  'mathematics': 'MTH',
+  'statistics': 'STA',
+  'physics': 'PHY',
+  'chemistry': 'CHM',
+  'insurance': 'INS',
+}
+
+// Accepts either a plain department name ("Computer Science") or the
+// catalogued form ("Computer Science (COS)").
+export function programmeCodeOf(department) {
+  const raw = String(department || '')
+  const parens = raw.match(/\(([A-Za-z]{2,5})\)\s*$/)
+  if (parens) return parens[1].toUpperCase()
+  return NAME_TO_CODE[raw.trim().toLowerCase()] || null
+}
+
+export function prefixesForProgramme(code) {
+  const c = String(code || '').toUpperCase()
+  return CODE_GROUPS[c] || (c ? [c] : null)
+}
+
 const PUBLIC_MATCH = { isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } }
 
 async function groupCount(colName, match, groupId) {
@@ -47,7 +90,7 @@ async function groupCount(colName, match, groupId) {
   return out
 }
 
-export async function generateTasks() {
+export async function generateTasks({ prefixes = null } = {}) {
   const [topicsByCourse, matsByKind, questionsByCourse, readingsByCourse, coursesCol] = await Promise.all([
     groupCount('curriculum_topics', {}, '$courseCode'),
     groupCount('user_materials', PUBLIC_MATCH, { code: '$courseCode', kind: '$itemKind' }),
@@ -63,6 +106,7 @@ export async function generateTasks() {
     // Only real catalogue courses: curriculum_topics also holds huge
     // scraped topic banks under codes that are not courses in the app.
     if (coursesCol.length && !meta[code]) continue
+    if (prefixes && !prefixes.includes(deptOf(code))) continue
     if (!topics || topics < 5) continue
     const kinds = matsByKind[code] || {}
     const pdfs = kinds.pdf || 0

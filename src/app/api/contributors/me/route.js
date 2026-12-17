@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
-import { POINTS_PER_MATERIAL } from '@/lib/contributor-tasks'
+import { POINTS_PER_MATERIAL, programmeCodeOf } from '@/lib/contributor-tasks'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,6 +57,9 @@ export async function GET(request) {
       admin: !!user.admin,
       name: user.name || '',
       email,
+      department: user.department || '',
+      level: user.level || '',
+      programmeCode: programmeCodeOf(user.department),
       points: publicCount * POINTS_PER_MATERIAL,
       contributionsCount,
       recent: recentDocs.map(m => ({

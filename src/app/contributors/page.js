@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   PenLine, ArrowRight, CheckCircle2, ClipboardList, PlayCircle, Headphones,
-  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2,
+  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, Building2, Globe,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
 
@@ -131,6 +131,9 @@ export default function ContributorsPage() {
   const [busyKey, setBusyKey] = useState('')
   const [applyBusy, setApplyBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [scope, setScope] = useState('all') // 'department' | 'all'
+  const [hasDept, setHasDept] = useState(false)
+  const [tasksBusy, setTasksBusy] = useState(false)
 
   async function loadMe() {
     if (!getToken()) return
@@ -143,15 +146,27 @@ export default function ContributorsPage() {
     } catch {}
   }
 
+  // Tasks default to the signed-in user's department (server resolves it
+  // from the token); ?scope=all widens to the public catalogue.
+  async function loadTasks(nextScope = 'department') {
+    setTasksBusy(true)
+    try {
+      const url = nextScope === 'all' ? '/api/contributors/tasks?scope=all' : '/api/contributors/tasks'
+      const d = await fetch(url, { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
+      if (Array.isArray(d?.tasks)) setTasks(d.tasks)
+      if (d?.scope === 'department') { setScope('department'); setHasDept(true) }
+      else if (nextScope === 'all') setScope('all')
+    } finally {
+      setTasksBusy(false)
+    }
+  }
+
   useEffect(() => {
     setUserState(getUser())
     ;(async () => {
-      const [tRes, lRes] = await Promise.allSettled([
-        fetch('/api/contributors/tasks').then(r => r.json()),
-        fetch('/api/contributors/leaderboard').then(r => r.json()),
-      ])
-      if (tRes.status === 'fulfilled' && Array.isArray(tRes.value?.tasks)) setTasks(tRes.value.tasks)
-      if (lRes.status === 'fulfilled' && Array.isArray(lRes.value?.leaders)) setLeaders(lRes.value.leaders)
+      const lRes = await fetch('/api/contributors/leaderboard').then(r => r.json()).catch(() => ({}))
+      if (Array.isArray(lRes?.leaders)) setLeaders(lRes.leaders)
+      await loadTasks('department')
       setLoading(false)
     })()
     loadMe()
@@ -318,6 +333,19 @@ export default function ContributorsPage() {
               className="w-full rounded-full border bg-card py-1.5 pl-8 pr-3 text-xs font-medium outline-none placeholder:text-muted-foreground/60 focus:border-primary/50" />
           </label>
         </div>
+
+        {(hasDept || scope === 'department') && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <button onClick={() => loadTasks('department')} disabled={tasksBusy}
+              className={'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ' + (scope === 'department' ? 'bg-primary text-primary-foreground' : 'border text-muted-foreground hover:bg-muted')}>
+              <Building2 className="size-3" /> My department
+            </button>
+            <button onClick={() => loadTasks('all')} disabled={tasksBusy}
+              className={'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ' + (scope === 'all' ? 'bg-foreground text-background' : 'border text-muted-foreground hover:bg-muted')}>
+              <Globe className="size-3" /> All public tasks
+            </button>
+          </div>
+        )}
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {typeOptions.map(t => (
