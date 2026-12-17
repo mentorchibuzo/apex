@@ -381,8 +381,12 @@ function BulkInner() {
               <span className="flex size-11 items-center justify-center rounded-2xl" style={{ background: `color-mix(in srgb, ${ink} 16%, transparent)` }}>
                 <Layers className="size-5" />
               </span>
-              <h1 className="mt-4 text-xl font-extrabold tracking-tight sm:text-2xl">
-                {courseCode ? `Past questions${topic ? ` · ${topic}` : ''}` : 'Paste a past paper'}
+              {courseCode && (
+                <p className="mt-4 text-[11px] font-extrabold uppercase tracking-widest" style={{ color: `color-mix(in srgb, ${ink} 74%, transparent)` }}>{courseCode}</p>
+              )}
+              <h1 title={topic || (courseCode ? 'Past questions' : 'Paste a past paper')}
+                className={(courseCode ? 'mt-1 ' : 'mt-4 ') + 'line-clamp-2 text-xl font-extrabold leading-snug tracking-tight break-words sm:text-2xl'}>
+                {topic || (courseCode ? 'Past questions' : 'Paste a past paper')}
               </h1>
               <p className="mt-1 max-w-md text-sm" style={{ color: `color-mix(in srgb, ${ink} 74%, transparent)` }}>
                 We structure every question for your review before submission.
@@ -480,22 +484,22 @@ function BulkInner() {
                     <div className="mt-3">
                       <label className={labelCls}>Accepted answers (comma-separated)</label>
                       <input value={it.blankText} onChange={e => patchItem(it.id, { blankText: e.target.value })}
-                        placeholder="oxygen, O2" className="w-full rounded-2xl border border-border bg-background px-3.5 py-3 text-sm font-medium outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-primary/40" />
+                        placeholder="oxygen, O2" className={inputCls} />
                     </div>
                   ) : (
                     <div className="mt-3 space-y-2">
                       {it.options.map((opt, oi) => {
                         const sel = it.correctIdx === oi
                         return (
-                          <div key={oi} style={sel ? { borderColor: solid, background: `color-mix(in srgb, ${color} 9%, transparent)` } : undefined}
-                            className={'flex items-center gap-2.5 rounded-2xl border px-3 py-2 transition-colors ' + (sel ? '' : 'border-border bg-background hover:bg-muted/50')}>
+                          <div key={oi} className="flex items-center gap-2">
                             <button type="button" onClick={() => patchItem(it.id, { correctIdx: oi })} aria-label={`Mark option ${LETTERS[oi]} correct`}
                               style={sel ? { background: solid, color: ink } : undefined}
-                              className={'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all active:scale-95 ' + (sel ? '' : 'bg-muted text-muted-foreground hover:text-foreground')}>
+                              className={'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all active:scale-95 ' + (sel ? '' : 'bg-muted text-muted-foreground hover:text-foreground')}>
                               {LETTERS[oi].toUpperCase()}
                             </button>
                             <input value={opt} onChange={e => patchItem(it.id, { options: it.options.map((o, j) => (j === oi ? e.target.value : o)) })}
-                              placeholder={`Option ${LETTERS[oi].toUpperCase()}`} className="min-w-0 flex-1 bg-transparent py-1 text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground/50" />
+                              style={sel ? { background: `color-mix(in srgb, ${color} 12%, transparent)`, boxShadow: `inset 0 0 0 1px ${solid}` } : undefined}
+                              placeholder={`Option ${LETTERS[oi].toUpperCase()}`} className={inputCls + ' min-w-0 flex-1'} />
                           </div>
                         )
                       })}

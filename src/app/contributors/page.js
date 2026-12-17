@@ -494,7 +494,7 @@ export default function ContributorsPage() {
                     </span>
                     <span className="ml-auto truncate text-[11px] font-semibold text-muted-foreground">{task.dept} · {task.level}</span>
                   </div>
-                  <p className="mt-2.5 text-sm font-bold leading-snug">{task.label}</p>
+                  <p className="mt-2.5 line-clamp-2 break-words text-sm font-bold leading-snug" title={task.label}>{task.label}</p>
                   <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{task.detail}</p>
                   <div className="mt-auto flex items-center gap-2 pt-3">
                     <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-extrabold text-amber-600">+{task.points} pts</span>

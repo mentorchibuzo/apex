@@ -330,7 +330,7 @@ function StartInner() {
         ) : (
           <>
             <p className="mt-6 hidden text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground sm:block">{course}{topicShort && !isVideo ? ` · ${topicShort}` : ''}</p>
-            <h1 className="mt-3 text-lg font-extrabold tracking-tight sm:mt-1 sm:text-2xl">{headline}</h1>
+            <h1 title={headline} className="mt-3 line-clamp-3 break-words text-lg font-extrabold leading-snug tracking-tight sm:mt-1 sm:text-2xl">{headline}</h1>
             <p className="mt-1 hidden max-w-md text-sm text-muted-foreground sm:block">{meta.sub}</p>
 
             <div className={isQuestions ? 'mt-6 w-full max-w-xl' : 'mt-6 grid items-start gap-6 lg:grid-cols-[1fr_1.1fr]'}>
@@ -461,15 +461,15 @@ function StartInner() {
                   {options.map((opt, i) => {
                     const sel = correctIdx === i
                     return (
-                      <div key={i} style={sel ? { borderColor: `color-mix(in srgb, ${color} 86%, black)`, background: `color-mix(in srgb, ${color} 9%, transparent)` } : undefined}
-                        className={'flex items-center gap-2.5 rounded-2xl border px-3 py-2 transition-colors ' + (sel ? '' : 'border-border bg-background hover:bg-muted/50')}>
+                      <div key={i} className="flex items-center gap-2">
                         <button type="button" onClick={() => setCorrectIdx(i)} aria-label={`Mark option ${'ABCD'[i]} correct`}
                           style={sel ? { background: `color-mix(in srgb, ${color} 86%, black)`, color: onColor(color) } : undefined}
-                          className={'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all active:scale-95 ' + (sel ? '' : 'bg-muted text-muted-foreground hover:text-foreground')}>
+                          className={'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all active:scale-95 ' + (sel ? '' : 'bg-muted text-muted-foreground hover:text-foreground')}>
                           {'ABCD'[i]}
                         </button>
                         <input value={opt} onChange={e => setOptions(prev => prev.map((o, j) => (j === i ? e.target.value : o)))}
-                          placeholder={`Option ${'ABCD'[i]}`} className="min-w-0 flex-1 bg-transparent py-1 text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground/50" />
+                          style={sel ? { background: `color-mix(in srgb, ${color} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 86%, black)` } : undefined}
+                          placeholder={`Option ${'ABCD'[i]}`} className={inputCls + ' min-w-0 flex-1'} />
                       </div>
                     )
                   })}
