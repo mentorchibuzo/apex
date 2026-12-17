@@ -10,7 +10,7 @@ import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  PenLine, ArrowRight, CheckCircle2, ClipboardList, PlayCircle, Headphones,
+  ArrowRight, CheckCircle2, ClipboardList, PlayCircle, Headphones,
   NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, ChevronRight,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
@@ -375,11 +375,9 @@ export default function ContributorsPage() {
       {/* Hero — compact, one row */}
       {/* In-page hero is desktop-only; mobile gets the top bar title + apply panel */}
       <header className="hidden sm:block">
-        <p className="flex items-center gap-2 text-[13px] font-extrabold tracking-tight">
-          <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary"><PenLine className="size-3.5" /></span>
-          apex<span className="text-primary">.</span>
-          <span className="font-semibold text-muted-foreground">Contributors</span>
-        </p>
+          <p className="text-[15px] font-extrabold tracking-tight">
+            apex<span className="text-[#ff9f43]">.</span>
+          </p>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div className="min-w-0 max-w-xl">
             <h1 className="text-[26px] font-extrabold leading-tight tracking-tight sm:text-3xl">Build knowledge together.</h1>

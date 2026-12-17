@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import TopBar from '@/components/TopBar';
 import SideDrawer from '@/components/SideDrawer';
-import { getUser, getToken, refreshStoredUser } from '@/lib/auth';
+import { getUser, getToken, refreshStoredUser, viewAsEditor, viewAsAdmin, isViewingAsEditor } from '@/lib/auth';
 import { fetchJson, TTL } from '@/lib/fetch-json';
 
 const HIDDEN_ROUTES = ['/auth'];
@@ -95,6 +95,25 @@ export default function NavWrapper() {
     // on admin/contributor pages don't bounce signed-in admins to /auth.
     refreshStoredUser().catch(() => {});
   }, [pathname]);
+
+  // Secret view switcher for testing contributor/reviewer flows:
+  // Ctrl+Alt+E drops to editor view, Ctrl+Alt+A restores the real
+  // session (server role only — never grants what the server denies).
+  useEffect(() => {
+    function onKey(e) {
+      if (!e.ctrlKey || !e.altKey) return;
+      const k = String(e.key || '').toLowerCase();
+      if (k === 'e') {
+        if (isViewingAsEditor() || !getUser()?.admin) return;
+        if (viewAsEditor()) window.location.reload();
+      } else if (k === 'a') {
+        if (viewAsAdmin()) window.location.reload();
+        else refreshStoredUser(true).then(() => window.location.reload());
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const u = getUser();
