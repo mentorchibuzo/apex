@@ -53,9 +53,9 @@ export default function SideDrawer({ open, user, coins, onClose }) {
         </div>
 
         <nav className="mt-4 space-y-1">
-          <Link href="/apex-go" onClick={onClose} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-extrabold text-white shadow-sm transition-all hover:opacity-95 active:scale-[0.98]" style={{ background: 'linear-gradient(135deg, #ff9f43, #ff7a3d)' }}>
-            <Rocket className="size-4 shrink-0" />
-            Apex Go
+          <Link href="/apex-go" onClick={onClose} className="apex-go-ring flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-extrabold transition-colors hover:bg-[#ff9f43]/10">
+            <Rocket className="size-4 shrink-0 text-[#ff7a3d]" />
+            <span className="bg-gradient-to-r from-[#ff9f43] to-[#ff7a3d] bg-clip-text text-transparent">Apex Go</span>
           </Link>
           {!!user && (
             <Link href="/contributors" onClick={onClose} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-muted">

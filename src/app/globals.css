@@ -581,3 +581,31 @@ html, body { overflow-x: hidden; max-width: 100vw; }
 @media (prefers-reduced-motion: reduce) {
   .anim-tab-quiz, .anim-tab-theory, .anim-tab-cards, .anim-tab-notes > *, .anim-tab-videos > * { animation: none; }
 }
+
+/* ============ Apex Go travelling ring (sidebar pill) ============
+   Unfilled pill: gradient text + a light segment that travels around
+   the border (rotating conic mask). */
+@property --apex-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes apex-ring-spin { to { --apex-angle: 360deg; } }
+.apex-go-ring { position: relative; isolation: isolate; }
+.apex-go-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from var(--apex-angle), rgba(255,159,67,.25) 0deg, #ff9f43 70deg, #ff7a3d 140deg, rgba(255,159,67,.25) 210deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: apex-ring-spin 3.2s linear infinite;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .apex-go-ring::before { animation: none; }
+}
