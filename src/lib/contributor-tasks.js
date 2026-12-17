@@ -71,6 +71,55 @@ export function prefixesForProgramme(code) {
   return CODE_GROUPS[c] || (c ? [c] : null)
 }
 
+// --- organizer tiers ----------------------------------------------------
+// Ladder above Reviewer: Level (one level in a dept) → Department →
+// Faculty → School. Attained via an organizer role, admin, or points.
+export const ORGANIZER_ORDER = ['level', 'dept', 'faculty', 'school']
+export const ORGANIZER_THRESHOLDS = { level: 150, dept: 300, faculty: 1000, school: 2500 }
+// Computing/Sciences faculty grouping (departments sharing one faculty).
+const FACULTY_SCIENCES = ['COS', 'CSC', 'ICT', 'IFT', 'CYB', 'MTH', 'STA', 'PHY', 'CHM']
+
+function digitOfLevel(level) {
+  const m = String(level || '').match(/(\d)/)
+  return m ? m[1] : null
+}
+
+export function organizerTierOf(user, points = 0) {
+  if (!user) return null
+  if (user.admin) return 'school'
+  const roleTier = { level_organizer: 'level', dept_organizer: 'dept', faculty_organizer: 'faculty', school_organizer: 'school' }[user.role] || null
+  let pointsTier = null
+  for (const t of ORGANIZER_ORDER) if ((points || 0) >= ORGANIZER_THRESHOLDS[t]) pointsTier = t
+  const idx = (t) => (t ? ORGANIZER_ORDER.indexOf(t) : -1)
+  return idx(roleTier) >= idx(pointsTier) ? roleTier : pointsTier
+}
+
+// Course-code scope for an organizer tier. prefixes=null means everywhere.
+export function organizerScope(user, points = 0) {
+  const tier = organizerTierOf(user, points)
+  if (!tier) return null
+  const programme = programmeCodeOf(user?.department)
+  const deptPrefixes = prefixesForProgramme(programme || '')
+  if (tier === 'school') return { tier, prefixes: null, digit: null, label: 'Whole school' }
+  if (tier === 'faculty') {
+    const mine = deptPrefixes || []
+    const sciences = mine.some(p => FACULTY_SCIENCES.includes(p))
+    return { tier, prefixes: sciences ? FACULTY_SCIENCES : mine, digit: null, label: sciences ? 'Sciences faculty' : 'Faculty' }
+  }
+  if (tier === 'dept') return { tier, prefixes: deptPrefixes || [], digit: null, label: user?.department || 'Department' }
+  return { tier, prefixes: deptPrefixes || [], digit: digitOfLevel(user?.level), label: `${user?.department || 'Department'} · ${user?.level || ''}`.trim() }
+}
+
+export function courseInScope(code, scope) {
+  if (!scope) return false
+  if (scope.prefixes && !scope.prefixes.includes(deptOf(code))) return false
+  if (scope.digit) {
+    const m = String(code || '').match(/\d/)
+    if (m && m[0] !== scope.digit) return false
+  }
+  return true
+}
+
 // --- topic matching -------------------------------------------------
 // Bank items carry free-text section/topic/title fields, so topic
 // assignment is an overlap match, never an exact-string assumption.

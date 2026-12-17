@@ -10,7 +10,7 @@ import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowRight, Building2, CheckCircle2, ClipboardList, GraduationCap, PenLine, PlayCircle, Headphones,
+  ArrowRight, Building2, CheckCircle2, ClipboardList, GraduationCap, Layers, PenLine, PlayCircle, Headphones,
   NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, ChevronRight, Users,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
@@ -30,12 +30,12 @@ const TASK_META = {
 const TIER_META = {
   contributor: { label: 'Contributor', color: '#0284c7', Icon: PenLine },
   reviewer: { label: 'Reviewer', color: '#059669', Icon: ShieldCheck },
+  level: { label: 'Level Organizer', color: '#4f46e5', Icon: Layers, line: 'Owns one level (e.g. 200 Level) in this department — its courses, topics and people.' },
   dept: { label: 'Department Organizer', color: '#7c3aed', Icon: Users, line: 'Owns coverage for one department, every level, until nothing is empty.' },
   faculty: { label: 'Faculty Organizer', color: '#e11d48', Icon: Building2, line: 'Coordinates department organizers across a whole faculty.' },
   school: { label: 'School Organizer', color: '#d97706', Icon: GraduationCap, line: 'Owns Apex Go end to end — 100 Level to Postgraduate.' },
 }
-
-const TIER_ORDER = ['contributor', 'reviewer', 'dept', 'faculty', 'school']
+const TIER_ORDER = ['contributor', 'reviewer', 'level', 'dept', 'faculty', 'school']
 
 function kindIcon(kind) {
   if (kind === 'question') return { Icon: ClipboardList, tint: 'bg-violet-500/10 text-violet-600' }
@@ -303,6 +303,7 @@ export default function ContributorsPage() {
   const attainedTiers = !me ? [] : [
     ...(me.isContributor ? ['contributor'] : []),
     ...(me.isReviewer ? ['reviewer'] : []),
+    ...(me.admin || me.role === 'level_organizer' || (me.points || 0) >= 150 ? ['level'] : []),
     ...(me.admin || me.role === 'dept_organizer' || (me.points || 0) >= 300 ? ['dept'] : []),
     ...(me.admin || me.role === 'faculty_organizer' || (me.points || 0) >= 1000 ? ['faculty'] : []),
     ...(me.admin || me.role === 'school_organizer' || (me.points || 0) >= 2500 ? ['school'] : []),
@@ -313,10 +314,18 @@ export default function ContributorsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, activeTier])
   function selectTier(k) {
-    if (k === 'reviewer') { router.push('/contributors/review'); return }
     setActiveTier(k)
   }
-  const organizerActive = ['dept', 'faculty', 'school'].includes(activeTier)
+  const organizerActive = ['level', 'dept', 'faculty', 'school'].includes(activeTier)
+  const [revPending, setRevPending] = useState(null)
+  useEffect(() => {
+    if (activeTier !== 'reviewer' || revPending) return
+    fetch('/api/contributors/review', { headers: authHeaders() })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setRevPending(d?.pending || []))
+      .catch(() => setRevPending([]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTier])
   const hasActivity = !!(me?.activity && me.activity.length)
 
   async function apply() {
@@ -451,7 +460,39 @@ export default function ContributorsPage() {
               <div className="relative">
                 <p className="text-base font-extrabold">{TIER_META[activeTier].label}</p>
                 <p className="mt-0.5 max-w-md text-sm leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>
+                <Link href="/contributors/organize" className="mt-3 inline-flex items-center gap-1 text-sm font-extrabold" style={{ color: TIER_META[activeTier].color }}>
+                  Open organizer console <ArrowRight className="size-3.5" />
+                </Link>
               </div>
+            </div>
+          )}
+          {activeTier === 'reviewer' && (
+            <div className="page-enter mt-3 rounded-3xl border p-4 sm:p-5" style={{ background: 'color-mix(in srgb, #059669 7%, transparent)', borderColor: 'color-mix(in srgb, #059669 28%, transparent)' }}>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-extrabold">Review queue</p>
+                <Link href="/contributors/review" className="flex items-center gap-1 text-xs font-extrabold text-emerald-600 hover:opacity-80">
+                  Open queue <ArrowRight className="size-3.5" />
+                </Link>
+              </div>
+              {revPending == null ? (
+                <div className="mt-3 space-y-2" aria-hidden="true">
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
+                  <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
+                </div>
+              ) : revPending.length ? (
+                <ul className="mt-3 space-y-2">
+                  {revPending.slice(0, 5).map(it => (
+                    <li key={`${it.collection}-${it.id}`}>
+                      <Link href="/contributors/review" className="flex items-center gap-2 text-sm transition-colors hover:text-emerald-700">
+                        <span className="min-w-0 flex-1 truncate font-semibold">{it.title}</span>
+                        <span className="shrink-0 text-[11px] font-bold text-muted-foreground">{it.courseCode || ''}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">Queue clear ✓ — nothing waiting.</p>
+              )}
             </div>
           )}
         </section>

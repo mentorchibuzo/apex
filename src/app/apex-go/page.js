@@ -7,13 +7,14 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft, ArrowRight, Building2, ClipboardCheck, ClipboardList, FileText,
-  GraduationCap, Headphones, NotebookPen, PenLine, PlayCircle, ShieldCheck, Users,
+  GraduationCap, Headphones, Layers, NotebookPen, PenLine, PlayCircle, ShieldCheck, Users,
 } from 'lucide-react'
 import { getUser } from '@/lib/auth'
 
 const TIERS = [
   { Icon: PenLine, color: '#0284c7', name: 'Contributor', tag: 'everyone starts here', line: 'Upload PDFs, notes, videos, audio & past questions for real gaps.', points: '+10 per live item' },
   { Icon: ShieldCheck, color: '#059669', name: 'Reviewer', tag: 'officials & admins', line: 'Approve, edit, or decline with a reason — contributors sit under you.', points: '+5 per verdict' },
+  { Icon: Layers, color: '#4f46e5', name: 'Level Organizer', tag: 'one level in a department', line: 'Owns a single level (e.g. 200 Level) — its courses, topics and people.', points: 'invited · 150+ pts' },
   { Icon: Users, color: '#7c3aed', name: 'Department Organizer', tag: 'one department', line: 'Owns coverage for a single department, every level, until nothing is empty.', points: 'invited' },
   { Icon: Building2, color: '#e11d48', name: 'Faculty Organizer', tag: 'a whole faculty', line: 'Coordinates department organizers across a faculty.', points: 'invited' },
   { Icon: GraduationCap, color: '#d97706', name: 'School Organizer', tag: 'the whole school', line: 'Owns Apex Go end to end — 100 Level to Postgraduate.', points: 'invited' },
@@ -57,12 +58,12 @@ export default function ApexGoPage() {
           <Link href={ctaHref} className="flex items-center gap-1.5 rounded-full bg-[#ff7a3d] px-6 py-3 text-sm font-extrabold text-white shadow-sm transition-all hover:opacity-90 active:scale-[0.98]">
             {signedIn ? 'Open your workspace' : 'Become a contributor'} <ArrowRight className="size-4" />
           </Link>
-          <a href="#ladder" className="text-sm font-extrabold text-[#ff7a3d] underline-offset-4 hover:underline">See the five levels</a>
+          <a href="#ladder" className="text-sm font-extrabold text-[#ff7a3d] underline-offset-4 hover:underline">See the six levels</a>
         </div>
 
         {/* The ladder — ascending step platforms */}
         <section id="ladder" className="mt-12 scroll-mt-8">
-          <h2 className="text-2xl font-extrabold tracking-tight">Five levels. One climb.</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight">Six levels. One climb.</h2>
           <div className="mt-4 space-y-3">
             {TIERS.map((t, i) => (
               <div key={t.name} className="rise-in relative overflow-hidden rounded-2xl border p-4 sm:p-5" style={{ animationDelay: `${i * 80}ms`, marginLeft: `${i * 14}px`, background: `color-mix(in srgb, ${t.color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${t.color} 28%, transparent)` }}>
