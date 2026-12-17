@@ -48,13 +48,17 @@ function authHeaders() {
 const LEVEL_CLS = ['bg-muted/70', 'bg-primary/25', 'bg-primary/50', 'bg-primary/75', 'bg-primary']
 const levelOf = (n) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 10 ? 3 : 4)
 
-// GitHub-style contribution graph: last ~26 weeks of upload activity.
-function ContributionGraph({ days }) {
+// GitHub-style contribution graph over an adjustable window
+// (3 / 6 / 12 months). Cells flex to the card width; the container
+// caps growth at short ranges so squares stay sane on PC, and keeps a
+// minimum width so long ranges scroll sideways on mobile.
+function ContributionGraph({ days, months = 6 }) {
+  const weeks = months === 3 ? 13 : months === 12 ? 52 : 26
   const { cols, monthLabels, total } = useMemo(() => {
     const byDay = new Map((days || []).map(d => [d.date, d.count]))
     const today = new Date(); today.setHours(0, 0, 0, 0)
     const start = new Date(today)
-    start.setDate(start.getDate() - (52 * 7 - 1))
+    start.setDate(start.getDate() - (weeks * 7 - 1))
     start.setDate(start.getDate() - start.getDay()) // back to Sunday
     const cols = []
     let total = 0
@@ -75,12 +79,12 @@ function ContributionGraph({ days }) {
       }
     })
     return { cols, monthLabels, total }
-  }, [days])
+  }, [days, weeks])
 
   return (
     <div className="mt-3">
       <div className="overflow-x-auto pb-1">
-        <div className="flex w-full flex-col gap-1.5" style={{ minWidth: cols.length * 15 }}>
+        <div className="mx-auto flex w-full flex-col gap-1.5" style={{ minWidth: cols.length * 13, maxWidth: cols.length <= 14 ? 560 : cols.length <= 27 ? 920 : undefined }}>
           <div className="relative h-3.5">
             {monthLabels.map((m, i) => (
               <span key={i} className="absolute text-[10px] font-semibold text-muted-foreground" style={{ left: `${(m.col / Math.max(cols.length, 1)) * 100}%` }}>{m.label}</span>
@@ -106,7 +110,7 @@ function ContributionGraph({ days }) {
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3">
         <p className="text-[11px] text-muted-foreground">
-          <span className="font-bold text-foreground">{fmtN(total)}</span> contribution{total === 1 ? '' : 's'} in the last year
+          <span className="font-bold text-foreground">{fmtN(total)}</span> contribution{total === 1 ? '' : 's'} {months === 12 ? 'in the last year' : `in the last ${months} months`}
         </p>
         <p className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
           Less
@@ -132,6 +136,7 @@ export default function ContributorsPage() {
   const [applyBusy, setApplyBusy] = useState(false)
   const [err, setErr] = useState('')
   const [scope, setScope] = useState('all') // 'department' | 'all'
+  const [rangeMonths, setRangeMonths] = useState(6)
   const [hasDept, setHasDept] = useState(false)
   const [tasksBusy, setTasksBusy] = useState(false)
 
@@ -249,7 +254,7 @@ export default function ContributorsPage() {
   const pillBtn = 'flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60'
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-7 px-4 pb-24 pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-7 px-3 pb-24 pt-5 sm:px-4 sm:pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
       {/* Hero — compact, one row */}
       <header>
         <p className="flex items-center gap-2 text-[13px] font-extrabold tracking-tight">
@@ -312,8 +317,18 @@ export default function ContributorsPage() {
             <span className="font-extrabold tabular-nums text-foreground">{fmtN(me?.points)}</span> pts
           </p>
         </div>
+        {hasActivity && (
+          <div className="mt-3 flex gap-1.5">
+            {[{ m: 3, label: '3M' }, { m: 6, label: '6M' }, { m: 12, label: '1Y' }].map(o => (
+              <button key={o.m} onClick={() => setRangeMonths(o.m)}
+                className={'rounded-full px-3 py-1 text-[11px] font-extrabold transition-colors ' + (rangeMonths === o.m ? 'bg-foreground text-background' : 'border text-muted-foreground hover:bg-muted')}>
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
         {hasActivity ? (
-          <ContributionGraph days={me.activity} />
+          <ContributionGraph days={me.activity} months={rangeMonths} />
         ) : (
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
             {user
@@ -335,7 +350,7 @@ export default function ContributorsPage() {
         </div>
 
         {(hasDept || scope === 'department') && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <div className="mt-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
             <button onClick={() => loadTasks('department')} disabled={tasksBusy}
               className={'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold transition-colors disabled:opacity-50 ' + (scope === 'department' ? 'bg-primary text-primary-foreground' : 'border text-muted-foreground hover:bg-muted')}>
               <Building2 className="size-3" /> My department
@@ -347,7 +362,7 @@ export default function ContributorsPage() {
           </div>
         )}
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {typeOptions.map(t => (
             <button key={t} onClick={() => setTypeFilter(t)}
               className={'rounded-full px-3 py-1 text-[11px] font-extrabold transition-colors ' + (typeFilter === t ? 'bg-foreground text-background' : 'border text-muted-foreground hover:bg-muted')}>
