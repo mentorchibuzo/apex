@@ -16,15 +16,9 @@ export async function GET(request, { params }) {
     let id
     try { id = new ObjectId(String(params?.id || '')) } catch { return NextResponse.json({ error: 'Invalid id' }, { status: 400 }) }
 
-    const col = await getCollection('user_materials')
-    const doc = await col.findOne({ _id: id })
-    if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const kind = new URL(request.url).searchParams.get('kind') || ''
 
-    const owners = [doc.ownerEmail, doc.uploaderEmail, doc.addedBy, ...(doc.uploaders || [])]
-      .map(v => String(v || '').toLowerCase()).filter(Boolean)
-    if (!user.admin && !owners.includes(me)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-
-    const versions = (Array.isArray(doc.versions) ? doc.versions : [])
+    const mapVersions = (doc) => (Array.isArray(doc.versions) ? doc.versions : [])
       .map(v => ({
         v: Number(v?.v) || 1,
         at: v?.at || null,
@@ -33,10 +27,66 @@ export async function GET(request, { params }) {
       }))
       .filter(v => v.at || v.note)
 
+    const mapRefs = (doc) => (Array.isArray(doc.references) ? doc.references : [])
+      .map(r => (typeof r === 'string' ? { label: r, url: r } : { label: String(r?.label || r?.url || ''), url: String(r?.url || '') }))
+      .filter(r => r.url)
+
+    // Past questions (bulk/single uploads) live in the questions collection.
+    if (kind === 'question') {
+      const qcol = await getCollection('questions')
+      const q = await qcol.findOne({ _id: id })
+      if (!q) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      if (!user.admin && String(q.authorEmail || '').toLowerCase() !== me) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      const status = q.status || null
+      return NextResponse.json({
+        viewerEmail: me,
+        item: {
+          id: String(q._id),
+          src: 'question',
+          title: String(q.question || 'Past question'),
+          itemKind: 'question',
+          questionType: q.questionType || 'sba',
+          question: String(q.question || ''),
+          options: q.options && typeof q.options === 'object' ? q.options : {},
+          correctAnswer: q.correctAnswer ?? null,
+          blankAnswers: Array.isArray(q.blankAnswers) ? q.blankAnswers : [],
+          explanation: typeof q.explanation === 'string' ? q.explanation : null,
+          imageUrl: typeof q.imageUrl === 'string' ? q.imageUrl : null,
+          courseCode: q.courseCode || null,
+          topic: typeof q.section === 'string' ? q.section : null,
+          description: null,
+          url: null,
+          thumb: null,
+          mime: null,
+          size: null,
+          status,
+          isPublic: !['pending', 'rejected', 'revoked'].includes(status),
+          changeNote: typeof q.changeNote === 'string' ? q.changeNote : null,
+          reviewedBy: q.reviewedBy || null,
+          reviewedAt: q.reviewedAt || null,
+          references: mapRefs(q),
+          versions: mapVersions(q),
+          createdAt: q.createdAt || null,
+          updatedAt: q.updatedAt || null,
+        },
+      })
+    }
+
+    const col = await getCollection('user_materials')
+    const doc = await col.findOne({ _id: id })
+    if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+    const owners = [doc.ownerEmail, doc.uploaderEmail, doc.addedBy, ...(doc.uploaders || [])]
+      .map(v => String(v || '').toLowerCase()).filter(Boolean)
+    if (!user.admin && !owners.includes(me)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+    const versions = mapVersions(doc)
+
     return NextResponse.json({
       viewerEmail: me,
       item: {
         id: String(doc._id),
+        src: 'material',
         title: doc.title || doc.fileName || 'Untitled',
         fileName: doc.fileName || null,
         itemKind: doc.itemKind || 'file',
@@ -52,9 +102,7 @@ export async function GET(request, { params }) {
         changeNote: typeof doc.changeNote === 'string' ? doc.changeNote : null,
         reviewedBy: doc.reviewedBy || null,
         reviewedAt: doc.reviewedAt || null,
-        references: (Array.isArray(doc.references) ? doc.references : [])
-          .map(r => (typeof r === 'string' ? { label: r, url: r } : { label: String(r?.label || r?.url || ''), url: String(r?.url || '') }))
-          .filter(r => r.url),
+        references: mapRefs(doc),
         versions,
         createdAt: doc.createdAt || null,
         updatedAt: doc.updatedAt || null,

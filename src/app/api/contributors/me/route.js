@@ -24,7 +24,7 @@ export async function GET(request) {
 
     const mats = await getCollection('user_materials')
     const mine = { $or: [{ ownerEmail: email }, { uploaderEmail: email }] }
-    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs] = await Promise.all([
+    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs, qCount, qRecentDocs, qActivityDocs] = await Promise.all([
       mats.countDocuments(mine).catch(() => 0),
       mats.countDocuments({ ...mine, ...PUBLIC_MATCH }).catch(() => 0),
       mats.find(mine).sort({ createdAt: -1 }).limit(8)
@@ -32,6 +32,13 @@ export async function GET(request) {
         .toArray().catch(() => []),
       getCollection('contributor_claims').then(cc => cc.find({ userEmail: email }).toArray()).catch(() => []),
       mats.find(mine).project({ createdAt: 1 }).toArray().catch(() => []),
+      // Past questions live in their own collection — merge them into the
+      // same contributions list so their review stage is trackable too.
+      getCollection('questions').then(cc => cc.countDocuments({ authorEmail: email })).catch(() => 0),
+      getCollection('questions').then(cc => cc.find({ authorEmail: email }).sort({ createdAt: -1 }).limit(8)
+        .project({ question: 1, questionType: 1, courseCode: 1, section: 1, status: 1, reviewedAt: 1, createdAt: 1 })
+        .toArray()).catch(() => []),
+      getCollection('questions').then(cc => cc.find({ authorEmail: email }).project({ createdAt: 1 }).toArray()).catch(() => []),
     ])
 
     // Contribution activity (GitHub-style): uploads per day, last 364 days.
@@ -39,7 +46,7 @@ export async function GET(request) {
     // bucket in JS so both count.
     const dayCounts = {}
     const cutoff = Date.now() - 364 * 86400000
-    for (const d of activityDocs) {
+    for (const d of [...activityDocs, ...qActivityDocs]) {
       const t = new Date(d.createdAt).getTime()
       if (!Number.isFinite(t) || t < cutoff) continue
       const key = new Date(t).toISOString().slice(0, 10)
@@ -61,22 +68,45 @@ export async function GET(request) {
       level: user.level || '',
       programmeCode: programmeCodeOf(user.department),
       points: publicCount * POINTS_PER_MATERIAL,
-      contributionsCount,
-      recent: recentDocs.map(m => ({
-        id: String(m._id),
-        title: m.title || m.fileName || 'Untitled',
-        itemKind: m.itemKind || 'file',
-        courseCode: m.courseCode || null,
-        topic: m.topic || null,
-        thumb: m.thumb || null,
-        createdAt: m.createdAt || null,
-        // Review state: 'pending' | 'approved' | 'rejected' | 'revoked'
-        // (older docs may have none → treated as approved when public).
-        status: m.status || null,
-        reviewedAt: m.reviewedAt || null,
-        isPublic: m.isPublic !== false,
-        url: m.url || null,
-      })),
+      contributionsCount: contributionsCount + qCount,
+      recent: [
+        ...recentDocs.map(m => ({
+          id: String(m._id),
+          src: 'material',
+          title: m.title || m.fileName || 'Untitled',
+          itemKind: m.itemKind || 'file',
+          courseCode: m.courseCode || null,
+          topic: m.topic || null,
+          thumb: m.thumb || null,
+          createdAt: m.createdAt || null,
+          // Review state: 'pending' | 'approved' | 'rejected' | 'revoked'
+          // (older docs may have none → treated as approved when public).
+          status: m.status || null,
+          reviewedAt: m.reviewedAt || null,
+          isPublic: m.isPublic !== false,
+          url: m.url || null,
+        })),
+        ...qRecentDocs.map(q => {
+          const status = q.status || null
+          return {
+            id: String(q._id),
+            src: 'question',
+            title: String(q.question || 'Past question').slice(0, 200),
+            itemKind: 'question',
+            questionType: q.questionType || 'sba',
+            courseCode: q.courseCode || null,
+            topic: q.section || null,
+            thumb: null,
+            createdAt: q.createdAt || null,
+            status,
+            reviewedAt: q.reviewedAt || null,
+            isPublic: !['pending', 'rejected', 'revoked'].includes(status),
+            url: null,
+          }
+        }),
+      ]
+        .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+        .slice(0, 8),
       claims,
       activity,
     })

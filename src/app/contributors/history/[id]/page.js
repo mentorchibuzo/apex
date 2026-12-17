@@ -8,13 +8,14 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter, useParams } from 'next/navigation'
 import {
-  ArrowLeft, Ban, CheckCircle2, Clock, ExternalLink, FileText, Headphones,
+  ArrowLeft, Ban, CheckCircle2, ClipboardList, Clock, ExternalLink, FileText, Headphones,
   Lock, NotebookPen, PlayCircle, XCircle,
 } from 'lucide-react'
 import { getUser, getToken } from '@/lib/auth'
 import { colorFor } from '@/lib/plan-colors'
 
 function kindIcon(kind) {
+  if (kind === 'question') return { Icon: ClipboardList, tint: 'bg-violet-500/10 text-violet-600', label: 'Past question' }
   if (kind === 'video') return { Icon: PlayCircle, tint: 'bg-rose-500/10 text-rose-600', label: 'Video' }
   if (kind === 'audio') return { Icon: Headphones, tint: 'bg-emerald-500/10 text-emerald-600', label: 'Audio' }
   if (kind === 'pdf') return { Icon: FileText, tint: 'bg-sky-500/10 text-sky-600', label: 'PDF' }
@@ -46,12 +47,12 @@ function stateMeta(item) {
   if (item.status === 'pending') return {
     key: 'pending', Icon: Clock, label: 'In review',
     box: 'border-amber-500/30 bg-amber-500/10', word: 'text-amber-700 dark:text-amber-400',
-    note: 'Waiting for an admin to review it.', points: '+10 pts once approved',
+    note: 'Waiting for an admin to review it.', points: item.src === 'question' ? 'Joins the question bank once approved' : '+10 pts once approved',
   }
   if (item.status === 'rejected') return {
     key: 'rejected', Icon: XCircle, label: 'Rejected',
     box: 'border-red-500/30 bg-red-500/10', word: 'text-red-600',
-    note: 'This one was not approved. The timeline below shows what happened.', points: 'No points earned',
+    note: 'This one was not approved. The timeline below shows what happened.', points: item.src === 'question' ? 'Not published' : 'No points earned',
   }
   if (item.status === 'revoked') return {
     key: 'revoked', Icon: Ban, label: 'Removed',
@@ -66,7 +67,7 @@ function stateMeta(item) {
   return {
     key: 'live', Icon: CheckCircle2, label: 'Live',
     box: 'border-emerald-500/30 bg-emerald-500/10', word: 'text-emerald-600',
-    note: 'Published in the course bank.', points: '+10 pts earned',
+    note: item.src === 'question' ? 'Now in the course question bank.' : 'Published in the course bank.', points: item.src === 'question' ? 'In the question bank' : '+10 pts earned',
   }
 }
 
@@ -84,7 +85,8 @@ export default function ContributionHistoryPage() {
       router.replace(`/auth?next=${encodeURIComponent(`/contributors/history/${id}`)}`)
       return
     }
-    fetch(`/api/contributors/history/${encodeURIComponent(id)}`, {
+    const kind = new URLSearchParams(window.location.search).get('kind') === 'question' ? '?kind=question' : ''
+    fetch(`/api/contributors/history/${encodeURIComponent(id)}${kind}`, {
       headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
     })
       .then(async r => {
@@ -145,11 +147,20 @@ export default function ContributionHistoryPage() {
   ].filter(t => t.at || t.note).sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0))
 
   const size = fmtSize(item.size)
+  const optionEntries = item.src === 'question' ? Object.entries(item.options || {}) : []
+  const isCorrect = (letter, text) => {
+    const ca = item.correctAnswer
+    if (Array.isArray(ca)) return ca.some(c => String(c).toLowerCase() === letter.toLowerCase() || String(c) === text)
+    if (ca && typeof ca === 'object') return String(ca[letter] ?? ca[letter.toUpperCase()] ?? '').toLowerCase() === 'true'
+    if (ca == null) return false
+    return String(ca).toLowerCase() === letter.toLowerCase() || String(ca) === text
+  }
+  const qTypeLabel = { sba: 'Past question · MCQ', fib: 'Past question · Fill in the blank', tf: 'Past question · True/False', multi: 'Past question · Multiple answer', essay: 'Past question · Essay', saq: 'Past question · Short answer' }[item.questionType] || 'Past question'
   const details = [
     ['Course', item.courseCode || '—'],
     ['Topic', item.topic || '—'],
-    ['Type', kindLabel],
-    ['Visibility', item.isPublic ? 'Public' : 'Private'],
+    ['Type', item.src === 'question' ? qTypeLabel : kindLabel],
+    ['Visibility', item.src === 'question' ? (st.key === 'live' ? 'Question bank' : 'Not published') : (item.isPublic ? 'Public' : 'Private')],
     ['Submitted', fmtDate(item.createdAt)],
     ...(item.updatedAt && item.updatedAt !== item.createdAt ? [['Last updated', fmtDate(item.updatedAt)]] : []),
     ...(size ? [['File size', size]] : []),
@@ -165,7 +176,7 @@ export default function ContributionHistoryPage() {
         <div className="mt-6 flex items-start gap-3">
           <span className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ${tint}`}><KindIcon className="size-6" /></span>
           <div className="min-w-0">
-            <h1 title={item.title} className="line-clamp-2 break-words text-lg font-extrabold leading-snug tracking-tight sm:text-xl">{item.title}</h1>
+            <h1 title={item.title} className={item.src === 'question' ? 'break-words text-[17px] font-extrabold leading-relaxed tracking-tight' : 'line-clamp-2 break-words text-lg font-extrabold leading-snug tracking-tight sm:text-xl'}>{item.title}</h1>
             <p className="mt-0.5 truncate text-xs text-muted-foreground">
               {[item.courseCode || 'No course', item.topic, kindLabel, fmtDate(item.createdAt)].filter(Boolean).join(' · ')}
             </p>
@@ -184,6 +195,44 @@ export default function ContributionHistoryPage() {
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{st.note}</p>
           <p className="mt-2 inline-block rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-extrabold text-amber-700 dark:text-amber-400">{st.points}</p>
         </section>
+
+        {item.src === 'question' && /^https?:\/\//.test(item.imageUrl || '') && (
+          <img src={item.imageUrl} alt="" className="mt-5 max-h-80 w-full rounded-3xl border object-contain" />
+        )}
+
+        {item.src === 'question' && (!!optionEntries.length || !!item.blankAnswers?.length) && (
+          <section className="mt-5 rounded-3xl border bg-card p-4">
+            <h2 className="text-sm font-extrabold">Options &amp; answer</h2>
+            {!!optionEntries.length && (
+              <div className="mt-3 space-y-2">
+                {optionEntries.map(([letter, text]) => {
+                  const correct = isCorrect(letter, text)
+                  return (
+                    <div key={letter} style={correct ? { borderColor: solid, background: `color-mix(in srgb, ${color} 9%, transparent)` } : undefined}
+                      className={'flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 ' + (correct ? '' : 'border-border bg-background')}>
+                      <span style={correct ? { background: solid, color: onColor(color) } : undefined}
+                        className={'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ' + (correct ? '' : 'bg-muted text-muted-foreground')}>
+                        {String(letter).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 text-sm font-medium">{text}</span>
+                      {correct && <CheckCircle2 className="ml-auto size-4 shrink-0 text-emerald-600" />}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            {!!item.blankAnswers?.length && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {item.blankAnswers.map((b, i) => (
+                  <span key={i} className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-extrabold text-emerald-600">{i === 0 ? 'Answer: ' : ''}{b}</span>
+                ))}
+              </div>
+            )}
+            {!!item.explanation && (
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground"><span className="font-bold text-foreground">Explanation:</span> {item.explanation}</p>
+            )}
+          </section>
+        )}
 
         {/^https?:\/\//.test(item.url || '') && (
           <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ background: solid, color: onColor(color) }}

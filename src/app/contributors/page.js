@@ -25,6 +25,7 @@ const TASK_META = {
 }
 
 function kindIcon(kind) {
+  if (kind === 'question') return { Icon: ClipboardList, tint: 'bg-violet-500/10 text-violet-600' }
   if (kind === 'video') return { Icon: PlayCircle, tint: 'bg-rose-500/10 text-rose-600' }
   if (kind === 'audio') return { Icon: Headphones, tint: 'bg-emerald-500/10 text-emerald-600' }
   if (kind === 'pdf') return { Icon: FileText, tint: 'bg-sky-500/10 text-sky-600' }
@@ -42,7 +43,7 @@ function stateOf(r) {
 
 const STATE_CHIP = {
   pending: { label: 'In review', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-400' },
-  live: { label: '+10 pts', cls: 'bg-amber-500/15 text-amber-600' },
+  live: { label: 'Live', cls: 'bg-emerald-500/10 text-emerald-600' },
   rejected: { label: 'Rejected', cls: 'bg-red-500/10 text-red-600' },
   revoked: { label: 'Removed', cls: 'bg-muted text-muted-foreground' },
   private: { label: 'Private', cls: 'bg-muted text-muted-foreground' },
@@ -563,7 +564,7 @@ export default function ContributorsPage() {
                 const { Icon, tint } = kindIcon(r.itemKind)
                 const chip = STATE_CHIP[stateOf(r)]
                 return (
-                  <Link key={r.id} href={`/contributors/history/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/60">
+                  <Link key={r.id} href={`/contributors/history/${r.id}${r.src === 'question' ? '?kind=question' : ''}`} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/60">
                     <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${tint}`}><Icon className="size-4" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{r.title}</span>
