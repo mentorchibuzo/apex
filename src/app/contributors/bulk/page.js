@@ -131,6 +131,13 @@ function BulkInner() {
         .then(d => { if (Array.isArray(d.docs)) setCourses(d.docs) })
         .catch(() => {})
     }
+    // Arriving from a task's Start choice (bulk already chosen there):
+    // skip this page's own choice screen.
+    if (presetType === 'past_questions') {
+      let seen = false
+      try { seen = localStorage.getItem(INTRO_KEY) === '1' } catch {}
+      setStage(seen ? 'paste' : 'instructions')
+    }
   }, [router, presetCourse])
 
   const allowed = !!user && (!!user.admin || ['editor', 'official', 'admin'].includes(user.role || ''))
@@ -163,7 +170,7 @@ function BulkInner() {
 
   function chooseOne() {
     if (courseVal || presetCourse) {
-      const p = new URLSearchParams({ type: 'past_questions', course: courseVal || presetCourse })
+      const p = new URLSearchParams({ type: 'past_questions', course: courseVal || presetCourse, choice: 'single' })
       if (topicVal || presetTopic) p.set('topic', topicVal || presetTopic)
       if (points) p.set('points', points)
       router.push(`/contributors/start?${p.toString()}`)
@@ -365,14 +372,14 @@ function BulkInner() {
               </div>
               <div>
                 <label className={labelCls}>Past questions as text</label>
-                <textarea value={text} onChange={e => setText(e.target.value)} rows={12} autoFocus
+                <textarea value={text} onChange={e => setText(e.target.value)} rows={10} autoFocus
                   placeholder={`1. What is the capital of France?\nA. Berlin\nB. Paris\nC. Rome\nD. Madrid\nAnswer: B\n\n2. Water is made of hydrogen and ____ (oxygen)`}
                   className={areaCls + ' font-mono text-[13px] leading-relaxed'} />
                 <p className="mt-1.5 text-right text-[11px] tabular-nums text-muted-foreground">{text.length} chars</p>
               </div>
               {!!error && <p className="text-xs font-semibold text-red-500">{error}</p>}
-              <button type="submit" disabled={busy || text.trim().length < 50} className={btnCls}>
-                {busy ? <Loader2 className="size-[18px] animate-spin" /> : <>Process questions <ArrowRight className="size-[18px]" /></>}
+              <button type="submit" disabled={text.trim().length < 50} className={btnCls}>
+                Process questions <ArrowRight className="size-[18px]" />
               </button>
             </form>
           </>

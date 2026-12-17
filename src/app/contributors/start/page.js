@@ -12,7 +12,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, FileText, FolderOpen, Headphones,
-  Loader2, NotebookPen, PlayCircle, Upload,
+  Layers, Loader2, NotebookPen, PlayCircle, Upload,
 } from 'lucide-react'
 import { FolderBrowseInline } from '@/components/AttachPickers'
 import { getUser, getToken, setUser } from '@/lib/auth'
@@ -93,6 +93,9 @@ function StartInner() {
   const [noteTitle, setNoteTitle] = useState(topic ? `Notes: ${topicShort}` : '')
   const [html, setHtml] = useState('')
   const [editorOpen, setEditorOpen] = useState(false)
+  // Past-question tasks ask single-vs-bulk first; ?choice=single (from the
+  // bulk page's "just one" path) skips the choice straight to the form.
+  const [qChoice, setQChoice] = useState(() => (params.get('choice') === 'single' ? 'single' : null))
 
   // Question fields
   const [question, setQuestion] = useState('')
@@ -424,7 +427,25 @@ function StartInner() {
               </form>
             )}
 
-            {isQuestions && (
+            {isQuestions && (!qChoice ? (
+              <div className="space-y-3">
+                <p className="text-sm font-bold">How are you adding this one?</p>
+                <button type="button" onClick={() => setQChoice('single')} className="flex w-full items-start gap-3 rounded-2xl border bg-card p-4 text-left transition-colors hover:bg-muted/60">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><FileText className="size-5" /></span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-extrabold">Just one question</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">Write it below with options and the correct answer.</span>
+                  </span>
+                </button>
+                <button type="button" onClick={() => router.push(`/contributors/bulk?type=past_questions&course=${encodeURIComponent(course)}&topic=${encodeURIComponent(topic)}&points=${encodeURIComponent(points)}`)} className="flex w-full items-start gap-3 rounded-2xl border bg-card p-4 text-left transition-colors hover:bg-muted/60">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl text-white" style={{ background: `linear-gradient(135deg, ${color}, ${color}CC)` }}><Layers className="size-5" /></span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-extrabold">Many questions — bulk</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">Paste a whole past paper; we structure every question for your review.</span>
+                  </span>
+                </button>
+              </div>
+            ) : (
               <form onSubmit={submitQuestion} className="space-y-4">
                 <div>
                   <label className={labelCls}>Question</label>
@@ -453,14 +474,8 @@ function StartInner() {
                 <button type="submit" disabled={busy || question.trim().length < 10 || options.some(o => !o.trim())} className={btnCls}>
                   {busy ? <Loader2 className="size-[18px] animate-spin" /> : <>Submit question <ArrowRight className="size-[18px]" /></>}
                 </button>
-                <p className="text-center text-xs text-muted-foreground">
-                  Have a whole past paper?{' '}
-                  <Link href={`/contributors/bulk?course=${encodeURIComponent(course)}&topic=${encodeURIComponent(topic)}&points=${points}&type=past_questions`} className="font-extrabold text-primary transition-opacity hover:opacity-80">
-                    Bulk upload instead
-                  </Link>
-                </p>
               </form>
-            )}
+            ))}
             </div>
           </>
         )}

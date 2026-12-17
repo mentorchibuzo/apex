@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   PenLine, ArrowRight, CheckCircle2, ClipboardList, PlayCircle, Headphones,
-  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, Layers,
+  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
 
@@ -362,10 +362,6 @@ export default function ContributorsPage() {
               className="w-full rounded-full border bg-card py-1.5 pl-8 pr-3 text-xs font-medium outline-none placeholder:text-muted-foreground/60 focus:border-primary/50" />
           </label>
         </div>
-
-        <Link href="/contributors/bulk" className="mt-3 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-extrabold transition-colors hover:bg-muted">
-          <Layers className="size-3.5" /> Bulk upload past questions
-        </Link>
 
         {/* One compact toolbar: scope + type as pill selects (no chip rows) */}
         <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:items-center">
