@@ -12,7 +12,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, FileText, FolderOpen, Headphones,
-  Link2, Loader2, NotebookPen, PlayCircle, Upload,
+  Loader2, NotebookPen, PlayCircle, Upload,
 } from 'lucide-react'
 import { FolderBrowseInline } from '@/components/AttachPickers'
 import { getUser, getToken, setUser } from '@/lib/auth'
@@ -28,27 +28,6 @@ const META = {
   topic_completion: { icon: NotebookPen, headline: 'Write the notes', sub: 'Open the editor, write the note, done — it joins the course bank after review.' },
   past_questions: { icon: ClipboardList, headline: 'Add a past question', sub: 'Write one exam-style question with options and the correct answer.' },
   verification: { icon: CheckCircle2, headline: 'Verify materials', sub: 'Check the course materials and confirm what is accurate.' },
-}
-
-// Pre-form instruction screens for media tasks: teach the flow first
-// (host it elsewhere → copy the link → paste it here), then reveal the
-// form. Notes and questions skip straight to writing.
-const INTRO_STEPS = {
-  video_resources: [
-    { icon: Upload, title: 'Upload to YouTube first', body: 'Videos are too big to store in Apex — YouTube hosts them free, and students already watch there.', points: ['Go to youtube.com and sign in', 'Tap Create (+) → Upload video', 'Wait for processing to finish'] },
-    { icon: Link2, title: 'Copy the video link', body: 'Open your uploaded video and copy its address. It looks like youtube.com/watch?v=…', points: [] },
-    { icon: CheckCircle2, title: 'Paste it on the next screen', body: 'We preview it instantly so you can confirm it is the right video before submitting for review.', points: [] },
-  ],
-  audio_resources: [
-    { icon: Headphones, title: 'Get your audio ready', body: 'Record it, or find the audio file. Small files upload right here; big ones — paste a link instead (e.g. Google Drive).', points: [] },
-    { icon: FolderOpen, title: '…or choose from My Files', body: 'Already in your Apex folders? Pick it from there — no need to upload twice.', points: [] },
-    { icon: CheckCircle2, title: 'Preview, then submit', body: 'Play it back, give it a clear title, and submit for review.', points: [] },
-  ],
-  missing_resources: [
-    { icon: FileText, title: 'Add your PDF', body: 'Lecture notes, a textbook chapter or a past-question PDF — paste a link, upload the file, or pick it from My Files.', points: [] },
-    { icon: FolderOpen, title: '…or choose from My Files', body: 'Already uploaded it to your Apex folders? Pick it from there instead of uploading again.', points: [] },
-    { icon: CheckCircle2, title: 'Title it clearly', body: 'A clear title helps students find it fast after review.', points: [] },
-  ],
 }
 
 function ytIdOf(url) {
@@ -107,8 +86,6 @@ function StartInner() {
   const [mime, setMime] = useState(null)
   const [thumb, setThumb] = useState(null)
   const [showPicker, setShowPicker] = useState(false)
-  const [introIdx, setIntroIdx] = useState(0)
-  const [introDone, setIntroDone] = useState(false)
   const titleTouched = useRef(false)
   const lastMetaFor = useRef('')
 
@@ -197,12 +174,6 @@ function StartInner() {
     if (item.name && !titleTouched.current) setTitle(item.name)
     setShowPicker(false)
     setError('')
-  }
-
-  function nextIntro() {
-    const steps = INTRO_STEPS[type] || []
-    if (introIdx < steps.length - 1) setIntroIdx(introIdx + 1)
-    else setIntroDone(true)
   }
 
   async function finish() {
@@ -311,9 +282,6 @@ function StartInner() {
   const isPdf = type === 'missing_resources'
   const isNotes = type === 'topic_completion'
   const isQuestions = type === 'past_questions'
-  const introStep = (INTRO_STEPS[type] || [])[introIdx] || null
-  const IntroIcon = introStep?.icon || PlayCircle
-  const showIntro = !introDone && !!introStep
 
   return (
     <div className="mx-auto min-h-dvh w-full max-w-2xl px-4 pb-24 pt-5 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8">
@@ -349,35 +317,6 @@ function StartInner() {
               Open {course} materials <ArrowRight className="size-4" />
             </Link>
           </section>
-        ) : showIntro ? (
-          <div key={introIdx} className="mx-auto mt-8 flex w-full max-w-sm flex-col items-center text-center [animation:tab-rise_.35s_ease-out_both]">
-            <span className="flex size-16 items-center justify-center rounded-3xl text-white shadow-lg" style={{ background: `linear-gradient(135deg, ${color}, ${color}CC)` }}>
-              <IntroIcon className="size-8" />
-            </span>
-            <h1 className="mt-5 text-xl font-extrabold tracking-tight">{introStep.title}</h1>
-            <p className="mt-2 max-w-[300px] text-sm leading-relaxed text-muted-foreground">{introStep.body}</p>
-            {introStep.points?.length > 0 && (
-              <ul className="mt-4 w-full space-y-2 text-left">
-                {introStep.points.map((pt, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-[13px] text-muted-foreground">
-                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-extrabold text-foreground">{i + 1}</span>
-                    <span>{pt}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="mt-6 flex gap-1.5">
-              {(INTRO_STEPS[type] || []).map((_, i) => (
-                <span key={i} className={'h-1.5 rounded-full transition-all ' + (i === introIdx ? 'w-6 bg-primary' : 'w-1.5 bg-muted')} />
-              ))}
-            </div>
-            <button onClick={nextIntro} className={btnCls + ' mt-5 max-w-xs'}>
-              {introIdx === (INTRO_STEPS[type] || []).length - 1 ? <>Got it — continue <ArrowRight className="size-[18px]" /></> : <>Next <ArrowRight className="size-[18px]" /></>}
-            </button>
-            <button onClick={() => setIntroDone(true)} className="mt-3 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground">
-              Skip instructions
-            </button>
-          </div>
         ) : (
           <>
             <p className="mt-6 hidden text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground sm:block">{course}{topicShort && !isVideo ? ` · ${topicShort}` : ''}</p>
