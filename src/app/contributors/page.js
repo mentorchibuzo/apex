@@ -474,7 +474,7 @@ export default function ContributorsPage() {
             <div className="page-enter mt-3 rounded-3xl border p-4 sm:p-5" style={{ background: 'color-mix(in srgb, #059669 7%, transparent)', borderColor: 'color-mix(in srgb, #059669 28%, transparent)' }}>
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm font-extrabold">Review queue{revData ? ` · ${revData.pending?.length ?? 0} waiting` : ''}</p>
-                <Link href="/contributors/review" className="flex items-center gap-1 text-xs font-extrabold text-emerald-600 hover:opacity-80">
+                <Link href="/contributors/Reviewer" className="flex items-center gap-1 text-xs font-extrabold text-emerald-600 hover:opacity-80">
                   Open queue <ArrowRight className="size-3.5" />
                 </Link>
               </div>
@@ -487,7 +487,7 @@ export default function ContributorsPage() {
                 <ul className="mt-3 space-y-2">
                   {revData.pending.slice(0, 8).map(it => (
                     <li key={`${it.collection}-${it.id}`}>
-                      <Link href="/contributors/review" className="flex items-center gap-2 text-sm transition-colors hover:text-emerald-700">
+                      <Link href={`/contributors/Reviewer?item=${encodeURIComponent(`${it.collection}:${it.id}`)}`} className="flex items-center gap-2 text-sm transition-colors hover:text-emerald-700">
                         <span className="min-w-0 flex-1 truncate font-semibold">{it.title}</span>
                         <span className="shrink-0 text-[11px] font-bold text-muted-foreground">{[it.courseCode, it.author].filter(Boolean).join(' · ')}</span>
                       </Link>
@@ -679,14 +679,6 @@ export default function ContributorsPage() {
         <section>
           <div className="flex items-center gap-3">
             <h2 className="text-base font-extrabold tracking-tight">My contributions</h2>
-            {me?.isReviewer && (
-              <Link href="/contributors/review" className="ml-auto flex items-center gap-1 text-xs font-extrabold text-emerald-600 hover:opacity-80">
-                <ShieldCheck className="size-3.5" /> Review queue
-              </Link>
-            )}
-            <Link href="/contribute" className={(me?.isReviewer ? '' : 'ml-auto ') + 'flex items-center gap-1 text-xs font-extrabold text-primary hover:opacity-80'}>
-              Contributor workspace <ArrowRight className="size-3.5" />
-            </Link>
           </div>
           {(me?.recent || []).length === 0 ? (
             <p className="mt-3 rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">

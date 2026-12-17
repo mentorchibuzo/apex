@@ -134,7 +134,7 @@ export default function ReviewPage() {
     setUserState(u)
     setReady(true)
     if (!u?.token) {
-      router.replace(`/auth?next=${encodeURIComponent('/contributors/review')}`)
+      router.replace(`/auth?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)
       return
     }
     // The server is the source of truth for reviewer status: the stored
@@ -173,6 +173,13 @@ export default function ReviewPage() {
       setMyPoints(d.myPoints || 0)
       setPpv(d.pointsPerReview || 5)
       setError('')
+      // Deep link from the Contributors reviewer panel: ?item=collection:id
+      const wanted = new URLSearchParams(window.location.search).get('item')
+      if (wanted) {
+        const [col, iid] = wanted.split(':')
+        const found = (d.pending || []).find(i => i.collection === col && i.id === iid)
+        if (found) openItem(found)
+      }
     } catch (e) {
       setError(e.message)
     } finally {

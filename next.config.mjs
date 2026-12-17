@@ -6,6 +6,7 @@ const nextConfig = {
     // Spaces → Groups rename: old bookmarks, shared links and
     // notification links keep working.
     return [
+      { source: '/contributors/review', destination: '/contributors/Reviewer', permanent: false },
       { source: '/spaces', destination: '/groups', permanent: true },
       { source: '/spaces/:path*', destination: '/groups/:path*', permanent: true },
     ]
