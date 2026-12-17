@@ -10,8 +10,8 @@ import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowRight, CheckCircle2, ClipboardList, PlayCircle, Headphones,
-  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, ChevronRight,
+  ArrowRight, Building2, CheckCircle2, ClipboardList, GraduationCap, PenLine, PlayCircle, Headphones,
+  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, ChevronRight, Users,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
 
@@ -22,6 +22,17 @@ const TASK_META = {
   audio_resources: { label: 'Audiobooks', icon: Headphones, tint: 'bg-emerald-500/10 text-emerald-600' },
   topic_completion: { label: 'Topic notes', icon: NotebookPen, tint: 'bg-amber-500/10 text-amber-600' },
   verification: { label: 'Needs verification', icon: ShieldCheck, tint: 'bg-teal-500/10 text-teal-600' },
+}
+
+// Apex Go levels (see /apex-go). Switcher shows only levels attained:
+// contributor/reviewer from role, organizer tiers from admin, a future
+// organizer role, or points thresholds (300 / 1000 / 2500).
+const TIER_META = {
+  contributor: { label: 'Contributor', color: '#0284c7', Icon: PenLine },
+  reviewer: { label: 'Reviewer', color: '#059669', Icon: ShieldCheck },
+  dept: { label: 'Department Organizer', color: '#7c3aed', Icon: Users, line: 'Owns coverage for one department, every level, until nothing is empty.' },
+  faculty: { label: 'Faculty Organizer', color: '#e11d48', Icon: Building2, line: 'Coordinates department organizers across a whole faculty.' },
+  school: { label: 'School Organizer', color: '#d97706', Icon: GraduationCap, line: 'Owns Apex Go end to end — 100 Level to Postgraduate.' },
 }
 
 function kindIcon(kind) {
@@ -197,7 +208,7 @@ function ContributorsSkeleton() {
         </div>
         <div className="h-9 w-36 shrink-0 animate-pulse rounded-full bg-muted" />
       </div>
-      <section className="-mx-3 border-y bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-card sm:p-5" aria-hidden="true">
+      <section className="-mx-3 bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:bg-card sm:p-5" aria-hidden="true">
         <div className="h-4 w-40 animate-pulse rounded bg-muted" />
         <div className="mt-3"><GhostGraph pulsing /></div>
         <div className="mt-3 h-3 w-64 max-w-full animate-pulse rounded bg-muted/70" />
@@ -287,6 +298,22 @@ export default function ContributorsPage() {
   }, [])
 
   const isContributor = !!me?.isContributor
+  const attainedTiers = !me ? [] : [
+    ...(me.isContributor ? ['contributor'] : []),
+    ...(me.isReviewer ? ['reviewer'] : []),
+    ...(me.admin || me.role === 'dept_organizer' || (me.points || 0) >= 300 ? ['dept'] : []),
+    ...(me.admin || me.role === 'faculty_organizer' || (me.points || 0) >= 1000 ? ['faculty'] : []),
+    ...(me.admin || me.role === 'school_organizer' || (me.points || 0) >= 2500 ? ['school'] : []),
+  ]
+  const [activeTier, setActiveTier] = useState('')
+  useEffect(() => {
+    if (me && attainedTiers.length && !activeTier) setActiveTier(attainedTiers[attainedTiers.length - 1])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, activeTier])
+  function selectTier(k) {
+    if (k === 'reviewer') { router.push('/contributors/review'); return }
+    setActiveTier(k)
+  }
   const hasActivity = !!(me?.activity && me.activity.length)
 
   async function apply() {
@@ -396,6 +423,42 @@ export default function ContributorsPage() {
         {!!err && <p className="mt-2 text-xs font-semibold text-red-500">{err}</p>}
       </header>
 
+      {/* Apex Go level switcher: only levels you've attained; defaults to your highest. */}
+      {isContributor && attainedTiers.length > 0 && (
+        <section aria-label="Your Apex Go levels">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Switch level">
+            {attainedTiers.map((k, idx) => {
+              const T = TIER_META[k]
+              const on = activeTier === k
+              return (
+                <button key={k} role="tab" aria-selected={on} onClick={() => selectTier(k)}
+                  style={{ animationDelay: `${idx * 60}ms`, ...(on ? { background: T.color } : {}) }}
+                  className={'rise-in flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-extrabold transition-all active:scale-95 ' + (on ? 'text-white shadow-sm' : 'border text-muted-foreground hover:text-foreground')}>
+                  <T.Icon className="size-3.5" /> {T.label}
+                </button>
+              )
+            })}
+          </div>
+          {!!activeTier && TIER_META[activeTier]?.line && (
+            <div key={activeTier} className="page-enter mt-3 rounded-3xl border p-4 sm:p-5" style={{ background: `color-mix(in srgb, ${TIER_META[activeTier].color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${TIER_META[activeTier].color} 28%, transparent)` }}>
+              <div className="flex items-start gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-white" style={{ background: TIER_META[activeTier].color }}>
+                  {(() => { const I = TIER_META[activeTier].Icon; return <I className="size-4" /> })()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold">{TIER_META[activeTier].label}</p>
+                  <p className="mt-0.5 max-w-md text-sm leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>
+                  <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                    {fmtN(me?.points)} pts · {fmtN(me?.contributionsCount)} contributions · {fmtN(me?.reviewsCount)} reviews
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground/80">Organizer work is coordinated by admins today — this panel is your level overview.</p>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* First-time visitors: apply first — auto-accepted, you're in. */}
       {!isContributor && (
         <section className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4 sm:p-5">
@@ -423,7 +486,7 @@ export default function ContributorsPage() {
 
       {/* Activity — GitHub-style graph with compact stats */}
       {/* Full-bleed on mobile (no card box); card returns on sm+ */}
-      <section className="-mx-3 border-y bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-card sm:p-5">
+      <section className="-mx-3 bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:bg-card sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-bold">Contribution activity</h2>
           {hasActivity && (

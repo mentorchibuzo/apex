@@ -65,7 +65,7 @@ export default function ApexGoPage() {
           <h2 className="text-2xl font-extrabold tracking-tight">Five levels. One climb.</h2>
           <div className="mt-4 space-y-3">
             {TIERS.map((t, i) => (
-              <div key={t.name} className="relative overflow-hidden rounded-2xl border p-4 sm:p-5" style={{ marginLeft: `${i * 14}px`, background: `color-mix(in srgb, ${t.color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${t.color} 28%, transparent)` }}>
+              <div key={t.name} className="rise-in relative overflow-hidden rounded-2xl border p-4 sm:p-5" style={{ animationDelay: `${i * 80}ms`, marginLeft: `${i * 14}px`, background: `color-mix(in srgb, ${t.color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${t.color} 28%, transparent)` }}>
                 <span aria-hidden="true" className="pointer-events-none absolute -right-1 top-1 select-none text-[64px] font-extrabold leading-none" style={{ color: `color-mix(in srgb, ${t.color} 16%, transparent)` }}>{String(i + 1).padStart(2, '0')}</span>
                 <div className="relative flex items-start gap-3">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-white shadow-sm" style={{ background: t.color }}>
