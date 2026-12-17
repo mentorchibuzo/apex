@@ -453,6 +453,12 @@ function StartInner() {
                 <button type="submit" disabled={busy || question.trim().length < 10 || options.some(o => !o.trim())} className={btnCls}>
                   {busy ? <Loader2 className="size-[18px] animate-spin" /> : <>Submit question <ArrowRight className="size-[18px]" /></>}
                 </button>
+                <p className="text-center text-xs text-muted-foreground">
+                  Have a whole past paper?{' '}
+                  <Link href={`/contributors/bulk?course=${encodeURIComponent(course)}&topic=${encodeURIComponent(topic)}&points=${points}&type=past_questions`} className="font-extrabold text-primary transition-opacity hover:opacity-80">
+                    Bulk upload instead
+                  </Link>
+                </p>
               </form>
             )}
             </div>
