@@ -7,6 +7,8 @@ const CONTRIBUTOR_ROLES = ['editor', 'official', 'admin']
 // POST — become a contributor. Auto-accepted for now (MVP): records an
 // approved request in the existing contributor_requests pipeline and
 // flips the user to editor, exactly like an admin approval would.
+// Idempotent: re-applying returns the existing approval, and the role
+// flip is a no-op for editors/admins.
 export async function POST(request) {
   try {
     const user = await getUserFromToken(request)

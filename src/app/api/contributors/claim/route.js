@@ -5,6 +5,9 @@ import { getUserFromToken } from '@/lib/auth-server'
 // POST { taskKey, courseCode, type, action: 'claim'|'submitted'|'release' }
 // Records that this contributor picked up a task (or finished/submitted it
 // through the normal contribute flow) so the workspace can show progress.
+// Claims are advisory progress markers only — the review pipeline stays
+// the source of truth for approvals and points. A late "claim" never
+// downgrades an already-submitted task.
 export async function POST(request) {
   try {
     const user = await getUserFromToken(request)

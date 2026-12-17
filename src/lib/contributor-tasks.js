@@ -81,6 +81,8 @@ export async function generateTasks() {
     const push = (type, label, detail, points, count) =>
       tasks.push({ key: `${type}:${code}`, type, label, detail, points, count, ...base })
 
+    // Thresholds are conservative on purpose: a task should mean
+    // "noticeably underserved", not "one file short of complete".
     if (pdfs === 0) push('missing_resources', `Upload resources for ${code}`, `${topics} topics — no books, notes or PDFs yet`, 30, topics)
     else if (pdfs < 3) push('missing_resources', `Add more resources for ${code}`, `Only ${pdfs} PDF${pdfs === 1 ? '' : 's'} for ${topics} topics`, 20, topics)
     if (questions < 10) push('past_questions', `Add past questions for ${code}`, `${questions} past questions in the bank — help students practice`, 25, questions)
@@ -94,6 +96,8 @@ export async function generateTasks() {
   return tasks.slice(0, 30)
 }
 
+// Single source of truth for points, shared by /me and the leaderboard
+// so the two views can never disagree.
 export const POINTS_PER_MATERIAL = 10
 
 export function ownerExpr() {

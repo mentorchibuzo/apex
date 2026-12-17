@@ -223,6 +223,8 @@ export default function AlexChat({ fullPage }) {
     if (fullPage && historyLoaded) inputRef.current?.focus();
   }, [fullPage, historyLoaded]);
 
+  // Sends one chat turn. Assistant replies may carry validated component
+  // blocks (see the apex-blocks registry) rendered under the text bubble.
   const send = async (text) => {
     const msg = text || input;
     if (!msg.trim() || loading) return;

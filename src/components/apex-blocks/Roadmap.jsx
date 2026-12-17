@@ -16,6 +16,9 @@ export default function Roadmap({ block, onSend }) {
   const rootRef = useRef(null);
   const pinnedRef = useRef(null);
 
+  // Procedural reveal: weeks appear in sequence; the chat scroll follows
+  // only while the reader is pinned to the bottom, so reading history is
+  // never interrupted by generation.
   useEffect(() => {
     if (!weeks.length) return;
     // Find the chat's scroll container and whether we're pinned to its bottom.

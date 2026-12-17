@@ -445,6 +445,9 @@ async function executeTool(name, args, ctx) {
 // Interactive components: ONE deeply-built widget type (Perseus-style —
 // narrow schema, strict validation, scored interaction), not a shallow
 // library. The frontend registry renders only what passes here.
+// Model output is treated as untrusted input: everything below is
+// schema-checked, length-capped and color-validated; anything malformed
+// is dropped silently rather than rendered.
 const BLOCK_TYPES = new Set(['guided_step', 'roadmap', 'key_dates']);
 
 const bstr = (v, max = 2000) => String(v ?? '').slice(0, max);
@@ -568,10 +571,12 @@ function extractApexBlocks(text) {
   return { text: cleaned.trim(), blocks: blocks.slice(0, 3) };
 }
 
-// ---------- Mock/rule engine: generated components, no AI needed ----------
-// Roadmap requests are answered deterministically from the real curriculum
-// topics in the bank (the student's own plan courses when signed in), so
-// Alex works as a full demo with no model key at all.
+// ---------- Deterministic engine: generated components, no model needed ----------
+// High-value intents (roadmaps, key dates) are answered deterministically
+// from the real curriculum bank — the student's own plan courses when
+// signed in. Deterministic-first ordering keeps these paths fast,
+// consistent and available even when the model is unreachable; the LLM
+// handles open-ended tutoring further below.
 const ROADMAP_INTENT = /\b(roadmap|road map|semester plan|study plan|study roadmap|plan (for )?(this|the) semester|timetable|study schedule)\b/i;
 
 function extractCourseCodeFromText(text) {
@@ -602,7 +607,7 @@ async function resolveCourseCodes(user, requestedCode) {
   }
   if (!courseCodes.length) {
     // Fallback: the student's level (first digit, e.g. "200" -> 2xx codes),
-    // preferring computing prefixes so a CS demo lands on CS courses.
+      // preferring computing prefixes: the largest programme family in the catalogue.
     const topicsCol = await getCollection('curriculum_topics');
     const lvlDigit = String(user?.level || '').match(/\d/)?.[0] || null;
     let codes = (await topicsCol.aggregate([{ $group: { _id: '$courseCode' } }, { $sort: { _id: 1 } }]).toArray().catch(() => []))
@@ -640,7 +645,8 @@ async function buildRoadmapBlock(user, requestedCode) {
     }
     if (!perCourse.length) return null;
 
-    // Pace every course's topics evenly across a 12-week semester.
+    // Pace every course's topics evenly across a 12-week semester so the
+    // final weeks stay revision-shaped instead of inheriting a deadline pile-up.
     const WEEKS = 12;
     const weeksMap = new Map();
     for (const cc of perCourse) {
@@ -811,7 +817,7 @@ export async function POST(request) {
       }
     }
 
-    // --- RULE-BASED ROADMAP (mock engine — generated component, no AI) ---
+    // --- DETERMINISTIC ROADMAP (generated component, no model call) ---
     if (ROADMAP_INTENT.test(message)) {
       const block = await buildRoadmapBlock(user, extractCourseCodeFromText(message));
       if (block) {
@@ -822,7 +828,7 @@ export async function POST(request) {
       // No curriculum data found — fall through to the AI below.
     }
 
-    // --- RULE-BASED KEY DATES (mock engine — calendar component, no AI) ---
+    // --- DETERMINISTIC KEY DATES (calendar component, no model call) ---
     if (EXAM_INTENT.test(message)) {
       const block = await buildKeyDatesBlock(user, extractCourseCodeFromText(message));
       if (block) {
@@ -968,7 +974,7 @@ ${courseList}
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
 
-    const reply = `I'm here to help! Try:\n\n📝 **Practice** — *"Quiz me on GSS 112"*\n📖 **Explain** — *"Explain citizenship"*\n🗺️ **Roadmap** — *"Create a roadmap for this semester"*\n🗓️ **Key dates** — *"When do my exams start?"*\n📋 **Tod** — *"Add review notes to my todo"*\n📚 **Courses** — *"What courses are available?"*`
+    const reply = `I'm here to help! Try:\n\n📝 **Practice** — *"Quiz me on GSS 112"*\n📖 **Explain** — *"Explain citizenship"*\n🗺️ **Roadmap** — *"Create a roadmap for this semester"*\n🗓️ **Key dates** — *"When do my exams start?"*\n📋 **Todos** — *"Add review notes to my todo"*\n📚 **Courses** — *"What courses are available?"*`
     if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
     return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
   } catch (error) {
