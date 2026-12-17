@@ -49,11 +49,14 @@ const LEVEL_CLS = ['bg-muted/70', 'bg-primary/25', 'bg-primary/50', 'bg-primary/
 const levelOf = (n) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 10 ? 3 : 4)
 
 // GitHub-style contribution graph over an adjustable window
-// (3 / 6 / 12 months). Cells flex to the card width; the container
-// caps growth at short ranges so squares stay sane on PC, and keeps a
-// minimum width so long ranges scroll sideways on mobile.
+// (3 / 6 / 12 months). Cells flex to fill the card width at every
+// range; short ranges widen cells instead of growing taller, and a
+// minimum width lets long ranges scroll sideways on mobile.
 function ContributionGraph({ days, months = 6 }) {
   const weeks = months === 3 ? 13 : months === 12 ? 52 : 26
+  // Short ranges stretch cells wider than tall so the graph fills the
+  // card width without towering; a full year stays perfectly square.
+  const cellAspect = months === 3 ? 'aspect-[2/1]' : months === 6 ? 'aspect-[3/2]' : 'aspect-square'
   const { cols, monthLabels, total } = useMemo(() => {
     const byDay = new Map((days || []).map(d => [d.date, d.count]))
     const today = new Date(); today.setHours(0, 0, 0, 0)
@@ -84,7 +87,7 @@ function ContributionGraph({ days, months = 6 }) {
   return (
     <div className="mt-3">
       <div className="overflow-x-auto pb-1">
-        <div className="mx-auto flex w-full flex-col gap-1.5" style={{ minWidth: cols.length * 13, maxWidth: cols.length <= 14 ? 560 : cols.length <= 27 ? 920 : undefined }}>
+        <div className="mx-auto flex w-full flex-col gap-1.5" style={{ minWidth: cols.length * 13 }}>
           <div className="relative h-3.5">
             {monthLabels.map((m, i) => (
               <span key={i} className="absolute text-[10px] font-semibold text-muted-foreground" style={{ left: `${(m.col / Math.max(cols.length, 1)) * 100}%` }}>{m.label}</span>
@@ -97,11 +100,11 @@ function ContributionGraph({ days, months = 6 }) {
                   <span
                     key={di}
                     title={`${fmtN(cell.count)} contribution${cell.count === 1 ? '' : 's'} · ${fmtDate(cell.date)}`}
-                    className={`aspect-square w-full rounded-[3px] ${LEVEL_CLS[levelOf(cell.count)]}`}
+                    className={`w-full rounded-[3px] ${cellAspect} ${LEVEL_CLS[levelOf(cell.count)]}`}
                   />
                 ))}
                 {Array.from({ length: 7 - col.length }).map((_, i) => (
-                  <span key={`f${i}`} className="aspect-square w-full rounded-[3px] bg-transparent" />
+                  <span key={`f${i}`} className={`w-full rounded-[3px] bg-transparent ${cellAspect}`} />
                 ))}
               </div>
             ))}
@@ -137,6 +140,13 @@ export default function ContributorsPage() {
   const [err, setErr] = useState('')
   const [scope, setScope] = useState('all') // 'department' | 'all'
   const [rangeMonths, setRangeMonths] = useState(6)
+
+  // Default range by screen: phones start tight (3M, no sideways scroll),
+  // PCs get the full GitHub year. Adjustable afterwards via the pills.
+  useEffect(() => {
+    const w = window.innerWidth
+    setRangeMonths(w < 640 ? 3 : w < 1024 ? 6 : 12)
+  }, [])
   const [hasDept, setHasDept] = useState(false)
   const [tasksBusy, setTasksBusy] = useState(false)
 
