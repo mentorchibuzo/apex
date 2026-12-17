@@ -214,8 +214,7 @@ export default function ReviewPage() {
       else if (changed) body.patch = patchFromDraft(selected.collection, draft)
       const d = await api('/api/contributors/review', { method: 'POST', body: JSON.stringify(body) })
       try { localStorage.removeItem(`apex_review_note:${selected.collection}:${selected.id}`) } catch {}
-      const pts = d.pointsEarned ? ` · +${d.pointsEarned} pts` : ''
-      setNotice(action === 'approve' ? `Approved ✓${pts}` : action === 'reject' ? `Declined — contributor notified${pts}` : 'Edits saved ✓')
+      setNotice(action === 'approve' ? 'Approved ✓ — now live' : action === 'reject' ? 'Declined — contributor notified with your reason' : 'Edits saved ✓')
       closeItem()
       await load()
       if (action === 'edit') {
@@ -233,11 +232,17 @@ export default function ReviewPage() {
   const outer = 'mx-auto min-h-dvh w-full max-w-2xl px-3 pb-24 pt-5 sm:px-4 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8'
   const backRow = (
     <div className="flex items-center gap-2">
-      <Link href="/contributors" aria-label="Back to contributors" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted">
-        <ArrowLeft className="size-4" />
-      </Link>
-      <p className="text-sm font-bold">Review queue</p>
-      {!!counts.pending && <span className="ml-auto rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-extrabold text-amber-700 dark:text-amber-400">{counts.pending} waiting</span>}
+      {selected ? (
+        <button type="button" onClick={closeItem} aria-label="Back to queue" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted">
+          <ArrowLeft className="size-4" />
+        </button>
+      ) : (
+        <Link href="/contributors" aria-label="Back to contributors" className="flex size-9 items-center justify-center rounded-lg border hover:bg-muted">
+          <ArrowLeft className="size-4" />
+        </Link>
+      )}
+      <p className="text-sm font-bold">{selected ? 'Review item' : 'Review queue'}</p>
+      {!!counts.pending && !selected && <span className="ml-auto rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-extrabold text-amber-700 dark:text-amber-400">{counts.pending} waiting</span>}
     </div>
   )
 
@@ -277,13 +282,10 @@ export default function ReviewPage() {
           </div>
         ) : selected && draft ? (
           <>
-            <button onClick={closeItem} className="mt-6 flex items-center gap-1 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground">
-              <ArrowLeft className="size-3.5" /> Back to queue
-            </button>
             {(() => {
               const { Icon, tint, label } = kindMeta(selected)
               return (
-                <div className="mt-3 flex items-start gap-3">
+                <div className="mt-5 flex items-start gap-3">
                   <span className={`flex size-11 shrink-0 items-center justify-center rounded-2xl ${tint}`}><Icon className="size-5" /></span>
                   <div className="min-w-0 flex-1">
                     <h1 title={selected.title} className="line-clamp-2 break-words text-lg font-extrabold leading-snug tracking-tight">{selected.title}</h1>
@@ -405,7 +407,7 @@ export default function ReviewPage() {
               <button onClick={() => act('approve')} disabled={!!busy}
                 className="flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60">
                 {busy === 'approve' ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
-                {changed ? 'Save & approve' : 'Approve'} · +{ppv} pts
+                {changed ? 'Save & approve' : 'Approve'}
               </button>
               <button onClick={() => act('edit')} disabled={!!busy || !changed}
                 className="rounded-full border px-5 py-3 text-sm font-extrabold transition-all hover:bg-muted active:scale-[0.98] disabled:opacity-50">
@@ -427,7 +429,7 @@ export default function ReviewPage() {
                 <div className="mt-3 flex gap-2">
                   <button onClick={() => act('reject')} disabled={!!busy || reason.trim().length < 3}
                     className="flex items-center gap-1.5 rounded-full bg-red-600 px-5 py-2.5 text-sm font-extrabold text-white transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50">
-                    {busy === 'reject' ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />} Confirm decline · +{ppv} pts
+                    {busy === 'reject' ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />} Confirm decline
                   </button>
                   <button onClick={() => setShowDecline(false)} disabled={!!busy} className="rounded-full border px-5 py-2.5 text-sm font-extrabold transition-colors hover:bg-muted">Cancel</button>
                 </div>
@@ -443,7 +445,7 @@ export default function ReviewPage() {
               </span>
             </div>
             <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
-              Accept, decline with a reason, or edit first. Every verdict earns {ppv} pts.
+              Accept, decline with a reason, or edit first.
             </p>
 
             {!!error && <p className="mt-3 text-xs font-semibold text-red-500">{error}</p>}
