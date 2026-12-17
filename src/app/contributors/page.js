@@ -35,6 +35,8 @@ const TIER_META = {
   school: { label: 'School Organizer', color: '#d97706', Icon: GraduationCap, line: 'Owns Apex Go end to end — 100 Level to Postgraduate.' },
 }
 
+const TIER_ORDER = ['contributor', 'reviewer', 'dept', 'faculty', 'school']
+
 function kindIcon(kind) {
   if (kind === 'question') return { Icon: ClipboardList, tint: 'bg-violet-500/10 text-violet-600' }
   if (kind === 'video') return { Icon: PlayCircle, tint: 'bg-rose-500/10 text-rose-600' }
@@ -314,6 +316,7 @@ export default function ContributorsPage() {
     if (k === 'reviewer') { router.push('/contributors/review'); return }
     setActiveTier(k)
   }
+  const organizerActive = ['dept', 'faculty', 'school'].includes(activeTier)
   const hasActivity = !!(me?.activity && me.activity.length)
 
   async function apply() {
@@ -398,7 +401,7 @@ export default function ContributorsPage() {
   if (!booted) return <ContributorsSkeleton />
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-5 px-3 pb-24 pt-5 sm:gap-7 sm:px-4 sm:pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
+    <div style={activeTier ? { background: `color-mix(in srgb, ${TIER_META[activeTier].color} 5%, transparent)` } : undefined} className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-5 px-3 pb-24 pt-5 transition-colors duration-500 sm:gap-7 sm:px-4 sm:pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
       {/* Hero — compact, one row */}
       {/* In-page hero is desktop-only; mobile gets the top bar title + apply panel */}
       <header className="hidden sm:block">
@@ -423,36 +426,31 @@ export default function ContributorsPage() {
         {!!err && <p className="mt-2 text-xs font-semibold text-red-500">{err}</p>}
       </header>
 
-      {/* Apex Go level switcher: only levels you've attained; defaults to your highest. */}
+      {/* Apex Go level rail: segments fill to your highest level; the page accent follows the active level. */}
       {isContributor && attainedTiers.length > 0 && (
-        <section aria-label="Your Apex Go levels">
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Switch level">
-            {attainedTiers.map((k, idx) => {
-              const T = TIER_META[k]
-              const on = activeTier === k
-              return (
-                <button key={k} role="tab" aria-selected={on} onClick={() => selectTier(k)}
-                  style={{ animationDelay: `${idx * 60}ms`, ...(on ? { background: T.color } : {}) }}
-                  className={'rise-in flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-extrabold transition-all active:scale-95 ' + (on ? 'text-white shadow-sm' : 'border text-muted-foreground hover:text-foreground')}>
-                  <T.Icon className="size-3.5" /> {T.label}
-                </button>
-              )
-            })}
+        <section aria-label="Your Apex Go level">
+          <div className="flex items-center gap-3">
+            <div className="flex flex-1 gap-1" role="tablist" aria-label="Switch level">
+              {TIER_ORDER.map(k => {
+                const T = TIER_META[k]
+                const attained = attainedTiers.includes(k)
+                const on = activeTier === k
+                if (!attained) return <span key={k} aria-hidden="true" title={`${T.label} — not yet`} className="h-2.5 flex-1 rounded-full bg-muted" />
+                return (
+                  <button key={k} role="tab" aria-selected={on} aria-label={T.label} title={T.label} onClick={() => selectTier(k)}
+                    style={{ background: on ? T.color : `color-mix(in srgb, ${T.color} 45%, transparent)` }}
+                    className="h-2.5 flex-1 rounded-full transition-all hover:opacity-80 active:scale-y-150" />
+                )
+              })}
+            </div>
+            <span className="shrink-0 text-xs font-extrabold" style={{ color: TIER_META[activeTier]?.color }}>{TIER_META[activeTier]?.label}</span>
           </div>
-          {!!activeTier && TIER_META[activeTier]?.line && (
-            <div key={activeTier} className="page-enter mt-3 rounded-3xl border p-4 sm:p-5" style={{ background: `color-mix(in srgb, ${TIER_META[activeTier].color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${TIER_META[activeTier].color} 28%, transparent)` }}>
-              <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-white" style={{ background: TIER_META[activeTier].color }}>
-                  {(() => { const I = TIER_META[activeTier].Icon; return <I className="size-4" /> })()}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-extrabold">{TIER_META[activeTier].label}</p>
-                  <p className="mt-0.5 max-w-md text-sm leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>
-                  <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                    {fmtN(me?.points)} pts · {fmtN(me?.contributionsCount)} contributions · {fmtN(me?.reviewsCount)} reviews
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground/80">Organizer work is coordinated by admins today — this panel is your level overview.</p>
-                </div>
+          {organizerActive && (
+            <div key={activeTier} className="page-enter relative mt-3 overflow-hidden rounded-3xl border p-5" style={{ background: `color-mix(in srgb, ${TIER_META[activeTier].color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${TIER_META[activeTier].color} 28%, transparent)` }}>
+              <span aria-hidden="true" className="pointer-events-none absolute -right-1 top-1 select-none text-[64px] font-extrabold leading-none" style={{ color: `color-mix(in srgb, ${TIER_META[activeTier].color} 16%, transparent)` }}>{String(TIER_ORDER.indexOf(activeTier) + 1).padStart(2, '0')}</span>
+              <div className="relative">
+                <p className="text-base font-extrabold">{TIER_META[activeTier].label}</p>
+                <p className="mt-0.5 max-w-md text-sm leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>
               </div>
             </div>
           )}
@@ -484,8 +482,8 @@ export default function ContributorsPage() {
         </section>
       )}
 
-      {/* Activity — GitHub-style graph with compact stats */}
-      {/* Full-bleed on mobile (no card box); card returns on sm+ */}
+      {/* Activity — contributor/reviewer view only (organizer levels replace it with their panel above) */}
+      {!organizerActive && (
       <section className="-mx-3 bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:bg-card sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-bold">Contribution activity</h2>
@@ -513,6 +511,7 @@ export default function ContributorsPage() {
           </div>
         )}
       </section>
+      )}
 
       {/* Tasks */}
       <section>
