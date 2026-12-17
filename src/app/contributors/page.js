@@ -317,15 +317,35 @@ export default function ContributorsPage() {
     setActiveTier(k)
   }
   const organizerActive = ['level', 'dept', 'faculty', 'school'].includes(activeTier)
-  const [revPending, setRevPending] = useState(null)
+  const levelViewActive = !!activeTier && activeTier !== 'contributor'
+  const [revData, setRevData] = useState(null)
+  const [orgData, setOrgData] = useState(null)
+  const [orgError, setOrgError] = useState('')
   useEffect(() => {
-    if (activeTier !== 'reviewer' || revPending) return
+    if (activeTier !== 'reviewer' || revData) return
     fetch('/api/contributors/review', { headers: authHeaders() })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => setRevPending(d?.pending || []))
-      .catch(() => setRevPending([]))
+      .then(d => setRevData(d || { pending: [], recent: [], counts: { pending: 0 } }))
+      .catch(() => setRevData({ pending: [], recent: [], counts: { pending: 0 } }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTier])
+  useEffect(() => {
+    if (!organizerActive || orgData) return
+    fetch('/api/contributors/organize', { headers: authHeaders() })
+      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Could not load your scope'); return d })
+      .then(setOrgData)
+      .catch(e => { setOrgError(e.message); setOrgData({ courses: [], people: [] }) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTier])
+  const schoolName = user?.school || ''
+  const schoolAbbr = (schoolName.match(/\(([A-Z][A-Z-]{1,9})\)\s*$/)?.[1]?.replace(/-/g, '') || schoolName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?')
+  const orgCourses = orgData?.courses || []
+  const emptyTopics = orgCourses.reduce((a, c) => a + (c.topics || []).filter(t => t.empty).length, 0)
+  const needWork = orgCourses
+    .map(c => ({ code: c.code, title: c.title, emptyCount: (c.topics || []).filter(t => t.empty).length }))
+    .filter(c => c.emptyCount > 0)
+    .sort((a, b) => b.emptyCount - a.emptyCount)
+    .slice(0, 5)
   const hasActivity = !!(me?.activity && me.activity.length)
 
   async function apply() {
@@ -454,38 +474,26 @@ export default function ContributorsPage() {
             </div>
             <span className="shrink-0 text-xs font-extrabold" style={{ color: TIER_META[activeTier]?.color }}>{TIER_META[activeTier]?.label}</span>
           </div>
-          {organizerActive && (
-            <div key={activeTier} className="page-enter relative mt-3 overflow-hidden rounded-3xl border p-5" style={{ background: `color-mix(in srgb, ${TIER_META[activeTier].color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${TIER_META[activeTier].color} 28%, transparent)` }}>
-              <span aria-hidden="true" className="pointer-events-none absolute -right-1 top-1 select-none text-[64px] font-extrabold leading-none" style={{ color: `color-mix(in srgb, ${TIER_META[activeTier].color} 16%, transparent)` }}>{String(TIER_ORDER.indexOf(activeTier) + 1).padStart(2, '0')}</span>
-              <div className="relative">
-                <p className="text-base font-extrabold">{TIER_META[activeTier].label}</p>
-                <p className="mt-0.5 max-w-md text-sm leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>
-                <Link href="/contributors/organize" className="mt-3 inline-flex items-center gap-1 text-sm font-extrabold" style={{ color: TIER_META[activeTier].color }}>
-                  Open organizer console <ArrowRight className="size-3.5" />
-                </Link>
-              </div>
-            </div>
-          )}
           {activeTier === 'reviewer' && (
             <div className="page-enter mt-3 rounded-3xl border p-4 sm:p-5" style={{ background: 'color-mix(in srgb, #059669 7%, transparent)', borderColor: 'color-mix(in srgb, #059669 28%, transparent)' }}>
               <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-extrabold">Review queue</p>
+                <p className="text-sm font-extrabold">Review queue{revData ? ` · ${revData.pending?.length ?? 0} waiting` : ''}</p>
                 <Link href="/contributors/review" className="flex items-center gap-1 text-xs font-extrabold text-emerald-600 hover:opacity-80">
                   Open queue <ArrowRight className="size-3.5" />
                 </Link>
               </div>
-              {revPending == null ? (
+              {revData == null ? (
                 <div className="mt-3 space-y-2" aria-hidden="true">
                   <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
                   <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
                 </div>
-              ) : revPending.length ? (
+              ) : revData.pending?.length ? (
                 <ul className="mt-3 space-y-2">
-                  {revPending.slice(0, 5).map(it => (
+                  {revData.pending.slice(0, 8).map(it => (
                     <li key={`${it.collection}-${it.id}`}>
                       <Link href="/contributors/review" className="flex items-center gap-2 text-sm transition-colors hover:text-emerald-700">
                         <span className="min-w-0 flex-1 truncate font-semibold">{it.title}</span>
-                        <span className="shrink-0 text-[11px] font-bold text-muted-foreground">{it.courseCode || ''}</span>
+                        <span className="shrink-0 text-[11px] font-bold text-muted-foreground">{[it.courseCode, it.author].filter(Boolean).join(' · ')}</span>
                       </Link>
                     </li>
                   ))}
@@ -493,6 +501,71 @@ export default function ContributorsPage() {
               ) : (
                 <p className="mt-2 text-sm text-muted-foreground">Queue clear ✓ — nothing waiting.</p>
               )}
+              {!!revData?.recent?.length && (
+                <>
+                  <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Your recent verdicts</p>
+                  <ul className="mt-2 space-y-1.5">
+                    {revData.recent.slice(0, 3).map(it => (
+                      <li key={`r-${it.collection}-${it.id}`} className="flex items-center gap-2 text-sm">
+                        <span className="min-w-0 flex-1 truncate text-muted-foreground">{it.title}</span>
+                        <span className={'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ' + (it.status === 'rejected' ? 'bg-red-500/10 text-red-600' : 'bg-emerald-500/10 text-emerald-600')}>
+                          {it.status === 'rejected' ? 'Declined' : 'Approved'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+          {organizerActive && (
+            <div key={activeTier} className="page-enter mt-3 rounded-3xl border p-4 sm:p-5" style={{ background: `color-mix(in srgb, ${TIER_META[activeTier].color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${TIER_META[activeTier].color} 28%, transparent)` }}>
+              {activeTier === 'school' ? (
+                <div className="flex items-center gap-3">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl text-sm font-black text-white" style={{ background: `linear-gradient(135deg, ${TIER_META[activeTier].color}, ${TIER_META[activeTier].color}b3)` }}>{schoolAbbr}</span>
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-extrabold">{schoolName || 'Your school'}</p>
+                    <p className="truncate text-xs text-muted-foreground">{orgData?.scopeLabel || 'Whole school'}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-baseline gap-2">
+                  <p className="text-base font-extrabold">{TIER_META[activeTier].label}</p>
+                  {!!orgData?.scopeLabel && <span className="text-xs font-bold text-muted-foreground">{orgData.scopeLabel}</span>}
+                </div>
+              )}
+              <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>
+              {orgData == null ? (
+                <div className="mt-3 space-y-2" aria-hidden="true">
+                  <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
+                </div>
+              ) : orgError ? (
+                <p className="mt-3 text-xs font-semibold text-red-500">{orgError}</p>
+              ) : (
+                <>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {[`${orgCourses.length} courses`, `${emptyTopics} empty topics`, `${orgData.people?.length || 0} people`].map(s => (
+                      <span key={s} className="rounded-full bg-background/80 px-2.5 py-1 text-[11px] font-extrabold">{s}</span>
+                    ))}
+                  </div>
+                  {needWork.length ? (
+                    <ul className="mt-3 space-y-1.5">
+                      {needWork.map(c => (
+                        <li key={c.code} className="flex items-center gap-2 text-sm">
+                          <span className="min-w-0 flex-1 truncate"><span className="font-bold">{c.code}</span> <span className="text-muted-foreground">{c.title}</span></span>
+                          <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-extrabold text-amber-700 dark:text-amber-400">{c.emptyCount} empty</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 text-sm text-muted-foreground">No empty topics in your scope ✓</p>
+                  )}
+                </>
+              )}
+              <Link href="/contributors/organize" className="mt-4 inline-flex items-center gap-1 text-sm font-extrabold" style={{ color: TIER_META[activeTier].color }}>
+                Open organizer console <ArrowRight className="size-3.5" />
+              </Link>
             </div>
           )}
         </section>
@@ -523,8 +596,8 @@ export default function ContributorsPage() {
         </section>
       )}
 
-      {/* Activity — contributor/reviewer view only (organizer levels replace it with their panel above) */}
-      {!organizerActive && (
+      {/* Activity — contributor view only; other levels replace it below the rail */}
+      {!levelViewActive && (
       <section className="-mx-3 bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:bg-card sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-bold">Contribution activity</h2>
@@ -554,8 +627,8 @@ export default function ContributorsPage() {
       </section>
       )}
 
-      {/* Tasks */}
-      <section>
+      {/* Tasks — contributor view only */}
+      <section className={levelViewActive ? 'hidden' : undefined}>
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-base font-extrabold tracking-tight">What needs your help?</h2>
           <label className="relative ml-auto block w-36 sm:w-44">
