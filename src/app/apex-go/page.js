@@ -60,31 +60,25 @@ export default function ApexGoPage() {
           <a href="#ladder" className="text-sm font-extrabold text-[#ff7a3d] underline-offset-4 hover:underline">See the five levels</a>
         </div>
 
-        {/* How it flows — one line, no cards */}
-        <p className="mt-12 border-y py-4 text-sm leading-relaxed text-muted-foreground">
-          <span className="font-extrabold text-foreground">1 Upload</span> the gap{' '}
-          <span className="mx-1 text-[#ff9f43]">→</span>{' '}
-          <span className="font-extrabold text-foreground">2 Reviewers</span> approve, edit or decline with a reason{' '}
-          <span className="mx-1 text-[#ff9f43]">→</span>{' '}
-          <span className="font-extrabold text-foreground">3 Live work</span> earns points and fills your history
-        </p>
-
-        {/* The ladder — staircase rows */}
+        {/* The ladder — ascending step platforms */}
         <section id="ladder" className="mt-12 scroll-mt-8">
           <h2 className="text-2xl font-extrabold tracking-tight">Five levels. One climb.</h2>
-          <div className="mt-2">
+          <div className="mt-4 space-y-3">
             {TIERS.map((t, i) => (
-              <div key={t.name} className="flex items-start gap-3 border-b py-5 last:border-b-0" style={{ marginLeft: `${i * 18}px` }}>
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-white" style={{ background: t.color }}>
-                  <t.Icon className="size-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-base font-extrabold leading-snug">
-                    {t.name} <span className="ml-1 text-xs font-bold" style={{ color: t.color }}>{t.tag}</span>
-                  </p>
-                  <p className="mt-0.5 max-w-md text-sm leading-relaxed text-muted-foreground">{t.line}</p>
+              <div key={t.name} className="relative overflow-hidden rounded-2xl border p-4 sm:p-5" style={{ marginLeft: `${i * 14}px`, background: `color-mix(in srgb, ${t.color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${t.color} 28%, transparent)` }}>
+                <span aria-hidden="true" className="pointer-events-none absolute -right-1 top-1 select-none text-[64px] font-extrabold leading-none" style={{ color: `color-mix(in srgb, ${t.color} 16%, transparent)` }}>{String(i + 1).padStart(2, '0')}</span>
+                <div className="relative flex items-start gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-white shadow-sm" style={{ background: t.color }}>
+                    <t.Icon className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-extrabold leading-snug">
+                      {t.name} <span className="ml-1 text-xs font-bold" style={{ color: t.color }}>{t.tag}</span>
+                    </p>
+                    <p className="mt-0.5 max-w-md text-sm leading-relaxed text-muted-foreground">{t.line}</p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-background/80 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-muted-foreground">{t.points}</span>
                 </div>
-                <span className="shrink-0 pt-1 text-[11px] font-extrabold uppercase tracking-wide text-muted-foreground">{t.points}</span>
               </div>
             ))}
           </div>
