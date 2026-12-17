@@ -122,6 +122,17 @@ src/
 - Chat blocks are a strict contract: a new block type needs a server-side sanitizer in the chat route **and** a renderer in `src/components/apex-blocks/` — nothing unvalidated reaches the client.
 - Path alias `@/*` → `./src/*` (see `jsconfig.json`). Data goes in `data/`, one-off scripts in `scripts/`.
 
+## Engineering highlights
+
+The codebase (124 API routes, 348 source files, 60+ collections) is built as cooperating subsystems, each with its own edge cases handled deliberately:
+
+- **Curriculum engine** — centralized course slugs resolve to full plan views; one aggregation endpoint joins topics, videos, readings, theory references and approved uploads with review-status filtering, and unmatched uploads still surface in per-kind "All" blocks instead of being orphaned
+- **Assessment** — shared quiz formats across the timed modal, a games suite (sprint/blitz/boss/cloze/typing) and races; theory scoring persisted per criterion (keyword + LLM scores); anti-farm guards on competitive surfaces
+- **Library sync** — ancestor-chain permission resolution for shared folders; SHA-256 content dedupe across users; IndexedDB offline outbox with reconnect flush; pinned files and snapshot fallback — with expired sessions reported as expired, never as offline
+- **Capture pipelines** — live lecture transcription keeps its transcript in a separate block because the rich-text editor drops foreign markers mid-session; scan-to-note OCR runs on-device with confidence gating so low-quality scans warn instead of corrupting notes
+- **Analytics loop** — session/event telemetry and zero-result search mining feed the same gap signals that generate contributor tasks: measurement drives contribution
+- **Resilience by default** — email falls through Brevo → Resend → Gmail SMTP; Alex falls through tools → markers → deterministic rules; uploads run in the background while students keep browsing
+
 ## Deployment
 
 - **Vercel (primary):** push to `main` — Vercel builds and deploys automatically.
