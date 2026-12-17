@@ -140,6 +140,7 @@ export default function ContributorsPage() {
   const [err, setErr] = useState('')
   const [scope, setScope] = useState('all') // 'department' | 'all'
   const [rangeMonths, setRangeMonths] = useState(6)
+  const [totalTasks, setTotalTasks] = useState(0)
 
   // Default range by screen: phones start tight (3M, no sideways scroll),
   // PCs get the full GitHub year. Adjustable afterwards via the pills.
@@ -169,6 +170,7 @@ export default function ContributorsPage() {
       const url = nextScope === 'all' ? '/api/contributors/tasks?scope=all' : '/api/contributors/tasks'
       const d = await fetch(url, { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
       if (Array.isArray(d?.tasks)) setTasks(d.tasks)
+      if (Number.isFinite(d?.total)) setTotalTasks(d.total)
       if (d?.scope === 'department') { setScope('department'); setHasDept(true) }
       else if (nextScope === 'all') setScope('all')
     } finally {
@@ -263,7 +265,8 @@ export default function ContributorsPage() {
   const ctaHref = (task) => {
     if (task.type === 'verification') return `/${slugOf(task.courseCode)}`
     const tab = { missing_resources: 'pdf', video_resources: 'video', audio_resources: 'audio', topic_completion: 'text' }[task.type]
-    return `/contribute/${slugOf(task.courseCode)}${tab ? `?tab=${tab}` : ''}${tab ? '&' : '?'}add=1&return=${encodeURIComponent('/contributors')}`
+    const topicQ = task.topicTitle ? `topic=${encodeURIComponent(task.topicTitle)}&` : ''
+    return `/contribute/${slugOf(task.courseCode)}?${topicQ}${tab ? `tab=${tab}&` : ''}add=1&return=${encodeURIComponent('/contributors')}`
   }
 
   const pillBtn = 'flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60'
@@ -338,7 +341,7 @@ export default function ContributorsPage() {
           )}
         </div>
         {hasActivity ? (
-          <ContributionGraph days={me.activity} months={rangeMonths} statsLine={`${loading ? '·' : tasks.length} open tasks · ${fmtN(me?.points)} pts`} />
+          <ContributionGraph days={me.activity} months={rangeMonths} statsLine={`${loading ? '·' : fmtN(totalTasks || tasks.length)} open tasks · ${fmtN(me?.points)} pts`} />
         ) : (
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
             {user

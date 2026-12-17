@@ -18,9 +18,10 @@ export async function GET(request) {
       programme = programmeCodeOf(searchParams.get('dept') || user?.department)
       prefixes = programme ? prefixesForProgramme(programme) : null
     }
-    const tasks = await generateTasks({ prefixes })
+    const { tasks, total } = await generateTasks({ prefixes })
     return NextResponse.json({
       tasks,
+      total,
       scope: prefixes ? 'department' : 'all',
       programme,
       generatedAt: new Date().toISOString(),
