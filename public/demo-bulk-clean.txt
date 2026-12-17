@@ -1,0 +1,39 @@
+1. Which keyword is used to create a subclass in Java?
+A. implements
+B. extends
+C. inherits
+D. super
+Answer: B
+Explanation: The extends keyword declares that a class inherits from a superclass.
+
+2. What is the purpose of the final keyword in Java?
+A. It prevents a variable from being reassigned
+B. It speeds up compilation
+C. It imports packages
+D. It ends a loop
+Answer: A
+Explanation: final restricts reassignment of variables, overriding of methods, and inheritance of classes.
+
+3. Fill in the blank: _______ keyword is used to declare a constant in Java.
+Answer: final
+Explanation: A final variable cannot be reassigned after initialization.
+
+4. Polymorphism means:
+A. An object can take many forms
+B. A class can have only one constructor
+C. Methods must be private
+D. Variables cannot change
+Answer: A
+Explanation: Via method overriding and overloading, one interface can represent many underlying types.
+
+5. What will this code print?
+int x = 5;
+try { System.out.print(x / 0); }
+catch (ArithmeticException e) { System.out.print("err"); }
+finally { System.out.print("done"); }
+A. errdone
+B. doneerr
+C. err
+D. Compilation error
+Answer: A
+Explanation: Division by zero throws ArithmeticException, caught and printed as err, then finally always runs and prints done.

@@ -1,0 +1,5 @@
+COS201 past paper 2023/2024      Q1 which keyword is used to create a subclass in java? a) implement b) extends c) inherits d) super (Ans: B)
+Q2. purpose of the final keyword in java A. it prevents a variable from being reassigned B. it speeds up compilation C. it imports packages D. it ends a loop Ans-A
+Q3 fill in the blank _______ keyword is used to declare a constant in java. answer: final
+Q4. polymorphism means a) an object can take many forms b) a class can have only one constructor c) methods must be private d) variables cannot change (B)
+Q5. what will this code print? int x=5; try{System.out.print(x/0);}catch(ArithmeticException e){System.out.print("err");}finally{System.out.print("done");} a) errdone b) doneerr c) err d) compilation error
