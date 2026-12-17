@@ -111,7 +111,7 @@ function ContributionGraph({ days, months = 6 }) {
           </div>
         </div>
       </div>
-      <div className="mt-1.5 flex items-center justify-between gap-3">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="text-[11px] text-muted-foreground">
           <span className="font-bold text-foreground">{fmtN(total)}</span> contribution{total === 1 ? '' : 's'} {months === 12 ? 'in the last year' : `in the last ${months} months`}
         </p>
@@ -269,9 +269,10 @@ export default function ContributorsPage() {
   const pillBtn = 'flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60'
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-7 px-3 pb-24 pt-5 sm:px-4 sm:pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-5 px-3 pb-24 pt-5 sm:gap-7 sm:px-4 sm:pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
       {/* Hero — compact, one row */}
-      <header>
+      {/* In-page hero is desktop-only; mobile gets the top bar title + apply panel */}
+      <header className="hidden sm:block">
         <p className="flex items-center gap-2 text-[13px] font-extrabold tracking-tight">
           <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary"><PenLine className="size-3.5" /></span>
           apex<span className="text-primary">.</span>
@@ -321,7 +322,8 @@ export default function ContributorsPage() {
       )}
 
       {/* Activity — GitHub-style graph with compact stats */}
-      <section className="rounded-2xl border bg-card p-4 sm:p-5">
+      {/* Full-bleed on mobile (no card box); card returns on sm+ */}
+      <section className="-mx-3 border-y bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-card sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 className="text-sm font-bold">Contribution activity</h2>
           <p className="text-xs text-muted-foreground">
