@@ -264,7 +264,7 @@ export function shortTopicTitle(title) {
 
 const PUBLIC_MATCH = { isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } }
 
-export async function generateTasks({ prefixes = null } = {}) {
+export async function generateTasks({ prefixes = null, digit = null } = {}) {
   const coursesCol = await getCollection('courses')
   const catalogue = await coursesCol.find({}).project({ code: 1, title: 1, color: 1 }).toArray().catch(() => [])
   const meta = {}
@@ -272,7 +272,8 @@ export async function generateTasks({ prefixes = null } = {}) {
   const codes = Object.keys(meta)
   if (!codes.length) return { tasks: [], total: 0 }
 
-  const scopedCodes = prefixes ? codes.filter(cd => prefixes.includes(deptOf(cd))) : codes
+  const scopedCodes = (prefixes ? codes.filter(cd => prefixes.includes(deptOf(cd))) : codes)
+    .filter(cd => !digit || String(cd).match(/\d/)?.[0] === digit)
   if (!scopedCodes.length) return { tasks: [], total: 0 }
 
   const [topicDocs, sectionAgg, matAgg, readingDocs] = await Promise.all([

@@ -275,11 +275,12 @@ export default function ContributorsPage() {
   async function loadTasks(nextScope = 'department') {
     setTasksBusy(true)
     try {
-      const url = nextScope === 'all' ? '/api/contributors/tasks?scope=all' : '/api/contributors/tasks'
+      const url = nextScope === 'all' ? '/api/contributors/tasks?scope=all' : nextScope === 'organize' ? '/api/contributors/tasks?scope=organize' : '/api/contributors/tasks'
       const d = await fetch(url, { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
       if (Array.isArray(d?.tasks)) setTasks(d.tasks)
       if (Number.isFinite(d?.total)) setTotalTasks(d.total)
-      if (d?.scope === 'department') { setScope('department'); setHasDept(true) }
+      if (d?.scope === 'organize') setScope('organize')
+      else if (d?.scope === 'department') { setScope('department'); setHasDept(true) }
       else if (nextScope === 'all') setScope('all')
     } finally {
       setTasksBusy(false)
@@ -337,15 +338,10 @@ export default function ContributorsPage() {
       .catch(e => { setOrgError(e.message); setOrgData({ courses: [], people: [] }) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTier])
-  const schoolName = user?.school || ''
-  const schoolAbbr = (schoolName.match(/\(([A-Z][A-Z-]{1,9})\)\s*$/)?.[1]?.replace(/-/g, '') || schoolName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?')
-  const orgCourses = orgData?.courses || []
-  const emptyTopics = orgCourses.reduce((a, c) => a + (c.topics || []).filter(t => t.empty).length, 0)
-  const needWork = orgCourses
-    .map(c => ({ code: c.code, title: c.title, emptyCount: (c.topics || []).filter(t => t.empty).length }))
-    .filter(c => c.emptyCount > 0)
-    .sort((a, b) => b.emptyCount - a.emptyCount)
-    .slice(0, 5)
+  useEffect(() => {
+    if (organizerActive) loadTasks('organize')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTier])
   const hasActivity = !!(me?.activity && me.activity.length)
 
   async function apply() {
@@ -518,56 +514,6 @@ export default function ContributorsPage() {
               )}
             </div>
           )}
-          {organizerActive && (
-            <div key={activeTier} className="page-enter mt-3 rounded-3xl border p-4 sm:p-5" style={{ background: `color-mix(in srgb, ${TIER_META[activeTier].color} 7%, transparent)`, borderColor: `color-mix(in srgb, ${TIER_META[activeTier].color} 28%, transparent)` }}>
-              {activeTier === 'school' ? (
-                <div className="flex items-center gap-3">
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl text-sm font-black text-white" style={{ background: `linear-gradient(135deg, ${TIER_META[activeTier].color}, ${TIER_META[activeTier].color}b3)` }}>{schoolAbbr}</span>
-                  <div className="min-w-0">
-                    <p className="truncate text-base font-extrabold">{schoolName || 'Your school'}</p>
-                    <p className="truncate text-xs text-muted-foreground">{orgData?.scopeLabel || 'Whole school'}</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-baseline gap-2">
-                  <p className="text-base font-extrabold">{TIER_META[activeTier].label}</p>
-                  {!!orgData?.scopeLabel && <span className="text-xs font-bold text-muted-foreground">{orgData.scopeLabel}</span>}
-                </div>
-              )}
-              <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>
-              {orgData == null ? (
-                <div className="mt-3 space-y-2" aria-hidden="true">
-                  <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
-                  <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
-                </div>
-              ) : orgError ? (
-                <p className="mt-3 text-xs font-semibold text-red-500">{orgError}</p>
-              ) : (
-                <>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {[`${orgCourses.length} courses`, `${emptyTopics} empty topics`, `${orgData.people?.length || 0} people`].map(s => (
-                      <span key={s} className="rounded-full bg-background/80 px-2.5 py-1 text-[11px] font-extrabold">{s}</span>
-                    ))}
-                  </div>
-                  {needWork.length ? (
-                    <ul className="mt-3 space-y-1.5">
-                      {needWork.map(c => (
-                        <li key={c.code} className="flex items-center gap-2 text-sm">
-                          <span className="min-w-0 flex-1 truncate"><span className="font-bold">{c.code}</span> <span className="text-muted-foreground">{c.title}</span></span>
-                          <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-extrabold text-amber-700 dark:text-amber-400">{c.emptyCount} empty</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-3 text-sm text-muted-foreground">No empty topics in your scope ✓</p>
-                  )}
-                </>
-              )}
-              <Link href="/contributors/organize" className="mt-4 inline-flex items-center gap-1 text-sm font-extrabold" style={{ color: TIER_META[activeTier].color }}>
-                Open organizer console <ArrowRight className="size-3.5" />
-              </Link>
-            </div>
-          )}
         </section>
       )}
 
@@ -627,8 +573,16 @@ export default function ContributorsPage() {
       </section>
       )}
 
-      {/* Tasks — contributor view only */}
-      <section className={levelViewActive ? 'hidden' : undefined}>
+      {organizerActive && (
+        <p className="text-sm text-muted-foreground">
+          <span className="font-extrabold" style={{ color: TIER_META[activeTier].color }}>{TIER_META[activeTier].label}</span>
+          {orgData?.scopeLabel ? ` · ${orgData.scopeLabel}` : ''} — tasks in your territory.{' '}
+          <Link href="/contributors/organize" className="font-extrabold hover:underline" style={{ color: TIER_META[activeTier].color }}>Console</Link>
+        </p>
+      )}
+
+      {/* Tasks */}
+      <section className={activeTier === 'reviewer' ? 'hidden' : undefined}>
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-base font-extrabold tracking-tight">What needs your help?</h2>
           <label className="relative ml-auto block w-36 sm:w-44">
@@ -640,11 +594,12 @@ export default function ContributorsPage() {
 
         {/* One compact toolbar: scope + type as pill selects (no chip rows) */}
         <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:items-center">
-          {(hasDept || scope === 'department') && (
+          {(hasDept || scope === 'department' || scope === 'organize') && (
             <label className="relative block sm:w-44">
               <span className="sr-only">Task scope</span>
               <select value={scope} disabled={tasksBusy} onChange={e => loadTasks(e.target.value)}
                 className="w-full appearance-none rounded-full border bg-card py-2 pl-3.5 pr-8 text-xs font-bold outline-none transition-colors focus:border-primary/50 disabled:opacity-50">
+                {organizerActive && <option value="organize">My organizer scope</option>}
                 <option value="department">My department</option>
                 <option value="all">All public tasks</option>
               </select>
