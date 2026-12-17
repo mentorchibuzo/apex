@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
-import { POINTS_PER_MATERIAL, ownerExpr } from '@/lib/contributor-tasks'
+import { POINTS_PER_MATERIAL, POINTS_PER_REVIEW, ownerExpr } from '@/lib/contributor-tasks'
 
 export const dynamic = 'force-dynamic'
 
-// GET — top contributors by public materials uploaded (10 pts each).
+// GET — top contributors by points: live public materials (10 pts each)
+// plus completed reviews (5 pts each), same math as /api/contributors/me.
 export async function GET() {
   try {
     const mats = await getCollection('user_materials')
@@ -12,27 +13,56 @@ export async function GET() {
       { $match: { isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } } },
       { $group: { _id: ownerExpr(), n: { $sum: 1 } } },
       { $match: { _id: { $ne: null } } },
-      { $sort: { n: -1 } },
-      { $limit: 10 },
     ]).toArray().catch(() => [])
 
-    const emails = rows.map(r => String(r._id).toLowerCase())
+    // Completed reviews per reviewer across all reviewed collections.
+    const reviewRows = []
+    for (const name of ['questions', 'readings', 'user_materials']) {
+      const col = name === 'user_materials' ? mats : await getCollection(name).catch(() => null)
+      if (!col) continue
+      const agg = await col.aggregate([
+        { $match: { reviewedBy: { $ne: null }, status: { $ne: 'pending' } } },
+        { $group: { _id: '$reviewedBy', n: { $sum: 1 } } },
+      ]).toArray().catch(() => [])
+      reviewRows.push(...agg)
+    }
+    const reviewsBy = {}
+    for (const r of reviewRows) {
+      const email = String(r._id || '').toLowerCase()
+      if (email) reviewsBy[email] = (reviewsBy[email] || 0) + r.n
+    }
+
+    const merged = new Map()
+    for (const r of rows) {
+      const email = String(r._id).toLowerCase()
+      merged.set(email, { count: r.n, reviews: reviewsBy[email] || 0 })
+    }
+    for (const [email, n] of Object.entries(reviewsBy)) {
+      if (!merged.has(email)) merged.set(email, { count: 0, reviews: n })
+    }
+    const ranked = [...merged.entries()]
+      .map(([email, v]) => ({ email, count: v.count, reviews: v.reviews, points: v.count * POINTS_PER_MATERIAL + v.reviews * POINTS_PER_REVIEW }))
+      .sort((a, b) => b.points - a.points)
+      .slice(0, 10)
+
+    const emails = ranked.map(r => r.email)
     const users = emails.length
       ? await getCollection('users').then(cc => cc.find({ email: { $in: emails } }).project({ email: 1, name: 1, department: 1, level: 1, role: 1, admin: 1 }).toArray()).catch(() => [])
       : []
     const byEmail = {}
     for (const u of users) byEmail[String(u.email).toLowerCase()] = u
 
-    const leaders = rows.map(r => {
-      const email = String(r._id).toLowerCase()
+    const leaders = ranked.map(r => {
+      const email = r.email
       const u = byEmail[email] || {}
       return {
         email,
         name: u.name || '',
         department: u.department || '',
         level: u.level || '',
-        count: r.n,
-        points: r.n * POINTS_PER_MATERIAL,
+        count: r.count,
+        reviews: r.reviews,
+        points: r.points,
       }
     })
     return NextResponse.json({ leaders })

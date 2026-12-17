@@ -550,7 +550,12 @@ export default function ContributorsPage() {
         <section>
           <div className="flex items-center gap-3">
             <h2 className="text-base font-extrabold tracking-tight">My contributions</h2>
-            <Link href="/contribute" className="ml-auto flex items-center gap-1 text-xs font-extrabold text-primary hover:opacity-80">
+            {me?.isReviewer && (
+              <Link href="/contributors/review" className="ml-auto flex items-center gap-1 text-xs font-extrabold text-emerald-600 hover:opacity-80">
+                <ShieldCheck className="size-3.5" /> Review queue
+              </Link>
+            )}
+            <Link href="/contribute" className={(me?.isReviewer ? '' : 'ml-auto ') + 'flex items-center gap-1 text-xs font-extrabold text-primary hover:opacity-80'}>
               Contributor workspace <ArrowRight className="size-3.5" />
             </Link>
           </div>

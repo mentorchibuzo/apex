@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
-import { POINTS_PER_MATERIAL, programmeCodeOf } from '@/lib/contributor-tasks'
+import { POINTS_PER_MATERIAL, POINTS_PER_REVIEW, programmeCodeOf } from '@/lib/contributor-tasks'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +24,7 @@ export async function GET(request) {
 
     const mats = await getCollection('user_materials')
     const mine = { $or: [{ ownerEmail: email }, { uploaderEmail: email }] }
-    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs, qCount, qRecentDocs, qActivityDocs] = await Promise.all([
+    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs, qCount, qRecentDocs, qActivityDocs, reviewCount] = await Promise.all([
       mats.countDocuments(mine).catch(() => 0),
       mats.countDocuments({ ...mine, ...PUBLIC_MATCH }).catch(() => 0),
       mats.find(mine).sort({ createdAt: -1 }).limit(8)
@@ -39,6 +39,14 @@ export async function GET(request) {
         .project({ question: 1, questionType: 1, courseCode: 1, section: 1, status: 1, reviewedAt: 1, createdAt: 1 })
         .toArray()).catch(() => []),
       getCollection('questions').then(cc => cc.find({ authorEmail: email }).project({ createdAt: 1 }).toArray()).catch(() => []),
+      // Completed reviews by me (reviewer tier): approve/decline both count.
+      Promise.all(['questions', 'readings', 'user_materials'].map(name =>
+        (name === 'user_materials' ? mats : null) || getCollection(name).catch(() => null)
+      )).then(async (cols) => {
+        let n = 0
+        for (const c of cols) if (c) n += await c.countDocuments({ reviewedBy: email, status: { $ne: 'pending' } }).catch(() => 0)
+        return n
+      }).catch(() => 0),
     ])
 
     // Contribution activity (GitHub-style): uploads per day, last 364 days.
@@ -60,6 +68,8 @@ export async function GET(request) {
     return NextResponse.json({
       applied,
       isContributor: applied,
+      // Reviewer tier sits above contributors: officials + admins.
+      isReviewer: !!user.admin || ['official', 'admin'].includes(user.role || ''),
       role: user.role || 'student',
       admin: !!user.admin,
       name: user.name || '',
@@ -67,7 +77,9 @@ export async function GET(request) {
       department: user.department || '',
       level: user.level || '',
       programmeCode: programmeCodeOf(user.department),
-      points: publicCount * POINTS_PER_MATERIAL,
+      points: publicCount * POINTS_PER_MATERIAL + reviewCount * POINTS_PER_REVIEW,
+      reviewPoints: reviewCount * POINTS_PER_REVIEW,
+      reviewsCount: reviewCount,
       contributionsCount: contributionsCount + qCount,
       recent: [
         ...recentDocs.map(m => ({

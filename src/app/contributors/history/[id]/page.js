@@ -193,6 +193,9 @@ export default function ContributionHistoryPage() {
             <StateIcon className={`size-5 ${st.word}`} /> <span className={st.word}>{st.label}</span>
           </p>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{st.note}</p>
+          {item.status === 'rejected' && item.reviewNote && (
+            <p className="mt-2 text-sm leading-relaxed"><span className="font-bold text-red-600">Reviewer reason:</span> {item.reviewNote}</p>
+          )}
           <p className="mt-2 inline-block rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-extrabold text-amber-700 dark:text-amber-400">{st.points}</p>
         </section>
 

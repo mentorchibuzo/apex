@@ -255,6 +255,9 @@ export async function generateTasks({ prefixes = null } = {}) {
 // Single source of truth for points, shared by /me and the leaderboard
 // so the two views can never disagree.
 export const POINTS_PER_MATERIAL = 10
+// Reviewers (officials/admins) earn this per completed review — approve
+// or decline alike; edit-only saves earn nothing until a verdict lands.
+export const POINTS_PER_REVIEW = 5
 
 export function ownerExpr() {
   return { $ifNull: ['$uploaderEmail', '$ownerEmail'] }
