@@ -8,6 +8,7 @@ import PageTransition from '@/components/PageTransition';
 import VisitorTracker from '@/components/VisitorTracker';
 import InstallPrompt from '@/components/InstallPrompt';
 import YearCheckPrompt from '@/components/YearCheckPrompt';
+import ProfileCompletePrompt from '@/components/ProfileCompletePrompt';
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import AnalyticsTracker from '@/components/AnalyticsTracker';
 import TelemetryProvider from '@/components/TelemetryProvider';
@@ -78,6 +79,7 @@ export default function RootLayout({ children }) {
           <VisitorTracker />
           <InstallPrompt />
           <YearCheckPrompt />
+          <ProfileCompletePrompt />
           <ServiceWorkerRegister />
           <AnalyticsTracker />
           <TelemetryProvider />

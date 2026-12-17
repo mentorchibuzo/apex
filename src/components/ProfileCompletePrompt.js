@@ -1,9 +1,15 @@
 'use client'
 
+// Global profile-completion prompt for signed-in users whose school /
+// department / level is missing or no longer on the canonical lists
+// (see lib/profile-review). YearCheckPrompt deliberately skips these
+// users, so this prompt is the single owner of the needs-review state.
+// Dismissal snoozes for 7 days; saving clears the flag everywhere.
 import { useState, useEffect } from 'react'
-import { getUser, setUser } from '@/lib/auth'
+import { ChevronDown, Loader2, UserRound } from 'lucide-react'
+import { getUser, setUser, apiPutProfile } from '@/lib/auth'
 import { DEPARTMENTS, LEVELS } from '@/lib/departments'
-import { apiPutProfile } from '@/lib/auth'
+import NIGERIAN_UNIVERSITIES from '@/lib/universities'
 import { reviewProfile } from '@/lib/profile-review'
 
 const STORAGE_KEY = 'apex_profile_prompted'
@@ -18,8 +24,26 @@ function getDismissedAt() {
   } catch { return 0 }
 }
 
+const selectCls = 'w-full appearance-none rounded-full border border-transparent bg-muted/70 py-3 pl-4 pr-10 text-sm font-medium outline-none transition-all focus:border-primary/40 focus:bg-card'
+
+function Field({ label, value, onChange, options, placeholder }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className="relative block">
+        <select value={value} onChange={onChange} className={selectCls}>
+          <option value="">{placeholder}</option>
+          {options.map(o => <option key={o} value={o}>{o}</option>)}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      </span>
+    </label>
+  )
+}
+
 export default function ProfileCompletePrompt() {
   const [show, setShow] = useState(false)
+  const [school, setSchool] = useState('')
   const [department, setDepartment] = useState('')
   const [level, setLevel] = useState('')
   const [error, setError] = useState('')
@@ -28,28 +52,28 @@ export default function ProfileCompletePrompt() {
   useEffect(() => {
     const user = getUser()
     if (!user || !user.email) return
-    // Same canonical check as everywhere else: stale-but-present values
-    // must also prompt (they used to slip through and get nagged elsewhere).
     const r = reviewProfile(user)
-    if (!r.needsDept && !r.needsLevel) return
+    if (!r.needsSchool && !r.needsDept && !r.needsLevel) return
 
     const dismissedAt = getDismissedAt()
     if (dismissedAt && Date.now() - dismissedAt < SEVEN_DAYS) return
 
-    setDepartment(user.department || '')
-    setLevel(user.level || '')
+    setSchool(r.needsSchool ? '' : (user.school || ''))
+    setDepartment(r.needsDept ? '' : (user.department || ''))
+    setLevel(r.needsLevel ? '' : (user.level || ''))
     setShow(true)
   }, [])
 
   async function handleSave() {
+    if (!school) { setError('Please select your school.'); return }
     if (!department) { setError('Please select your department.'); return }
     if (!level) { setError('Please select your level.'); return }
     setError('')
     setSaving(true)
     try {
-      const data = await apiPutProfile({ department, level })
+      const data = await apiPutProfile({ school, department, level })
       const user = getUser()
-      setUser({ ...user, department: data.department, level: data.level })
+      setUser({ ...user, school: data.school, department: data.department, level: data.level })
       localStorage.removeItem(STORAGE_KEY)
       setShow(false)
     } catch (e) {
@@ -71,94 +95,33 @@ export default function ProfileCompletePrompt() {
   if (!show) return null
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 10000,
-      background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: 20,
-    }}>
-      <div style={{
-        background: 'var(--card)', borderRadius: 20, padding: '32px 24px', maxWidth: 400, width: '100%',
-        boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
-      }}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{
-            width: 56, height: 56, borderRadius: 16, margin: '0 auto 12px',
-            background: 'var(--primary)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-              <circle cx="12" cy="7" r="4"/>
-            </svg>
-          </div>
-          <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--foreground)', marginBottom: 4 }}>Complete your profile</h3>
-          <p style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>Tell us your department and level to personalise your experience.</p>
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-sm rounded-2xl border bg-card p-5 shadow-2xl sm:p-6 [animation:tab-rise_.35s_ease-out_both]">
+        <div className="flex flex-col items-center text-center">
+          <span className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+            <UserRound className="size-6" />
+          </span>
+          <h3 className="mt-3 text-lg font-extrabold tracking-tight">Complete your profile</h3>
+          <p className="mt-1 max-w-[280px] text-[13px] leading-relaxed text-muted-foreground">
+            Tell us your school, department and level so Apex fits your courses.
+          </p>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div>
-            <label style={{ fontWeight: 600, fontSize: 13, color: 'var(--foreground)', display: 'block', marginBottom: 6 }}>Department</label>
-            <select
-              value={department}
-              onChange={e => { setDepartment(e.target.value); setError(''); }}
-              style={{
-                width: '100%', padding: '12px 14px', borderRadius: 12, border: '2px solid var(--border)',
-                fontSize: 14, fontFamily: 'Poppins, sans-serif', color: 'var(--foreground)',
-                background: 'var(--muted)', outline: 'none', appearance: 'none',
-                backgroundImage: `url("data:image/svg+xml,%3Csvg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.5' xmlns='http://www.w3.org/2000/svg'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
-                backgroundRepeat: 'no-repeat', backgroundPosition: 'right 14px center',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="">Select department</option>
-              {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </div>
+        <div className="mt-5 space-y-3.5">
+          <Field label="School" value={school} onChange={e => { setSchool(e.target.value); setError('') }} options={NIGERIAN_UNIVERSITIES} placeholder="Select school" />
+          <Field label="Department" value={department} onChange={e => { setDepartment(e.target.value); setError('') }} options={DEPARTMENTS} placeholder="Select department" />
+          <Field label="Level" value={level} onChange={e => { setLevel(e.target.value); setError('') }} options={LEVELS} placeholder="Select level" />
 
-          <div>
-            <label style={{ fontWeight: 600, fontSize: 13, color: 'var(--foreground)', display: 'block', marginBottom: 6 }}>Level</label>
-            <select
-              value={level}
-              onChange={e => { setLevel(e.target.value); setError(''); }}
-              style={{
-                width: '100%', padding: '12px 14px', borderRadius: 12, border: '2px solid var(--border)',
-                fontSize: 14, fontFamily: 'Poppins, sans-serif', color: 'var(--foreground)',
-                background: 'var(--muted)', outline: 'none', appearance: 'none',
-                backgroundImage: `url("data:image/svg+xml,%3Csvg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.5' xmlns='http://www.w3.org/2000/svg'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
-                backgroundRepeat: 'no-repeat', backgroundPosition: 'right 14px center',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="">Select level</option>
-              {LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
-            </select>
-          </div>
-
-          {error && <div style={{ fontSize: 12, color: 'hsl(var(--destructive))' }}>{error}</div>}
+          {!!error && <p className="text-center text-xs font-semibold text-red-500">{error}</p>}
 
           <button
             onClick={handleSave}
-            disabled={saving || !department || !level}
-            style={{
-              width: '100%', padding: '14px', borderRadius: 14, border: 'none',
-              background: saving || !department || !level ? 'var(--muted)' : 'var(--primary)',
-              color: saving || !department || !level ? 'var(--muted-foreground)' : 'var(--primary-foreground)',
-              fontSize: 14, fontWeight: 600, fontFamily: 'Poppins, sans-serif',
-              cursor: saving || !department || !level ? 'not-allowed' : 'pointer',
-              marginTop: 4,
-            }}
+            disabled={saving || !school || !department || !level}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 text-sm font-bold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
           >
-            {saving ? 'Saving...' : 'Save'}
+            {saving ? <Loader2 className="size-4 animate-spin" /> : 'Save'}
           </button>
-
-          <button
-            onClick={handleDismiss}
-            style={{
-              width: '100%', padding: '10px', borderRadius: 12, border: 'none',
-              background: 'none', color: 'var(--muted-foreground)', fontSize: 13,
-              fontFamily: 'Poppins, sans-serif', cursor: 'pointer',
-            }}
-          >
+          <button onClick={handleDismiss} className="w-full py-1 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground">
             Skip for now
           </button>
         </div>
