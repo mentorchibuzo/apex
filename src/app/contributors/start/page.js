@@ -20,6 +20,7 @@ import { colorFor } from '@/lib/plan-colors'
 import { uploadFile } from '@/lib/uploads'
 import { ytThumb } from '@/lib/youtube'
 import RichTextEditor from '@/components/RichTextEditor'
+import AutoTextarea from '@/components/AutoTextarea'
 
 const META = {
   video_resources: { icon: PlayCircle, headline: 'Add a video', sub: 'Paste a YouTube link — the preview updates instantly. One focused video for this topic is enough.' },
@@ -453,8 +454,8 @@ function StartInner() {
               <form onSubmit={submitQuestion} className="space-y-4">
                 <div>
                   <label className={labelCls}>Question</label>
-                  <textarea value={question} onChange={e => setQuestion(e.target.value)} rows={3} autoFocus
-                    placeholder="Write the exam-style question…" className={areaCls} />
+                  <AutoTextarea value={question} onChange={e => setQuestion(e.target.value)} minRows={3} autoFocus
+                    placeholder="Write the exam-style question…" className={areaCls + ' overflow-hidden'} />
                 </div>
                 <div className="space-y-2">
                   <label className={labelCls}>Options — tap the correct one</label>
@@ -476,8 +477,8 @@ function StartInner() {
                 </div>
                 <div>
                   <label className={labelCls}>Explanation <span className="font-semibold normal-case text-muted-foreground/70">(optional)</span></label>
-                  <textarea value={explanation} onChange={e => setExplanation(e.target.value)} rows={2}
-                    placeholder="Why the answer is correct…" className={areaCls} />
+                  <AutoTextarea value={explanation} onChange={e => setExplanation(e.target.value)}
+                    placeholder="Why the answer is correct…" className={areaCls + ' overflow-hidden'} />
                 </div>
                 {!!error && <p className="text-xs font-semibold text-red-500">{error}</p>}
                 <button type="submit" disabled={busy || question.trim().length < 10 || options.some(o => !o.trim())} style={{ background: `color-mix(in srgb, ${color} 86%, black)`, color: onColor(color) }} className={btnCls}>

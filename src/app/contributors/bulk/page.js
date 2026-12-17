@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
 import { colorFor } from '@/lib/plan-colors'
+import AutoTextarea from '@/components/AutoTextarea'
 
 const LETTERS = ['a', 'b', 'c', 'd']
 
@@ -478,8 +479,8 @@ function BulkInner() {
                       <Trash2 className="size-4" />
                     </button>
                   </div>
-                  <textarea value={it.question} onChange={e => patchItem(it.id, { question: e.target.value })} rows={2}
-                    placeholder="Question…" className={areaCls + ' mt-4 text-[15px] font-semibold leading-relaxed'} />
+                  <AutoTextarea value={it.question} onChange={e => patchItem(it.id, { question: e.target.value })}
+                    placeholder="Question…" className={areaCls + ' mt-4 overflow-hidden text-[15px] font-semibold leading-relaxed'} />
                   {it.questionType === 'fib' ? (
                     <div className="mt-3">
                       <label className={labelCls}>Accepted answers (comma-separated)</label>
@@ -507,8 +508,8 @@ function BulkInner() {
                   )}
                   <div className="mt-3">
                     <label className={labelCls}>Explanation <span className="font-semibold normal-case text-muted-foreground/70">(optional)</span></label>
-                    <textarea value={it.explanation} onChange={e => patchItem(it.id, { explanation: e.target.value })} rows={2}
-                      placeholder="Why the answer is correct…" className={areaCls} />
+                    <AutoTextarea value={it.explanation} onChange={e => patchItem(it.id, { explanation: e.target.value })}
+                      placeholder="Why the answer is correct…" className={areaCls + ' overflow-hidden'} />
                   </div>
                   {!!itemErrors[it.id] && <p className="mt-2 text-xs font-semibold text-red-500">{itemErrors[it.id]}</p>}
                 </div>
