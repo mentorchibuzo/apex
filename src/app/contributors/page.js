@@ -52,7 +52,7 @@ const levelOf = (n) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 10 ? 3 : 4)
 // (3 / 6 / 12 months). Cells flex to fill the card width at every
 // range; short ranges widen cells instead of growing taller, and a
 // minimum width lets long ranges scroll sideways on mobile.
-function ContributionGraph({ days, months = 6 }) {
+function ContributionGraph({ days, months = 6, statsLine = '' }) {
   const weeks = months === 3 ? 13 : months === 12 ? 52 : 26
   // Short ranges stretch cells wider than tall so the graph fills the
   // card width without towering; a full year stays perfectly square.
@@ -113,7 +113,7 @@ function ContributionGraph({ days, months = 6 }) {
       </div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="text-[11px] text-muted-foreground">
-          <span className="font-bold text-foreground">{fmtN(total)}</span> contribution{total === 1 ? '' : 's'} {months === 12 ? 'in the last year' : `in the last ${months} months`}
+          <span className="font-bold text-foreground">{fmtN(total)}</span> contribution{total === 1 ? '' : 's'} {months === 12 ? 'in the last year' : `in the last ${months} months`}{!!statsLine && <span className="text-muted-foreground/80"> · {statsLine}</span>}
         </p>
         <p className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
           Less
@@ -324,28 +324,21 @@ export default function ContributorsPage() {
       {/* Activity — GitHub-style graph with compact stats */}
       {/* Full-bleed on mobile (no card box); card returns on sm+ */}
       <section className="-mx-3 border-y bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-card sm:p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-bold">Contribution activity</h2>
-          <p className="text-xs text-muted-foreground">
-            <span className="font-extrabold tabular-nums text-foreground">{loading ? '·' : tasks.length}</span> open tasks
-            <span className="mx-1.5 text-border">|</span>
-            <span className="font-extrabold tabular-nums text-foreground">{fmtN(me?.contributionsCount)}</span> contributions
-            <span className="mx-1.5 text-border">|</span>
-            <span className="font-extrabold tabular-nums text-foreground">{fmtN(me?.points)}</span> pts
-          </p>
+          {hasActivity && (
+            <div className="flex shrink-0 rounded-full border bg-card p-0.5">
+              {[{ m: 3, label: '3M' }, { m: 6, label: '6M' }, { m: 12, label: '1Y' }].map(o => (
+                <button key={o.m} onClick={() => setRangeMonths(o.m)}
+                  className={'rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors ' + (rangeMonths === o.m ? 'bg-foreground text-background' : 'text-muted-foreground')}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {hasActivity && (
-          <div className="mt-3 flex gap-1.5">
-            {[{ m: 3, label: '3M' }, { m: 6, label: '6M' }, { m: 12, label: '1Y' }].map(o => (
-              <button key={o.m} onClick={() => setRangeMonths(o.m)}
-                className={'rounded-full px-3 py-1 text-[11px] font-extrabold transition-colors ' + (rangeMonths === o.m ? 'bg-foreground text-background' : 'border text-muted-foreground hover:bg-muted')}>
-                {o.label}
-              </button>
-            ))}
-          </div>
-        )}
         {hasActivity ? (
-          <ContributionGraph days={me.activity} months={rangeMonths} />
+          <ContributionGraph days={me.activity} months={rangeMonths} statsLine={`${loading ? '·' : tasks.length} open tasks · ${fmtN(me?.points)} pts`} />
         ) : (
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
             {user
