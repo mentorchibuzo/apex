@@ -125,6 +125,82 @@ function ContributionGraph({ days, months = 6, statsLine = '' }) {
   )
 }
 
+// Empty contribution grid: same shape as the real graph, all cells muted.
+// Used while loading (pulsing) and as the no-activity empty state.
+function GhostGraph({ pulsing = false }) {
+  return (
+    <div className={pulsing ? 'animate-pulse' : ''} aria-hidden="true">
+      <div className="flex gap-1">
+        {Array.from({ length: 26 }).map((_, wi) => (
+          <div key={wi} className="flex flex-1 flex-col gap-1">
+            {Array.from({ length: 7 }).map((_, di) => (
+              <span key={di} className="aspect-[3/2] w-full rounded-[3px] bg-muted/70" />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// Card-shaped placeholder mirroring a task card's structure.
+function TaskSkeleton() {
+  return (
+    <div className="animate-pulse rounded-2xl border bg-card p-3.5" aria-hidden="true">
+      <div className="flex items-center gap-2">
+        <div className="h-5 w-28 rounded-full bg-muted" />
+        <div className="ml-auto h-3 w-20 rounded bg-muted" />
+      </div>
+      <div className="mt-3 h-4 w-3/4 rounded bg-muted" />
+      <div className="mt-2 h-3 w-full rounded bg-muted/70" />
+      <div className="mt-1.5 h-3 w-2/3 rounded bg-muted/70" />
+      <div className="mt-4 flex items-center gap-2">
+        <div className="h-5 w-14 rounded-full bg-muted" />
+        <div className="ml-auto h-7 w-20 rounded-full bg-muted" />
+      </div>
+    </div>
+  )
+}
+
+// Whole-page loading skeleton: mirrors the real layout (header, apply
+// strip, activity graph, task grid) so nothing pops in as bare text.
+function ContributorsSkeleton() {
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-5 px-3 pb-24 pt-5 sm:gap-7 sm:px-4 sm:pl-28 sm:pr-6 sm:pt-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8" role="status" aria-label="Loading contributors">
+      <span className="sr-only">Loading…</span>
+      <header className="hidden sm:block" aria-hidden="true">
+        <div className="h-6 w-44 animate-pulse rounded-md bg-muted" />
+        <div className="mt-4 h-9 w-80 max-w-full animate-pulse rounded-lg bg-muted" />
+      </header>
+      <div className="flex items-center gap-3 rounded-2xl border bg-card p-4 sm:p-5" aria-hidden="true">
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="h-4 w-44 animate-pulse rounded bg-muted" />
+          <div className="h-3 w-72 max-w-full animate-pulse rounded bg-muted/70" />
+        </div>
+        <div className="h-9 w-36 shrink-0 animate-pulse rounded-full bg-muted" />
+      </div>
+      <section className="-mx-3 border-y bg-transparent px-3 py-4 sm:mx-0 sm:rounded-2xl sm:border sm:bg-card sm:p-5" aria-hidden="true">
+        <div className="h-4 w-40 animate-pulse rounded bg-muted" />
+        <div className="mt-3"><GhostGraph pulsing /></div>
+        <div className="mt-3 h-3 w-64 max-w-full animate-pulse rounded bg-muted/70" />
+      </section>
+      <section aria-hidden="true">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="h-5 w-44 animate-pulse rounded bg-muted" />
+          <div className="ml-auto h-8 w-36 animate-pulse rounded-full bg-muted sm:w-44" />
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <div className="h-9 animate-pulse rounded-full bg-muted sm:w-44" />
+          <div className="h-9 animate-pulse rounded-full bg-muted sm:w-44" />
+        </div>
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3, 4, 5, 6].map(i => <TaskSkeleton key={i} />)}
+        </div>
+      </section>
+    </div>
+  )
+}
+
 export default function ContributorsPage() {
   const router = useRouter()
   const [user, setUserState] = useState(null)
@@ -132,6 +208,7 @@ export default function ContributorsPage() {
   const [tasks, setTasks] = useState([])
   const [leaders, setLeaders] = useState([])
   const [loading, setLoading] = useState(true)
+  const [booted, setBooted] = useState(false)
   const [q, setQ] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [claims, setClaims] = useState({})
@@ -184,9 +261,10 @@ export default function ContributorsPage() {
       const lRes = await fetch('/api/contributors/leaderboard').then(r => r.json()).catch(() => ({}))
       if (Array.isArray(lRes?.leaders)) setLeaders(lRes.leaders)
       await loadTasks('department')
+      await loadMe()
       setLoading(false)
+      setBooted(true)
     })()
-    loadMe()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -272,6 +350,8 @@ export default function ContributorsPage() {
 
   const pillBtn = 'flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60'
 
+  if (!booted) return <ContributorsSkeleton />
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-5 px-3 pb-24 pt-5 sm:gap-7 sm:px-4 sm:pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
       {/* Hero — compact, one row */}
@@ -344,11 +424,14 @@ export default function ContributorsPage() {
         {hasActivity ? (
           <ContributionGraph days={me.activity} months={rangeMonths} statsLine={`${loading ? '·' : fmtN(totalTasks || tasks.length)} open tasks · ${fmtN(me?.points)} pts`} />
         ) : (
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            {user
-              ? 'Your activity graph appears here once you contribute — claim a task below and make your first upload.'
-              : 'Sign in and contribute to see your activity graph here.'}
-          </p>
+          <div className="mt-3">
+            <GhostGraph />
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              {user
+                ? 'Your activity graph appears here once you contribute — claim a task below and make your first upload.'
+                : 'Sign in and contribute to see your activity graph here.'}
+            </p>
+          </div>
         )}
       </section>
 
@@ -390,7 +473,7 @@ export default function ContributorsPage() {
 
         {loading ? (
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map(i => <div key={i} className="h-32 animate-pulse rounded-2xl bg-muted" />)}
+            {[1, 2, 3, 4, 5, 6].map(i => <TaskSkeleton key={i} />)}
           </div>
         ) : filtered.length === 0 ? (
           <p className="mt-4 rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">

@@ -40,6 +40,13 @@ function authHeaders() {
   return t ? { Authorization: `Bearer ${t}` } : {}
 }
 
+// Readable text color on a course color (white on deep hues, near-black on amber).
+function onColor(hex) {
+  const n = parseInt(String(hex).slice(1), 16)
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+  return lum > 0.62 ? '#191613' : '#ffffff'
+}
+
 async function api(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
@@ -326,7 +333,7 @@ function StartInner() {
             <h1 className="mt-3 text-lg font-extrabold tracking-tight sm:mt-1 sm:text-2xl">{headline}</h1>
             <p className="mt-1 hidden max-w-md text-sm text-muted-foreground sm:block">{meta.sub}</p>
 
-            <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_1.1fr]">
+            <div className={isQuestions ? 'mt-6 w-full max-w-xl' : 'mt-6 grid items-start gap-6 lg:grid-cols-[1fr_1.1fr]'}>
             {isVideo && (
               <div className="aspect-video w-full overflow-hidden rounded-3xl bg-black">
                 {ytId ? (
@@ -340,7 +347,7 @@ function StartInner() {
               </div>
             )}
 
-            {!isVideo && (
+            {!isVideo && !isQuestions && (
               <div className="rounded-3xl p-6 text-white sm:p-8" style={{ background: `linear-gradient(135deg, ${color}, ${color}CC)` }}>
                 <span className="flex size-12 items-center justify-center rounded-2xl bg-white/20"><Icon className="size-6" /></span>
                 {isAudio && linkUrl && /^https?:\/\//.test(linkUrl) && (
@@ -351,9 +358,6 @@ function StartInner() {
                 )}
                 {isNotes && (
                   <p className="mt-3 max-w-md text-sm text-white/75">Students will read this in the {course} theory section.</p>
-                )}
-                {isQuestions && (
-                  <p className="mt-3 max-w-md text-sm text-white/75">Reviewed before it joins the {course} question bank.</p>
                 )}
               </div>
             )}
@@ -454,16 +458,21 @@ function StartInner() {
                 </div>
                 <div className="space-y-2">
                   <label className={labelCls}>Options — tap the correct one</label>
-                  {options.map((opt, i) => (
-                    <div key={i} className="flex items-center gap-2">
-                      <button type="button" onClick={() => setCorrectIdx(i)} aria-label={`Mark option ${'ABCD'[i]} correct`}
-                        className={'flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-colors ' + (correctIdx === i ? 'bg-primary text-primary-foreground' : 'border text-muted-foreground hover:bg-muted')}>
-                        {'ABCD'[i]}
-                      </button>
-                      <input value={opt} onChange={e => setOptions(prev => prev.map((o, j) => (j === i ? e.target.value : o)))}
-                        placeholder={`Option ${'ABCD'[i]}`} className={inputCls + ' min-w-0 flex-1'} />
-                    </div>
-                  ))}
+                  {options.map((opt, i) => {
+                    const sel = correctIdx === i
+                    return (
+                      <div key={i} style={sel ? { borderColor: `color-mix(in srgb, ${color} 86%, black)`, background: `color-mix(in srgb, ${color} 9%, transparent)` } : undefined}
+                        className={'flex items-center gap-2.5 rounded-2xl border px-3 py-2 transition-colors ' + (sel ? '' : 'border-border bg-background hover:bg-muted/50')}>
+                        <button type="button" onClick={() => setCorrectIdx(i)} aria-label={`Mark option ${'ABCD'[i]} correct`}
+                          style={sel ? { background: `color-mix(in srgb, ${color} 86%, black)`, color: onColor(color) } : undefined}
+                          className={'flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition-all active:scale-95 ' + (sel ? '' : 'bg-muted text-muted-foreground hover:text-foreground')}>
+                          {'ABCD'[i]}
+                        </button>
+                        <input value={opt} onChange={e => setOptions(prev => prev.map((o, j) => (j === i ? e.target.value : o)))}
+                          placeholder={`Option ${'ABCD'[i]}`} className="min-w-0 flex-1 bg-transparent py-1 text-sm font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground/50" />
+                      </div>
+                    )
+                  })}
                 </div>
                 <div>
                   <label className={labelCls}>Explanation <span className="font-semibold normal-case text-muted-foreground/70">(optional)</span></label>
@@ -471,7 +480,7 @@ function StartInner() {
                     placeholder="Why the answer is correct…" className={areaCls} />
                 </div>
                 {!!error && <p className="text-xs font-semibold text-red-500">{error}</p>}
-                <button type="submit" disabled={busy || question.trim().length < 10 || options.some(o => !o.trim())} className={btnCls}>
+                <button type="submit" disabled={busy || question.trim().length < 10 || options.some(o => !o.trim())} style={{ background: `color-mix(in srgb, ${color} 86%, black)`, color: onColor(color) }} className={btnCls}>
                   {busy ? <Loader2 className="size-[18px] animate-spin" /> : <>Submit question <ArrowRight className="size-[18px]" /></>}
                 </button>
               </form>
