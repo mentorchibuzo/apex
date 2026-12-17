@@ -14,10 +14,10 @@ import { getUser } from '@/lib/auth'
 const TIERS = [
   { Icon: PenLine, color: '#0284c7', name: 'Contributor', tag: 'everyone starts here', line: 'Upload PDFs, notes, videos, audio & past questions for real gaps.', points: '+10 per live item' },
   { Icon: ShieldCheck, color: '#059669', name: 'Reviewer', tag: 'officials & admins', line: 'Approve, edit, or decline with a reason — contributors sit under you.', points: '+5 per verdict' },
-  { Icon: Layers, color: '#4f46e5', name: 'Level Organizer', tag: 'one level in a department', line: 'Owns a single level (e.g. 200 Level) — its courses, topics and people.', points: 'invited · 150+ pts' },
-  { Icon: Users, color: '#7c3aed', name: 'Department Organizer', tag: 'one department', line: 'Owns coverage for a single department, every level, until nothing is empty.', points: 'invited' },
-  { Icon: Building2, color: '#e11d48', name: 'Faculty Organizer', tag: 'a whole faculty', line: 'Coordinates department organizers across a faculty.', points: 'invited' },
-  { Icon: GraduationCap, color: '#d97706', name: 'School Organizer', tag: 'the whole school', line: 'Owns Apex Go end to end — 100 Level to Postgraduate.', points: 'invited' },
+  { Icon: Layers, color: '#4f46e5', name: 'Level Organizer', tag: 'one level in a department', line: 'Owns a single level (e.g. 200 Level) — its courses, topics and people.', points: '150+ pts · limited slots' },
+  { Icon: Users, color: '#7c3aed', name: 'Department Organizer', tag: 'one department', line: 'Owns coverage for a single department, every level, until nothing is empty.', points: '300+ pts · limited slots' },
+  { Icon: Building2, color: '#e11d48', name: 'Faculty Organizer', tag: 'a whole faculty', line: 'Coordinates department organizers across a faculty.', points: '1,000+ pts · limited slots' },
+  { Icon: GraduationCap, color: '#d97706', name: 'School Organizer', tag: 'the whole school', line: 'Owns Apex Go end to end — 100 Level to Postgraduate.', points: '2,500+ pts · limited slots' },
 ]
 
 const CATEGORIES = [
@@ -84,7 +84,7 @@ export default function ApexGoPage() {
             ))}
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            Reviewers are appointed as Officials. Organizer tiers are invited by admins as coverage proves out.
+            Reviewers are unlimited (appointed as Officials). Organizer tiers have slots set by the tier above — a guaranteed minimum, expandable to make room for people below.
           </p>
         </section>
 

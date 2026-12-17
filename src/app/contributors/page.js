@@ -300,14 +300,14 @@ export default function ContributorsPage() {
   }, [])
 
   const isContributor = !!me?.isContributor
-  const attainedTiers = !me ? [] : [
+  const attainedTiers = !me ? [] : (Array.isArray(me.tiers) && me.tiers.length ? me.tiers : [
     ...(me.isContributor ? ['contributor'] : []),
     ...(me.isReviewer ? ['reviewer'] : []),
     ...(me.admin || me.role === 'level_organizer' || (me.points || 0) >= 150 ? ['level'] : []),
     ...(me.admin || me.role === 'dept_organizer' || (me.points || 0) >= 300 ? ['dept'] : []),
     ...(me.admin || me.role === 'faculty_organizer' || (me.points || 0) >= 1000 ? ['faculty'] : []),
     ...(me.admin || me.role === 'school_organizer' || (me.points || 0) >= 2500 ? ['school'] : []),
-  ]
+  ])
   const [activeTier, setActiveTier] = useState('')
   useEffect(() => {
     if (me && attainedTiers.length && !activeTier) setActiveTier(attainedTiers[attainedTiers.length - 1])

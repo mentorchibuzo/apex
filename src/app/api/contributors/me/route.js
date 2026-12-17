@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
-import { POINTS_PER_MATERIAL, POINTS_PER_REVIEW, programmeCodeOf } from '@/lib/contributor-tasks'
+import { POINTS_PER_MATERIAL, POINTS_PER_REVIEW, programmeCodeOf, computeTierHolders, ORGANIZER_ORDER } from '@/lib/contributor-tasks'
 
 export const dynamic = 'force-dynamic'
 
@@ -65,11 +65,25 @@ export async function GET(request) {
     const claims = {}
     for (const cl of claimDocs) claims[cl.taskKey] = cl.status
 
+    // Attained Apex Go tiers (capacity-filtered): reviewer is unlimited
+    // (role-based); organizer tiers are slot-limited — see contributor-tasks.
+    const isReviewer = !!user.admin || ['official', 'admin'].includes(user.role || '')
+    let myTiers = []
+    try {
+      const { holders } = await computeTierHolders()
+      myTiers = [
+        ...(applied ? ['contributor'] : []),
+        ...(isReviewer ? ['reviewer'] : []),
+        ...ORGANIZER_ORDER.filter(t => holders[t]?.has(email)),
+      ]
+    } catch {}
+
     return NextResponse.json({
       applied,
       isContributor: applied,
       // Reviewer tier sits above contributors: officials + admins.
-      isReviewer: !!user.admin || ['official', 'admin'].includes(user.role || ''),
+      isReviewer,
+      tiers: myTiers,
       role: user.role || 'student',
       admin: !!user.admin,
       name: user.name || '',

@@ -14,6 +14,7 @@ import {
 import { getUser, getToken } from '@/lib/auth'
 
 const TIER_COLORS = { level: '#4f46e5', dept: '#7c3aed', faculty: '#e11d48', school: '#d97706' }
+const TIER_LABELS = { level: 'Level Organizer', dept: 'Department Organizer', faculty: 'Faculty Organizer', school: 'School Organizer' }
 
 function authHeaders() {
   const t = getToken()
@@ -47,7 +48,16 @@ export default function OrganizePage() {
   const [confirmRemove, setConfirmRemove] = useState('')
   const [msgFor, setMsgFor] = useState('')
   const [msgText, setMsgText] = useState('')
+  const [slotsDraft, setSlotsDraft] = useState({})
   const [busy, setBusy] = useState('')
+
+  useEffect(() => {
+    if (data?.slots) {
+      const d = {}
+      data.slots.forEach(s => { d[s.tier] = s.slots })
+      setSlotsDraft(d)
+    }
+  }, [data])
 
   useEffect(() => {
     const u = getUser()
@@ -168,6 +178,32 @@ export default function OrganizePage() {
               </section>
             )}
 
+            {!!data?.manageable?.length && (
+              <section className="mt-4 rounded-3xl border bg-card p-4">
+                <p className="text-sm font-extrabold">Slots for levels below you</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  Reviewers are unlimited. Organizer tiers are capped — raise a cap to make room for more people below you. Standard minimums are always guaranteed.
+                </p>
+                <div className="mt-3 space-y-2.5">
+                  {data.slots.filter(s => data.manageable.includes(s.tier)).map(s => (
+                    <div key={s.tier} className="flex items-center gap-3">
+                      <span className="w-36 shrink-0 text-sm font-bold">{TIER_LABELS[s.tier]}</span>
+                      <span className="text-xs font-semibold text-muted-foreground">{s.holders} / {s.slots} filled · min {s.min}</span>
+                      <input type="number" min={s.min} max={999} value={slotsDraft[s.tier] ?? s.slots}
+                        onChange={e => setSlotsDraft(prev => ({ ...prev, [s.tier]: e.target.value }))}
+                        aria-label={`${TIER_LABELS[s.tier]} slots`}
+                        className="ml-auto w-24 rounded-full border border-transparent bg-muted/70 px-3 py-2 text-sm font-bold outline-none focus:border-primary/40 focus:bg-card" />
+                    </div>
+                  ))}
+                </div>
+                <button onClick={() => act('slots', { action: 'set-slots', slots: slotsDraft }, 'Slots updated ✓')}
+                  disabled={!!busy}
+                  className="mt-3 rounded-full px-5 py-2.5 text-sm font-extrabold text-white transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50" style={{ background: tierColor }}>
+                  {busy === 'slots' ? <Loader2 className="size-4 animate-spin" /> : 'Save slots'}
+                </button>
+              </section>
+            )}
+
             <label className="relative mt-5 block">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input value={courseQ} onChange={e => setCourseQ(e.target.value)} placeholder="Search your courses…" className={inputCls + ' pl-10'} />
@@ -255,8 +291,8 @@ export default function OrganizePage() {
                         <span className="block truncate text-sm font-bold">{p.name || p.email}</span>
                         <span className="block truncate text-[11px] text-muted-foreground">{[p.department, p.level, p.email].filter(Boolean).join(' · ')}</span>
                       </span>
-                      <span className={'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ' + (p.admin || p.role === 'official' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-sky-500/10 text-sky-600')}>
-                        {p.admin || p.role === 'official' ? 'Reviewer' : 'Contributor'}
+                      <span style={p.tier ? { background: TIER_COLORS[p.tier] } : undefined} className={'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ' + (p.tier ? 'text-white' : (p.admin || p.role === 'official' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-sky-500/10 text-sky-600'))}>
+                        {p.tier ? TIER_LABELS[p.tier] : (p.admin || p.role === 'official' ? 'Reviewer' : 'Contributor')}
                       </span>
                       <span className="shrink-0 text-right">
                         <span className="block text-sm font-extrabold tabular-nums">{p.points}</span>

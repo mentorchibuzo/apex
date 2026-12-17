@@ -5,8 +5,9 @@ import { getUserFromToken } from '@/lib/auth-server'
 import { notifyUser } from '@/lib/notify'
 import { colorFor } from '@/lib/plan-colors'
 import {
-  POINTS_PER_MATERIAL, POINTS_PER_REVIEW, organizerScope, organizerTierOf,
-  courseInScope, programmeCodeOf, prefixesForProgramme, deptOf, ownerExpr,
+  POINTS_PER_MATERIAL, POINTS_PER_REVIEW, organizerScope, courseInScope, programmeCodeOf,
+  prefixesForProgramme, deptOf, ownerExpr, getTierSlots, computeTierHolders, tierOfUser,
+  ORGANIZER_ORDER, STANDARD_MIN_SLOTS,
 } from '@/lib/contributor-tasks'
 
 export const dynamic = 'force-dynamic'
@@ -18,6 +19,15 @@ export const dynamic = 'force-dynamic'
 
 const LIVE = { status: { $nin: ['pending', 'rejected', 'revoked'] } }
 const TIER_LABEL = { level: 'Level Organizer', dept: 'Department Organizer', faculty: 'Faculty Organizer', school: 'School Organizer' }
+
+// Which organizer tiers' slots this tier may set: any tier can only make
+// more room for the levels BELOW it (reviewers are unlimited — no slots).
+function manageableFor(tier) {
+  if (tier === 'school') return [...ORGANIZER_ORDER]
+  if (tier === 'faculty') return ['dept', 'level']
+  if (tier === 'dept') return ['level']
+  return []
+}
 
 function normCourse(code) {
   return String(code || '').trim().toUpperCase().replace(/\s+/g, ' ').replace(/^([A-Z]+)(\d+)$/, '$1 $2') || null
@@ -47,7 +57,10 @@ export async function GET(request) {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const points = await pointsOf(user.email)
-    const scope = organizerScope(user, points)
+    const slots = await getTierSlots()
+    const { holders } = await computeTierHolders(slots)
+    const myTier = tierOfUser(user, points, holders)
+    const scope = organizerScope(user, points, myTier)
     if (!scope) return NextResponse.json({ error: 'Organizers only — climb from Contributor/Reviewer by earning points, or ask an admin.' }, { status: 403 })
 
     const [coursesCol, curriculumCol, topicsCol, questionsCol, matsCol, readingsCol] = await Promise.all([
@@ -156,17 +169,21 @@ export async function GET(request) {
       tierLabel: TIER_LABEL[scope.tier],
       scopeLabel: scope.label,
       canAddCourse: scope.tier === 'faculty' || scope.tier === 'school',
+      manageable: manageableFor(scope.tier),
+      slots: ORGANIZER_ORDER.map(t => ({ tier: t, slots: slots[t], holders: holders[t]?.size || 0, min: STANDARD_MIN_SLOTS[t] })),
       myPoints: points,
       courses,
       people: people.map(p => {
         const email = String(p.email || '').toLowerCase()
         const contributions = liveBy[email] || 0
         const reviews = revCounts[email] || 0
+        const pts = contributions * POINTS_PER_MATERIAL + reviews * POINTS_PER_REVIEW
         return {
           email, name: p.name || '', role: p.role || 'student', admin: !!p.admin,
           department: p.department || '', level: p.level || '',
           contributions, reviews,
-          points: contributions * POINTS_PER_MATERIAL + reviews * POINTS_PER_REVIEW,
+          points: pts,
+          tier: tierOfUser(p, pts, holders),
         }
       }).sort((a, b) => b.points - a.points),
     })
@@ -180,12 +197,30 @@ export async function POST(request) {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const points = await pointsOf(user.email)
-    const scope = organizerScope(user, points)
+    const slotsNow = await getTierSlots()
+    const { holders } = await computeTierHolders(slotsNow)
+    const scope = organizerScope(user, points, tierOfUser(user, points, holders))
     if (!scope) return NextResponse.json({ error: 'Organizers only' }, { status: 403 })
     const me = String(user.email).toLowerCase()
     const now = new Date().toISOString()
     const body = await request.json().catch(() => ({}))
     const { action } = body || {}
+
+    // Slots: a tier may only make more room for tiers BELOW it (floors = standard minimums).
+    if (action === 'set-slots') {
+      const manageable = manageableFor(scope.tier)
+      const req = body.slots && typeof body.slots === 'object' ? body.slots : {}
+      const next = { ...slotsNow }
+      for (const t of Object.keys(req)) {
+        if (!ORGANIZER_ORDER.includes(t)) continue
+        if (!manageable.includes(t)) return NextResponse.json({ error: 'You can only set slots for levels below you' }, { status: 403 })
+        const n = Math.floor(Number(req[t]))
+        if (Number.isFinite(n)) next[t] = Math.max(STANDARD_MIN_SLOTS[t], Math.min(999, n))
+      }
+      const col = await getCollection('apex_config')
+      await col.updateOne({ _id: 'tier_slots' }, { $set: { slots: next, updatedBy: me, updatedAt: now } }, { upsert: true })
+      return NextResponse.json({ success: true, slots: next })
+    }
 
     const coursesCol = await getCollection('courses')
     const curriculumCol = await getCollection('curriculum_courses')

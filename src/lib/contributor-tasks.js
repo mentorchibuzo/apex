@@ -95,8 +95,10 @@ export function organizerTierOf(user, points = 0) {
 }
 
 // Course-code scope for an organizer tier. prefixes=null means everywhere.
-export function organizerScope(user, points = 0) {
-  const tier = organizerTierOf(user, points)
+// attainedTier (slot-filtered) overrides the points/role eligibility when
+// provided by callers that computed capacity.
+export function organizerScope(user, points = 0, attainedTier) {
+  const tier = attainedTier !== undefined ? attainedTier : organizerTierOf(user, points)
   if (!tier) return null
   const programme = programmeCodeOf(user?.department)
   const deptPrefixes = prefixesForProgramme(programme || '')
@@ -118,6 +120,103 @@ export function courseInScope(code, scope) {
     if (m && m[0] !== scope.digit) return false
   }
   return true
+}
+
+// --- tier slots ---------------------------------------------------------
+// Reviewers are unlimited (role-based). Organizer tiers above them have
+// capacity: STANDARD_MIN_SLOTS are guaranteed minimums; the tier above
+// may raise the cap for the tier below to make room. Eligibility is the
+// points/role bar (organizerTierOf); holders are the top-N eligible by
+// points within the cap (admins and explicitly role-assigned organizers
+// are guaranteed a seat regardless of cap).
+export const STANDARD_MIN_SLOTS = { level: 3, dept: 2, faculty: 1, school: 1 }
+
+export async function getTierSlots() {
+  const mins = { ...STANDARD_MIN_SLOTS }
+  try {
+    const col = await getCollection('apex_config')
+    const doc = await col.findOne({ _id: 'tier_slots' })
+    const raw = doc?.slots || {}
+    for (const t of ORGANIZER_ORDER) {
+      const n = Math.floor(Number(raw[t]))
+      if (Number.isFinite(n) && n > 0) mins[t] = Math.max(n, STANDARD_MIN_SLOTS[t])
+    }
+  } catch {}
+  return mins
+}
+
+const ROLE_TIER = { level_organizer: 'level', dept_organizer: 'dept', faculty_organizer: 'faculty', school_organizer: 'school' }
+
+export async function computeTierHolders(slotsIn) {
+  const slots = slotsIn || await getTierSlots()
+  const holders = { level: new Set(), dept: new Set(), faculty: new Set(), school: new Set() }
+  const pointsBy = {}
+  try {
+    const mats = await getCollection('user_materials')
+    const [liveRows, users] = await Promise.all([
+      mats.aggregate([
+        { $match: { isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } } },
+        { $group: { _id: ownerExpr(), n: { $sum: 1 } } },
+      ]).toArray().catch(() => []),
+      getCollection('users').then(cc => cc.find({ $or: [{ role: { $in: ['editor', 'official', 'admin', 'level_organizer', 'dept_organizer', 'faculty_organizer', 'school_organizer'] } }, { admin: true }] })
+        .project({ email: 1, role: 1, admin: 1 }).limit(1000).toArray()).catch(() => []),
+    ])
+    for (const r of liveRows) {
+      const email = String(r._id || '').toLowerCase()
+      if (email) pointsBy[email] = (pointsBy[email] || 0) + r.n * POINTS_PER_MATERIAL
+    }
+    for (const name of ['questions', 'readings', 'user_materials']) {
+      const col = name === 'user_materials' ? mats : await getCollection(name).catch(() => null)
+      if (!col) continue
+      const agg = await col.aggregate([
+        { $match: { reviewedBy: { $ne: null }, status: { $ne: 'pending' } } },
+        { $group: { _id: '$reviewedBy', n: { $sum: 1 } } },
+      ]).toArray().catch(() => [])
+      for (const r of agg) {
+        const email = String(r._id || '').toLowerCase()
+        if (email) pointsBy[email] = (pointsBy[email] || 0) + r.n * POINTS_PER_REVIEW
+      }
+    }
+    const byEmail = {}
+    for (const u of users) byEmail[String(u.email || '').toLowerCase()] = u
+    const candidates = [...new Set([...Object.keys(pointsBy), ...Object.keys(byEmail)])]
+    for (const email of candidates) if (!(email in pointsBy)) pointsBy[email] = 0
+
+    for (const tier of ORGANIZER_ORDER) {
+      const ti = ORGANIZER_ORDER.indexOf(tier)
+      const eligible = candidates.filter(email => {
+        const u = byEmail[email]
+        if (u?.admin) return true
+        const rt = ROLE_TIER[u?.role]
+        if (rt && ORGANIZER_ORDER.indexOf(rt) >= ti) return true
+        return (pointsBy[email] || 0) >= ORGANIZER_THRESHOLDS[tier]
+      })
+      eligible.sort((a, b) => ((pointsBy[b] || 0) - (pointsBy[a] || 0)) || a.localeCompare(b))
+      const guaranteed = eligible.filter(email => {
+        const u = byEmail[email]
+        const rt = ROLE_TIER[u?.role]
+        return !!u?.admin || (!!rt && ORGANIZER_ORDER.indexOf(rt) >= ti)
+      })
+      const set = new Set(guaranteed)
+      for (const email of eligible) {
+        if (set.size >= slots[tier]) break
+        set.add(email)
+      }
+      holders[tier] = set
+    }
+  } catch {}
+  return { holders, pointsBy, slots }
+}
+
+// Highest organizer tier this user actually holds (capacity-filtered).
+// Falls back to eligibility when holders weren't computed.
+export function tierOfUser(user, points = 0, holders) {
+  if (!user) return null
+  if (user.admin) return 'school'
+  if (!holders) return organizerTierOf(user, points)
+  const email = String(user.email || '').toLowerCase()
+  for (const t of [...ORGANIZER_ORDER].reverse()) if (holders[t]?.has(email)) return t
+  return null
 }
 
 // --- topic matching -------------------------------------------------
