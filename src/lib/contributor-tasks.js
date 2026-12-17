@@ -95,6 +95,21 @@ function matchTopic(text, topicTitles, topicTokens) {
   return bestScore >= 0.35 ? best : null
 }
 
+// Curriculum titles are not always titles — some are whole paragraphs.
+// Labels use a short form (first clause, word-boundary cut at 64 chars);
+// the full title stays on the task for matching and deep links.
+export function shortTopicTitle(title) {
+  let t = String(title || '').replace(/\s+/g, ' ').trim()
+  const cut = t.split(/\s+[–—-]\s+|\s*[:;]\s*/)[0].trim()
+  if (cut.length >= 12) t = cut
+  if (t.length > 64) {
+    const words = t.slice(0, 64).split(' ')
+    words.pop()
+    t = words.join(' ') + '…'
+  }
+  return t
+}
+
 const PUBLIC_MATCH = { isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } }
 
 export async function generateTasks({ prefixes = null } = {}) {
@@ -184,23 +199,24 @@ export async function generateTasks({ prefixes = null } = {}) {
       topics: titles.length,
     }
     const push = (type, label, detail, points, topicTitle, deficit) =>
-      tasks.push({ key: `${type}:${code}:${topicTitle || ''}`, type, label, detail, points, topicTitle: topicTitle || null, deficit, ...base })
+      tasks.push({ key: `${type}:${code}:${topicTitle || ''}`, type, label, detail, points, topicTitle: topicTitle || null, topicShort: topicTitle ? shortTopicTitle(topicTitle) : null, deficit, ...base })
 
     for (const topicTitle of titles) {
+      const short = shortTopicTitle(topicTitle)
       const qs = qByTopic[code]?.[topicTitle] || 0
       const pdfs = matByTopic[code]?.[topicTitle]?.pdf || 0
       const videos = matByTopic[code]?.[topicTitle]?.video || 0
       const notes = readByTopic[code]?.[topicTitle] || 0
       let deficit = 0
-      if (qs === 0) { push('past_questions', `Add past questions on “${topicTitle}”`, `${code} · no past questions for this topic yet`, 20, topicTitle, ++deficit) }
+      if (qs === 0) { push('past_questions', `Add past questions on “${short}”`, `${code} · no past questions for this topic yet`, 20, topicTitle, ++deficit) }
       if (pdfs === 0 && notes === 0) {
-        push('missing_resources', `Upload material for “${topicTitle}”`, `${code} · no PDF or notes for this topic yet`, 25, topicTitle, ++deficit)
+        push('missing_resources', `Upload material for “${short}”`, `${code} · no PDF or notes for this topic yet`, 25, topicTitle, ++deficit)
       } else if (pdfs === 0) {
-        push('missing_resources', `Upload a PDF for “${topicTitle}”`, `${code} · notes exist, no PDF yet`, 20, topicTitle, ++deficit)
+        push('missing_resources', `Upload a PDF for “${short}”`, `${code} · notes exist, no PDF yet`, 20, topicTitle, ++deficit)
       } else if (notes === 0) {
-        push('topic_completion', `Write notes for “${topicTitle}”`, `${code} · PDF exists, no written notes yet`, 20, topicTitle, ++deficit)
+        push('topic_completion', `Write notes for “${short}”`, `${code} · PDF exists, no written notes yet`, 20, topicTitle, ++deficit)
       }
-      if (videos === 0) { push('video_resources', `Add a video for “${topicTitle}”`, `${code} · no video lesson for this topic yet`, 20, topicTitle, ++deficit) }
+      if (videos === 0) { push('video_resources', `Add a video for “${short}”`, `${code} · no video lesson for this topic yet`, 20, topicTitle, ++deficit) }
     }
 
     // Course-wide gaps stay course-level: audiobooks and verification.

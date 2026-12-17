@@ -264,9 +264,10 @@ export default function ContributorsPage() {
 
   const ctaHref = (task) => {
     if (task.type === 'verification') return `/${slugOf(task.courseCode)}`
-    const tab = { missing_resources: 'pdf', video_resources: 'video', audio_resources: 'audio', topic_completion: 'text' }[task.type]
-    const topicQ = task.topicTitle ? `topic=${encodeURIComponent(task.topicTitle)}&` : ''
-    return `/contribute/${slugOf(task.courseCode)}?${topicQ}${tab ? `tab=${tab}&` : ''}add=1&return=${encodeURIComponent('/contributors')}`
+    const params = new URLSearchParams({ type: task.type, course: task.courseCode, points: String(task.points || '') })
+    if (task.topicTitle) params.set('topic', task.topicTitle)
+    if (task.topicShort) params.set('topicShort', task.topicShort)
+    return `/contributors/start?${params.toString()}`
   }
 
   const pillBtn = 'flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60'
