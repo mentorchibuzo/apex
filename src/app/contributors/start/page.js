@@ -25,7 +25,7 @@ import AutoTextarea from '@/components/AutoTextarea'
 const META = {
   video_resources: { icon: PlayCircle, headline: 'Add a video', sub: 'Paste a YouTube link — the preview updates instantly. One focused video for this topic is enough.' },
   audio_resources: { icon: Headphones, headline: 'Add audio', sub: 'Paste an audio link or upload a file. Short chapter audio works best.' },
-  missing_resources: { icon: FileText, headline: 'Upload material', sub: 'Paste a PDF link or upload a file for this topic.' },
+  missing_resources: { icon: FileText, headline: 'Upload a PDF', sub: 'Paste a PDF link or upload a PDF file for this topic. For written notes, take the “Write notes” task instead.' },
   topic_completion: { icon: NotebookPen, headline: 'Write the notes', sub: 'Open the editor, write the note, done — it joins the course bank after review.' },
   past_questions: { icon: ClipboardList, headline: 'Add a past question', sub: 'Write one exam-style question with options and the correct answer.' },
   verification: { icon: CheckCircle2, headline: 'Verify materials', sub: 'Check the course materials and confirm what is accurate.' },

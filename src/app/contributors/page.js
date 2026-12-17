@@ -16,7 +16,7 @@ import {
 import { getUser, getToken, setUser } from '@/lib/auth'
 
 const TASK_META = {
-  missing_resources: { label: 'Needs resources', icon: FileText, tint: 'bg-sky-500/10 text-sky-600' },
+  missing_resources: { label: 'Needs a PDF', icon: FileText, tint: 'bg-sky-500/10 text-sky-600' },
   past_questions: { label: 'Past questions', icon: ClipboardList, tint: 'bg-violet-500/10 text-violet-600' },
   video_resources: { label: 'Video lessons', icon: PlayCircle, tint: 'bg-rose-500/10 text-rose-600' },
   audio_resources: { label: 'Audiobooks', icon: Headphones, tint: 'bg-emerald-500/10 text-emerald-600' },

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { getUser, getToken, isViewingAsEditor, setUser } from '@/lib/auth'
 import AutoTextarea from '@/components/AutoTextarea'
+import RichTextEditor from '@/components/RichTextEditor'
 
 const labelCls = 'mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground'
 const inputCls = 'w-full rounded-full border border-transparent bg-muted/70 px-4 py-3 text-sm font-medium outline-none transition-all placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-primary/40 focus:bg-card'
@@ -316,17 +317,17 @@ export default function ReviewPage() {
                       <input value={draft.courseCode} onChange={e => set({ courseCode: e.target.value })} className={inputCls} />
                     </div>
                   </div>
-                  <div>
-                    <label className={labelCls}>Link</label>
-                    <div className="flex gap-2">
-                      <input value={draft.url} onChange={e => set({ url: e.target.value })} inputMode="url" className={inputCls + ' min-w-0 flex-1'} />
-                      {/^https?:\/\//.test(draft.url) && (
-                        <a href={draft.url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-extrabold transition-colors hover:bg-muted">
-                          <ExternalLink className="size-3.5" /> Open
-                        </a>
-                      )}
-                    </div>
+                <div>
+                  <label className={labelCls}>{kindMeta(selected).label} link</label>
+                  <div className="flex gap-2">
+                    <input value={draft.url} onChange={e => set({ url: e.target.value })} inputMode="url" className={inputCls + ' min-w-0 flex-1'} />
+                    {/^https?:\/\//.test(draft.url) && (
+                      <a href={draft.url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-extrabold transition-colors hover:bg-muted">
+                        <ExternalLink className="size-3.5" /> {selected.kind === 'pdf' ? 'Open PDF' : selected.kind === 'video' ? 'Watch' : selected.kind === 'audio' ? 'Listen' : 'Open'}
+                      </a>
+                    )}
                   </div>
+                </div>
                 </div>
               </>
             )}
@@ -383,7 +384,7 @@ export default function ReviewPage() {
                 </div>
                 <div>
                   <label className={labelCls}>Content</label>
-                  <AutoTextarea value={draft.content} onChange={e => set({ content: e.target.value })} minRows={8} className={areaCls + ' overflow-hidden font-mono text-[13px] leading-relaxed'} />
+                  <RichTextEditor tall toolbar="bottom" value={draft.content} onChange={v => set({ content: v })} placeholder="Edit the note…" />
                 </div>
               </div>
             )}

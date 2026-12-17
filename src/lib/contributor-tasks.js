@@ -7,7 +7,7 @@ import { getCollection } from '@/lib/db'
 // where the gap is genuinely course-wide (audiobooks, verification).
 // Nothing here is invented — every count is live.
 export const TASK_TYPES = {
-  missing_resources: { label: 'Missing resources', tab: 'pdf' },
+  missing_resources: { label: 'PDF needed', tab: 'pdf' },
   past_questions: { label: 'Past questions', tab: null },
   video_resources: { label: 'Video lessons', tab: 'video' },
   audio_resources: { label: 'Audiobooks', tab: 'audio' },
@@ -214,7 +214,7 @@ export async function generateTasks({ prefixes = null } = {}) {
       let deficit = 0
       if (qs === 0) { push('past_questions', `Add past questions on “${short}”`, `${code} · no past questions for this topic yet`, 20, topicTitle, ++deficit) }
       if (pdfs === 0 && notes === 0) {
-        push('missing_resources', `Upload material for “${short}”`, `${code} · no PDF or notes for this topic yet`, 25, topicTitle, ++deficit)
+        push('missing_resources', `Add a PDF for “${short}”`, `${code} · no PDF or notes for this topic yet`, 25, topicTitle, ++deficit)
       } else if (pdfs === 0) {
         push('missing_resources', `Upload a PDF for “${short}”`, `${code} · notes exist, no PDF yet`, 20, topicTitle, ++deficit)
       } else if (notes === 0) {
