@@ -32,7 +32,7 @@ export default function NavBar({ active }) {
   }
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:inset-y-0 sm:right-auto sm:left-0 sm:w-20 sm:border-t-0 sm:border-r">
+    <nav className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:inset-y-0 sm:right-auto sm:left-0 sm:w-20 sm:border-t-0 sm:border-r sm:pb-0">
       {/* Upload progress: thin blue line riding directly on top of the nav. No text. */}
       {!!uploads.length && (
         <div className="pointer-events-none absolute inset-x-0 top-0 -translate-y-full">

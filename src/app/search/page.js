@@ -454,9 +454,10 @@ function SearchPageInner() {
             icon={Search}
             tint="bg-sky-500/15 text-sky-600"
             title="Nothing here yet"
-            action={
+            action={<>
+              <Link href="/contributors" className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">Upload for my courses</Link>
               <button onClick={() => setScopeMode('all')} className="rounded-xl border px-4 py-2 text-xs font-bold">Browse everything</button>
-            }
+            </>}
           />
         ) : (
           <EmptyState

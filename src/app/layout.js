@@ -21,7 +21,11 @@ export const viewport = {
   // Let the keyboard shrink the layout viewport so fixed UI (editor rail,
   // sheets) rides above it instead of hiding underneath.
   interactiveWidget: 'resizes-content',
-  themeColor: '#130f40',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#1c1c1c' },
+  ],
+  viewportFit: 'cover',
 };
 
 export const metadata = {  metadataBase: new URL(getBaseUrl()),
@@ -44,7 +48,7 @@ export const metadata = {  metadataBase: new URL(getBaseUrl()),
     'apple-mobile-web-app-capable': 'yes',
     'apple-mobile-web-app-status-bar-style': 'black-translucent',
     'mobile-web-app-capable': 'yes',
-    'msapplication-TileColor': '#130f40',
+    'msapplication-TileColor': '#1c1c1c',
     'application-name': 'Apex',
   },
 };
@@ -63,10 +67,9 @@ export default function RootLayout({ children }) {
         <link rel="apple-touch-icon" sizes="500x500" href="/black-logo.png" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="theme-color" content="#130f40" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="application-name" content="Apex" />
-        <meta name="msapplication-TileColor" content="#130f40" />
+        <meta name="msapplication-TileColor" content="#1c1c1c" />
         <meta name="msapplication-tap-highlight" content="no" />
         <meta name="apple-mobile-web-app-title" content="Apex" />
       </head>

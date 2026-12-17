@@ -17,10 +17,6 @@ import AutoTextarea from '@/components/AutoTextarea'
 
 const LETTERS = ['a', 'b', 'c', 'd']
 
-// Localhost-only: when the AI bulk-parse endpoint can't respond (no
-// OPENROUTER_API_KEY locally), fake a structured response so the preview
-// flow can be exercised end-to-end. Never active in production builds.
-const IS_DEV = process.env.NODE_ENV === 'development'
 
 function authHeaders() {
   const t = getToken()
@@ -95,68 +91,6 @@ function buildPayload(it, courseCode, topic) {
   }
 }
 
-// Naive local structure of pasted text (dev fallback only): blank-line
-// blocks, A.–D. options, "Answer:" / "Explanation:" lines.
-function localParseText(raw) {
-  const blocks = String(raw || '').split(/\n\s*\n/).map(s => s.trim()).filter(Boolean)
-  const out = []
-  blocks.forEach((block, bi) => {
-    const options = ['', '', '', '']
-    const qLines = []
-    let correctIdx = -1
-    let answerRaw = ''
-    const explLines = []
-    for (const rawLine of block.split('\n')) {
-      const line = rawLine.trim()
-      if (!line) continue
-      const opt = line.match(/^([A-Da-d])[\.\)]\s+(.*)$/)
-      const ans = line.match(/^answer[:\s]+(.*)$/i)
-      const expl = line.match(/^explanation[:\s]+(.*)$/i)
-      if (opt) { options[LETTERS.indexOf(opt[1].toLowerCase())] = opt[2].trim(); continue }
-      if (ans) { answerRaw = ans[1].trim(); continue }
-      if (expl) { explLines.push(expl[1].trim()); continue }
-      qLines.push(line.replace(/^\d+[\.\)]\s*/, ''))
-    }
-    const question = qLines.join(' ').trim()
-    if (question.length < 10) return
-    if (answerRaw) {
-      const letterIdx = LETTERS.indexOf(answerRaw.toLowerCase().slice(0, 1))
-      if (letterIdx >= 0 && (answerRaw.length === 1 || /^[A-Da-d][\s\.\):,-]/.test(answerRaw) || (options[letterIdx] && answerRaw.toLowerCase().startsWith(options[letterIdx].toLowerCase())))) correctIdx = letterIdx
-      if (correctIdx < 0) {
-        const hit = options.findIndex(o => o && answerRaw.toLowerCase().startsWith(o.toLowerCase()))
-        if (hit >= 0) correctIdx = hit
-      }
-    }
-    const explanation = explLines.join(' ').trim()
-    const filled = options.filter(o => o.trim()).length
-    if (filled >= 2) {
-      out.push({ id: `dev-${Date.now()}-${bi}`, questionType: 'sba', question, options, correctIdx, blankText: '', explanation, needsReview: correctIdx < 0 })
-    } else if (/_{2,}/.test(question)) {
-      const paren = (question.match(/\(([^)]+)\)\s*$/) || [])[1]?.trim()
-      const blanks = (paren || answerRaw || '').split(',').map(s => s.trim()).filter(Boolean)
-      if (blanks.length) out.push({ id: `dev-${Date.now()}-${bi}`, questionType: 'fib', question, options, correctIdx: -1, blankText: blanks.join(', '), explanation, needsReview: false })
-    }
-  })
-  return out
-}
-
-// Last-resort dev samples when the pasted text has no parseable structure,
-// so the preview layout is still visible locally.
-function cannedItems(topic) {
-  const t = topic || 'this topic'
-  const mk = (questionType, question, options, correctIdx, blankText) => ({
-    id: `sample-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    questionType, question, options, correctIdx, blankText,
-    explanation: 'Sample question generated locally for layout testing.',
-    needsReview: false,
-  })
-  return [
-    mk('sba', `Which of the following best defines ${t}?`, ['A field concerned only with computer hardware', 'A field that builds machines capable of intelligent behaviour', 'A branch of mathematics with no practical use', 'The study of electricity in the human body'], 1, ''),
-    mk('sba', `Which technique allows a machine to learn patterns directly from data in ${t}?`, ['Hand-coding every rule by hand', 'Store-and-forward telegraphy', 'Machine learning from examples', 'Manual sorting of punch cards'], 2, ''),
-    mk('fib', `In ${t}, systems that perceive their environment and act on it are called ____ agents.`, ['', '', '', ''], -1, 'intelligent'),
-  ]
-}
-
 export default function BulkPage() {
   return (
     <Suspense fallback={<div className="flex min-h-dvh items-center justify-center pb-24"><p className="text-sm text-muted-foreground">Opening bulk upload…</p></div>}>
@@ -191,7 +125,6 @@ function BulkInner() {
   const [progress, setProgress] = useState(null)
   const [submittedCount, setSubmittedCount] = useState(0)
   const [itemErrors, setItemErrors] = useState({})
-  const [devFake, setDevFake] = useState(false)
   const [draftNote, setDraftNote] = useState(false)
 
   useEffect(() => {
@@ -213,7 +146,6 @@ function BulkInner() {
           setItems(saved.items)
           setStage('preview')
         }
-        if (saved.devFake) setDevFake(true)
         setDraftNote(true)
       }
     } catch {}
@@ -231,9 +163,9 @@ function BulkInner() {
     if (!ready || stage === 'done' || stage === 'processing') return
     try {
       if (!text.trim() && !items.length) { localStorage.removeItem(draftKey); return }
-      localStorage.setItem(draftKey, JSON.stringify({ text, items, courseVal, topicVal, devFake, savedAt: Date.now() }))
+      localStorage.setItem(draftKey, JSON.stringify({ text, items, courseVal, topicVal, savedAt: Date.now() }))
     } catch {}
-  }, [ready, stage, text, items, courseVal, topicVal, devFake, draftKey])
+  }, [ready, stage, text, items, courseVal, topicVal, draftKey])
 
   const allowed = !!user && (!!user.admin || ['editor', 'official', 'admin'].includes(user.role || ''))
   const courseCode = courseVal || presetCourse
@@ -279,22 +211,8 @@ function BulkInner() {
       setSkipped(d.skipped || 0)
       setTruncated(!!d.truncated)
       setItemErrors({})
-      setDevFake(false)
       setStage('preview')
     } catch (err) {
-      if (IS_DEV) {
-        // Localhost feel-check: AI down → fake a structured response from
-        // the pasted text (or samples) so the preview can be exercised.
-        const parsed = localParseText(text)
-        setItems(parsed.length ? parsed : cannedItems(topic))
-        setSkipped(0)
-        setTruncated(false)
-        setItemErrors({})
-        setDevFake(true)
-        setError('')
-        setStage('preview')
-        return
-      }
       setError(err.message)
       setStage('paste')
     }
@@ -323,8 +241,7 @@ function BulkInner() {
         await api('/api/contribute/questions', { method: 'POST', body: JSON.stringify(buildPayload(it, courseCode, topic)) })
         done++
       } catch {
-        if (IS_DEV) { done++; setDevFake(true) }
-        else failed.push(it)
+        failed.push(it)
       }
     }
     setProgress(null)
@@ -442,7 +359,6 @@ function BulkInner() {
             <p className="mt-2 max-w-[300px] text-sm leading-relaxed text-muted-foreground">
               Sent for admin review — they join the bank once approved, and your points land with them.
             </p>
-            {devFake && <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-400">Dev mode: submissions were faked locally — nothing was saved.</p>}
             <Link href="/contributors" style={ctaStyle} className={btnCls + ' max-w-xs'}>
               Back to contributors <ArrowRight className="size-[18px]" />
             </Link>
@@ -455,11 +371,6 @@ function BulkInner() {
               {skipped > 0 && <> {skipped} item{skipped === 1 ? '' : 's'} couldn't be structured and {skipped === 1 ? 'was' : 'were'} skipped.</>}
               {truncated && <> Very long papers are processed in batches — paste the rest after this round.</>}
             </p>
-            {devFake && (
-              <p className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                Dev preview — the AI parser isn’t available locally, so this structure is faked from your text.
-              </p>
-            )}
 
             <div className="mt-5 space-y-3">
               {items.map((it, idx) => (
