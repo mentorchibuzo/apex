@@ -28,7 +28,7 @@ export async function GET(request) {
       mats.countDocuments(mine).catch(() => 0),
       mats.countDocuments({ ...mine, ...PUBLIC_MATCH }).catch(() => 0),
       mats.find(mine).sort({ createdAt: -1 }).limit(8)
-        .project({ title: 1, fileName: 1, itemKind: 1, courseCode: 1, createdAt: 1, isPublic: 1, url: 1 })
+        .project({ title: 1, fileName: 1, itemKind: 1, courseCode: 1, createdAt: 1, isPublic: 1, url: 1, status: 1, reviewedAt: 1, topic: 1, thumb: 1 })
         .toArray().catch(() => []),
       getCollection('contributor_claims').then(cc => cc.find({ userEmail: email }).toArray()).catch(() => []),
       mats.find(mine).project({ createdAt: 1 }).toArray().catch(() => []),
@@ -67,7 +67,13 @@ export async function GET(request) {
         title: m.title || m.fileName || 'Untitled',
         itemKind: m.itemKind || 'file',
         courseCode: m.courseCode || null,
+        topic: m.topic || null,
+        thumb: m.thumb || null,
         createdAt: m.createdAt || null,
+        // Review state: 'pending' | 'approved' | 'rejected' | 'revoked'
+        // (older docs may have none → treated as approved when public).
+        status: m.status || null,
+        reviewedAt: m.reviewedAt || null,
         isPublic: m.isPublic !== false,
         url: m.url || null,
       })),

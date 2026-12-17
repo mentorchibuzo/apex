@@ -128,7 +128,7 @@ export default function NavWrapper() {
   // chrome — no global bar there. The plan index itself has no header of its
   // own, so it keeps the global one. Contributor task sub-pages (bulk/start)
   // likewise carry their own back row — a global bar would duplicate it.
-  const hideTop = pathname === '/groups' || pathname.startsWith('/groups/') || pathname.startsWith('/plan/') || pathname.startsWith('/courses/') || pathname === '/profile' || pathname.startsWith('/profile/') || pathname === '/read' || pathname === '/alex' || pathname.startsWith('/contributors/bulk') || pathname.startsWith('/contributors/start') || isCoursePath(pathname);
+  const hideTop = pathname === '/groups' || pathname.startsWith('/groups/') || pathname.startsWith('/plan/') || pathname.startsWith('/courses/') || pathname === '/profile' || pathname.startsWith('/profile/') || pathname === '/read' || pathname === '/alex' || pathname.startsWith('/contributors/bulk') || pathname.startsWith('/contributors/start') || pathname.startsWith('/contributors/history') || isCoursePath(pathname);
   // Inside a group detail/settings or a DM thread: no bottom tabs either (typer takes the room).
   const hideNav = /^\/groups\/[^/]+/.test(pathname || '') || (pathname || '').startsWith('/dm/') || pathname === '/read' || pathname === '/alex';
 

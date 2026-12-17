@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   PenLine, ArrowRight, CheckCircle2, ClipboardList, PlayCircle, Headphones,
-  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown,
+  NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, ChevronRight,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
 
@@ -29,6 +29,23 @@ function kindIcon(kind) {
   if (kind === 'audio') return { Icon: Headphones, tint: 'bg-emerald-500/10 text-emerald-600' }
   if (kind === 'pdf') return { Icon: FileText, tint: 'bg-sky-500/10 text-sky-600' }
   return { Icon: FileText, tint: 'bg-muted text-muted-foreground' }
+}
+
+// Review state of one of my contributions (mirrors the history page).
+function stateOf(r) {
+  if (r.status === 'pending') return 'pending'
+  if (r.status === 'rejected') return 'rejected'
+  if (r.status === 'revoked') return 'revoked'
+  if (r.isPublic === false) return 'private'
+  return 'live'
+}
+
+const STATE_CHIP = {
+  pending: { label: 'In review', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-400' },
+  live: { label: '+10 pts', cls: 'bg-amber-500/15 text-amber-600' },
+  rejected: { label: 'Rejected', cls: 'bg-red-500/10 text-red-600' },
+  revoked: { label: 'Removed', cls: 'bg-muted text-muted-foreground' },
+  private: { label: 'Private', cls: 'bg-muted text-muted-foreground' },
 }
 
 const slugOf = (code) => String(code || '').toLowerCase().replace(/\s+/g, '')
@@ -544,17 +561,17 @@ export default function ContributorsPage() {
             <div className="mt-3 divide-y divide-border rounded-2xl border bg-card">
               {(me?.recent || []).map(r => {
                 const { Icon, tint } = kindIcon(r.itemKind)
+                const chip = STATE_CHIP[stateOf(r)]
                 return (
-                  <div key={r.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <Link key={r.id} href={`/contributors/history/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/60">
                     <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${tint}`}><Icon className="size-4" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{r.title}</span>
-                      <span className="block text-[11px] text-muted-foreground">{r.courseCode || 'No course'} · {fmtDate(r.createdAt)}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">{r.courseCode || 'No course'}{r.topic ? ` · ${r.topic}` : ''} · {fmtDate(r.createdAt)}</span>
                     </span>
-                    {r.isPublic
-                      ? <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-extrabold text-amber-600">+10 pts</span>
-                      : <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">Private</span>}
-                  </div>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${chip.cls}`}>{chip.label}</span>
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
+                  </Link>
                 )
               })}
             </div>
