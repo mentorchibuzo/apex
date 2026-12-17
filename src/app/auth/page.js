@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Mail } from 'lucide-react';
-import { getUser, setUser, apiPutProfile } from '@/lib/auth';
+import { getUser, setUser, apiPutProfile, refreshStoredUser } from '@/lib/auth';
 import { DEPARTMENTS, LEVELS } from '@/lib/departments';
 import NIGERIAN_UNIVERSITIES from '@/lib/universities';
 import { reviewProfile } from '@/lib/profile-review';
@@ -52,12 +52,15 @@ export default function AuthPage() {
   const [wizSteps, setWizSteps] = useState([]);
   const [wizIdx, setWizIdx] = useState(0);
 
-  // Already signed in -> bounce home (admin pages clear stale sessions
-  // before sending users here, so a present token means a live one).
-  // Incomplete profiles are caught there by ProfileCompletePrompt.
+  // Already signed in -> heal the stored role/admin, then honor ?next
+  // (dumping to '/' here caused pass-through loops: gated page -> /auth
+  // -> home -> gated page...). No token: stay and show the form.
   useEffect(() => {
-    setNext(safeNext(new URLSearchParams(window.location.search).get('next')));
-    if (getUser()?.token) router.replace('/');
+    const nx = safeNext(new URLSearchParams(window.location.search).get('next'));
+    setNext(nx);
+    if (getUser()?.token) {
+      refreshStoredUser(true).then(() => router.replace(nx || '/'));
+    }
   }, [router]);
 
   async function signIn(e) {

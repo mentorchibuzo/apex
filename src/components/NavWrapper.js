@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import NavBar from '@/components/NavBar';
 import TopBar from '@/components/TopBar';
 import SideDrawer from '@/components/SideDrawer';
-import { getUser, getToken } from '@/lib/auth';
+import { getUser, getToken, refreshStoredUser } from '@/lib/auth';
 import { fetchJson, TTL } from '@/lib/fetch-json';
 
 const HIDDEN_ROUTES = ['/auth'];
@@ -91,6 +91,9 @@ export default function NavWrapper() {
 
   useEffect(() => {
     setUser(getUser());
+    // Keep the stored admin/role honest (throttled inside) so sync gates
+    // on admin/contributor pages don't bounce signed-in admins to /auth.
+    refreshStoredUser().catch(() => {});
   }, [pathname]);
 
   useEffect(() => {

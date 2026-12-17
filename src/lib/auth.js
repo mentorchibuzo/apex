@@ -99,3 +99,31 @@ export function isAdmin() {
   const user = getUser()
   return !!user?.admin
 }
+
+const REFRESH_KEY = 'apex_user_refreshed_at'
+
+// Reconcile the stored session's admin/role with the server — the stored
+// copy goes stale when roles change elsewhere (or sessions are restored
+// from an older shape), which makes every sync isAdmin()/role gate lie
+// and bounce admins to /auth in a loop. Throttled to 5 min unless forced;
+// never overrides the view-as-editor switch.
+export async function refreshStoredUser(force = false) {
+  const u = getUser()
+  if (!u?.token || isViewingAsEditor()) return u
+  try {
+    const last = Number(localStorage.getItem(REFRESH_KEY) || 0)
+    if (!force && Date.now() - last < 5 * 60 * 1000) return u
+  } catch {}
+  try {
+    const res = await fetch('/api/contributors/me', { headers: { Authorization: `Bearer ${u.token}` } })
+    if (!res.ok) return u
+    const d = await res.json().catch(() => ({}))
+    try { localStorage.setItem(REFRESH_KEY, String(Date.now())) } catch {}
+    if (d && (d.role !== undefined || d.admin !== undefined)) {
+      const fresh = { ...u, admin: !!d.admin, role: d.role || u.role }
+      setUser(fresh)
+      return fresh
+    }
+  } catch {}
+  return getUser()
+}
