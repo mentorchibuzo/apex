@@ -19,7 +19,7 @@ import { getUser, getToken, setUser } from '@/lib/auth'
 import { colorFor } from '@/lib/plan-colors'
 import { uploadFile } from '@/lib/uploads'
 import { ytThumb } from '@/lib/youtube'
-import RichTextEditor from '@/components/RichTextEditor'
+import FullNoteEditor from '@/components/FullNoteEditor'
 import AutoTextarea from '@/components/AutoTextarea'
 
 const META = {
@@ -242,6 +242,7 @@ function StartInner() {
         method: 'POST',
         body: JSON.stringify({ title: cleanTitle, courseCode: course || null, content: html, topic: topic || null }),
       })
+      try { localStorage.removeItem(`apex_note_draft:${course}:${topicShort}`) } catch {}
       const slug = course.toLowerCase().replace(/\s+/g, '')
       await addPointer({ kind: 'ref', name: cleanTitle, itemKind: 'notes', href: slug ? `/courses/${slug}/theory` : null, courseCode: course || null, topic: topic || null, subtitle: 'From contributions' })
       await finish()
@@ -417,14 +418,16 @@ function StartInner() {
                   <label className={labelCls}>Title</label>
                   <input value={noteTitle} onChange={e => setNoteTitle(e.target.value)} placeholder="Note title" className={inputCls} />
                 </div>
-                {editorOpen ? (
-                  <RichTextEditor tall toolbar="bottom" value={html} onChange={setHtml} placeholder="Write the note…" />
-                ) : (
-                  <button type="button" onClick={() => setEditorOpen(true)}
-                    className="flex w-full items-center justify-center gap-2 rounded-full border border-dashed py-4 text-sm font-extrabold text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground">
-                    <NotebookPen className="size-4" /> Open the editor
-                  </button>
+                <button type="button" onClick={() => setEditorOpen(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-full border border-dashed py-4 text-sm font-extrabold text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground">
+                  <NotebookPen className="size-4" /> {html.replace(/<[^>]+>/g, '').trim() ? 'Edit note (full screen)' : 'Open full-screen editor'}
+                </button>
+                {!!html.replace(/<[^>]+>/g, '').trim() && (
+                  <p className="line-clamp-3 rounded-2xl border bg-card p-3 text-sm leading-relaxed text-muted-foreground">{html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}</p>
                 )}
+                <FullNoteEditor open={editorOpen} onClose={() => setEditorOpen(false)}
+                  title={noteTitle} onTitle={setNoteTitle} html={html} onHtml={setHtml}
+                  draftKey={`apex_note_draft:${course}:${topicShort}`} hint={course ? `${course}${topicShort ? ` · ${topicShort}` : ''}` : ''} />
                 {!!error && <p className="text-xs font-semibold text-red-500">{error}</p>}
                 <button type="submit" disabled={busy || !noteTitle.trim() || !html.replace(/<[^>]+>/g, '').trim()} className={btnCls}>
                   {busy ? <Loader2 className="size-[18px] animate-spin" /> : <>Submit note <ArrowRight className="size-[18px]" /></>}

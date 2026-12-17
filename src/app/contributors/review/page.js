@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { getUser, getToken, isViewingAsEditor, setUser } from '@/lib/auth'
 import AutoTextarea from '@/components/AutoTextarea'
-import RichTextEditor from '@/components/RichTextEditor'
+import FullNoteEditor from '@/components/FullNoteEditor'
 
 const labelCls = 'mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground'
 const inputCls = 'w-full rounded-full border border-transparent bg-muted/70 px-4 py-3 text-sm font-medium outline-none transition-all placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-primary/40 focus:bg-card'
@@ -123,6 +123,7 @@ export default function ReviewPage() {
   const [draft, setDraft] = useState(null)
   const [origPatchJson, setOrigPatchJson] = useState('')
   const [showDecline, setShowDecline] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState('')
 
@@ -185,6 +186,7 @@ export default function ReviewPage() {
     setOrigPatchJson(JSON.stringify(patchFromDraft(item.collection, d)))
     setSelected(item)
     setShowDecline(false)
+    setNoteOpen(false)
     setReason('')
     setError('')
     setNotice('')
@@ -211,6 +213,7 @@ export default function ReviewPage() {
       if (action === 'reject') body.reason = reason.trim()
       else if (changed) body.patch = patchFromDraft(selected.collection, draft)
       const d = await api('/api/contributors/review', { method: 'POST', body: JSON.stringify(body) })
+      try { localStorage.removeItem(`apex_review_note:${selected.collection}:${selected.id}`) } catch {}
       const pts = d.pointsEarned ? ` · +${d.pointsEarned} pts` : ''
       setNotice(action === 'approve' ? `Approved ✓${pts}` : action === 'reject' ? `Declined — contributor notified${pts}` : 'Edits saved ✓')
       closeItem()
@@ -382,10 +385,17 @@ export default function ReviewPage() {
                   <label className={labelCls}>Title</label>
                   <input value={draft.title} onChange={e => set({ title: e.target.value })} className={inputCls} />
                 </div>
-                <div>
-                  <label className={labelCls}>Content</label>
-                  <RichTextEditor tall toolbar="bottom" value={draft.content} onChange={v => set({ content: v })} placeholder="Edit the note…" />
-                </div>
+                <button type="button" onClick={() => setNoteOpen(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-full border border-dashed py-4 text-sm font-extrabold text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground">
+                  <NotebookPen className="size-4" /> Edit note (full screen)
+                </button>
+                {!!draft.content.replace(/<[^>]+>/g, '').trim() && (
+                  <p className="line-clamp-3 rounded-2xl border bg-card p-3 text-sm leading-relaxed text-muted-foreground">{draft.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}</p>
+                )}
+                <FullNoteEditor open={noteOpen} onClose={() => setNoteOpen(false)}
+                  title={draft.title} onTitle={v => set({ title: v })} html={draft.content} onHtml={v => set({ content: v })}
+                  draftKey={`apex_review_note:${selected.collection}:${selected.id}`}
+                  hint={[selected.courseCode, selected.topic].filter(Boolean).join(' · ')} />
               </div>
             )}
 
