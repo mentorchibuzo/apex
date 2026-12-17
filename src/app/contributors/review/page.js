@@ -13,7 +13,7 @@ import {
   ArrowLeft, CheckCircle2, ClipboardList, ExternalLink, FileText, Headphones,
   Loader2, NotebookPen, PlayCircle, ShieldCheck, XCircle,
 } from 'lucide-react'
-import { getUser, getToken } from '@/lib/auth'
+import { getUser, getToken, isViewingAsEditor, setUser } from '@/lib/auth'
 import AutoTextarea from '@/components/AutoTextarea'
 
 const labelCls = 'mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground'
@@ -125,7 +125,7 @@ export default function ReviewPage() {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState('')
 
-  const isReviewerUser = !!user && (!!user.admin || ['official', 'admin'].includes(user.role || ''))
+  const [reviewerOk, setReviewerOk] = useState(false)
 
   useEffect(() => {
     const u = getUser()
@@ -135,8 +135,29 @@ export default function ReviewPage() {
       router.replace(`/auth?next=${encodeURIComponent('/contributors/review')}`)
       return
     }
-    if (u.admin || ['official', 'admin'].includes(u.role || '')) load()
-    else setLoading(false)
+    // The server is the source of truth for reviewer status: the stored
+    // user shape can be stale (profile saves, view-as-editor). /me says
+    // isReviewer authoritatively; heal the stored copy while we're here.
+    ;(async () => {
+      const viewingAsEditor = isViewingAsEditor()
+      try {
+        const d = await api('/api/contributors/me')
+        const ok = !!d.isReviewer && !viewingAsEditor
+        setReviewerOk(ok)
+        if (!viewingAsEditor) {
+          const cur = getUser()
+          if (cur) setUser({ ...cur, admin: !!d.admin, role: d.role || cur.role })
+        }
+        if (ok) await load()
+        else setLoading(false)
+      } catch {
+        const cur = getUser()
+        const ok = !viewingAsEditor && (!!cur?.admin || ['official', 'admin'].includes(cur?.role || ''))
+        setReviewerOk(ok)
+        if (ok) await load()
+        else setLoading(false)
+      }
+    })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router])
 
@@ -219,7 +240,7 @@ export default function ReviewPage() {
   if (!ready) return <div className={outer}><div className="page-enter mx-auto w-full max-w-2xl">{backRow}</div></div>
   if (!user) return null
 
-  if (!isReviewerUser) {
+  if (!loading && !reviewerOk) {
     return (
       <div className={outer}>
         <div className="page-enter mx-auto w-full max-w-2xl">
