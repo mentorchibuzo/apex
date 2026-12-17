@@ -1,3 +1,10 @@
+// Alex chat API — the hybrid tutor backend.
+// Pipeline: deterministic rule engine (quizzes, roadmaps, key dates,
+// answer checking; works with no model key) → OpenRouter tool-calling
+// agent grounded in the course bank → legacy marker parsing → helpful
+// fallback. Structured replies travel as validated `blocks`
+// (guided_step / roadmap / key_dates); every payload is sanitized
+// server-side before the client renders it.
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'

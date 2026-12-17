@@ -1,5 +1,7 @@
 'use client';
 
+// Generated-component registry for Alex replies. Only block types with a
+// matching server-side sanitizer (src/app/api/chat/route.js) render here.
 import { useMemo } from 'react';
 import { motion } from 'motion/react';
 import GuidedStep from './GuidedStep';

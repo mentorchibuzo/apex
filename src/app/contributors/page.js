@@ -1,5 +1,11 @@
 'use client'
 
+// Apex Contributors workspace: apply (auto-accepted during the pilot),
+// gap-generated tasks with claim/start/submit, an activity graph from
+// real uploads, and the points leaderboard. Tasks come from
+// /api/contributors/tasks; submissions flow through the existing
+// /contribute review pipeline.
+
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
