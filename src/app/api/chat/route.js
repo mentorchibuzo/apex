@@ -901,8 +901,23 @@ export async function POST(request) {
     if (QUIZ_INTENT.test(message) && !courseCode) {
       const coursesCol = await getCollection('courses')
       const all = await coursesCol.find({}).toArray()
-      const codes = all.map(c => c.code)
-      const q = await fetchQuestion(codes[Math.floor(Math.random() * codes.length)])
+      const codes = all.map(c => c.code).filter(Boolean)
+      // One random pick used to silently fall through to the canned
+      // help menu whenever that course had no questions. Try several
+      // courses before giving up — and then ASK instead of menu-dumping.
+      const shuffled = [...codes].sort(() => Math.random() - 0.5)
+      let q = null
+      for (const cd of shuffled.slice(0, 8)) {
+        q = await fetchQuestion(cd)
+        if (q) break
+      }
+      if (!q) {
+        const reply = codes.length
+          ? `I'd love to quiz you — which course? Try one of these:\n\n${codes.join(' · ')}\n\nSay *"Quiz me on ${codes[0]}"*.`
+          : `I'd love to quiz you, but no courses are in the bank yet.`
+        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+        return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+      }
       if (q) {
         const optionsList = Object.entries(q.options || {}).map(([k, v]) => `**${k.toUpperCase()}.** ${v}`).join('\n')
         session.lastQuiz = { correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
@@ -951,6 +966,92 @@ export async function POST(request) {
         }
       }
       // No course named or no bank data — fall through to the AI, which can ask.
+    }
+
+    // --- DETERMINISTIC EXPLAIN / TODOS / COURSES / TODAY ---
+    // These used to exist ONLY as LLM tools, so with no AI key configured
+    // (OPENROUTER_API_KEY / GROQ_API_KEY unset) they fell through to the
+    // canned help menu: chip taps like "Explain a topic" + "ok", typed
+    // "todos", "what courses...", "what do we have today" all got the
+    // same menu. Handle them from the bank directly, key or no key.
+    const done = (reply) => {
+      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+    }
+
+    // Todos: "add X to my todo" / "todos" / "show my todos"
+    const todoAddMatch = message.match(/\badd\s+(.+?)\s+to\s+(?:my\s+)?(?:todos?|to-do)\b/i)
+    if (todoAddMatch && user) {
+      const r = await handleTodoAction('add:' + todoAddMatch[1].trim(), user)
+      if (r) return done(r)
+    }
+    if (/\b(show|list|view|open|see)\b[^.]{0,24}\b(todos?|to-do)\b/i.test(message)
+      || /^\s*(my\s+)?(todos?|to-do)\s*[!.?]*\s*$/i.test(message)) {
+      if (!user) return done('Sign in first — your todos are saved to your account. Then tap the Todos button or ask me to add one.')
+      const r = await handleTodoAction('list', user)
+      return done(!r || r.startsWith("You don't have")
+        ? "You don't have any pending todos yet. Say *\"add revision notes to my todo\"* and I'll keep it here."
+        : `Your todos:\n${r}`)
+    }
+
+    // Course list
+    if (/\b(what courses|which courses|list courses|courses (are )?available|course list)\b/i.test(message)) {
+      const r = await toolCourses()
+      return done(`Here are the courses in Apex right now:\n\n${r.text}\n\nSay *"Quiz me on <code>"* or *"Explain <topic> in <code>"* to dive in.`)
+    }
+
+    // "What should I study / do today?"
+    if (/\b(what (should|do) i (study|do)|study today|what to study|what's today|what is today|what do we have|what.s next|help me study)\b/i.test(message)) {
+      if (!user) {
+        return done(`Here's a good plan: pick one course and do a quick timed quiz, or ask me to *"explain"* a topic you're stuck on. Sign in and I can also pull your progress and open todos into today's plan.`)
+      }
+      let prog = null
+      try { prog = JSON.parse((await toolProgress({ user })).text) } catch {}
+      const parts = []
+      if (prog?.totalCompletions) parts.push(`You've completed ${prog.totalCompletions} topic check-off${prog.totalCompletions === 1 ? '' : 's'} so far.`)
+      if (prog?.openTodos?.length) parts.push(`Open todos:\n${prog.openTodos.slice(0, 5).map((t, i) => `${i + 1}. ${t}`).join('\n')}`)
+      else parts.push(`No open todos — say *"add <task> to my todo"* and I'll track it.`)
+      parts.push(`My suggestion: knock out one open todo, then say *"quiz me"* for a timed question.`)
+      return done(parts.join('\n\n'))
+    }
+
+    // Explain: grounded in the bank (theory refs first, then readings)
+    const explainMatch = message.match(/\b(?:explain|teach(?:\s+me)?|tell\s+me\s+about|what\s+is|what's|learn\s+about|describe)\b\s*(.+)/i)
+    if (explainMatch) {
+      const eCourse = extractCourseCodeFromText(message)
+      let topic = explainMatch[1] || ''
+      topic = topic
+        .replace(/\b(?:in|for|of)\s+(?:[A-Z]{2,}\s*\d{2,4})\b.*$/i, '')
+        .replace(/\b[A-Z]{2,}\s*\d{2,4}\b/g, '')
+        .replace(/\b(please|a topic|this topic|that topic)\b/gi, ' ')
+        .replace(/\s+/g, ' ').trim().replace(/[?.!]+$/, '')
+      const stop = new Set(['the', 'and', 'for', 'with', 'what', 'does', 'mean', 'means', 'ok', 'okay', 'topic', 'topics', 'this', 'that', 'please', 'about', 'explain', 'session', 'today'])
+      const toks = topic.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !stop.has(w))
+      if (!toks.length) {
+        return done(`Explain what exactly${name ? ', ' + name : ''}? Give me a topic — *"Explain photosynthesis"* — or pin it to a course: *"Explain CPU scheduling in CSC 308"*.`)
+      }
+      const rx = new RegExp(toks.map(escapeRegExp).join('|'), 'i')
+      const scope = eCourse ? { courseCode: eCourse } : {}
+      const [refs, readings] = await Promise.all([
+        getCollection('theory_references').then(c => c.find({ ...scope, $or: [{ question: rx }, { keywords: rx }, { mainConcepts: rx }] }).limit(3).toArray()).catch(() => []),
+        getCollection('readings').then(c => c.find({ ...scope, status: { $nin: ['pending', 'rejected', 'revoked'] }, $or: [{ title: rx }, { content: rx }] }).limit(2).toArray()).catch(() => []),
+      ])
+      const ref = refs.find(r => r.referenceAnswer) || refs[0]
+      if (ref) {
+        const answer = String(ref.referenceAnswer || '').replace(/\s+/g, ' ').trim().slice(0, 900)
+        const concepts = [...new Set((ref.mainConcepts || []).flatMap(c => String(c).split(/[,;]/).map(s => s.trim()).filter(Boolean)))].slice(0, 6)
+        const bits = [`**${(ref.question || topic).replace(/\?+$/, '')}**${ref.courseCode ? ` · ${ref.courseCode}` : ''} — from the Apex bank:`]
+        if (answer) bits.push(answer)
+        if (concepts.length) bits.push(`Key points:\n${concepts.map(c => `• ${c}`).join('\n')}`)
+        bits.push(ref.courseCode ? `Want to test it? Say *"Quiz me on ${ref.courseCode}"*.` : `Want a past question on this? Tell me the course code.`)
+        return done(bits.join('\n\n'))
+      }
+      const reading = readings[0]
+      if (reading) {
+        const excerpt = String(reading.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 800)
+        return done(`**${reading.title}**${reading.courseCode ? ` · ${reading.courseCode}` : ''} — here's what the bank says:\n\n${excerpt}\n\nWant the full chapter? Open ${reading.courseCode || 'the course'} → Text tab.`)
+      }
+      return done(`I couldn't find "${topic}" in the Apex bank yet${eCourse ? ` for ${eCourse}` : ''}. Try a course + topic — *"Explain <topic> in <code>"* — or say *"quiz me"* and we'll practice with past questions.`)
     }
 
     // --- AI-POWERED RESPONSE (real tools first, markers as fallback) ---
@@ -1090,15 +1191,32 @@ ${courseList}
       })
     }
 
-    // === FALLBACK ===
-    const greetings = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'sup', 'yo']
-    if (greetings.some(g => lower === g || lower.startsWith(g + ' ') || lower === g + '!')) {
-      const reply = `Hey${name ? ' ' + name : ''}! 👋 Ready to study?\n\n• *"Quiz me on citizenship"* — practice a topic\n• *"Explain electrostatics"* — learn a concept\n• *"Give me a PHY 102 question"* — specific practice\n• *"Create my semester roadmap"* — week-by-week plan\n• *"When do my exams start?"* — key dates calendar\n• *"Add buy textbooks to my todo"* — stay organized`
+    // === FALLBACK (no AI key / model failed) ===
+    // Short, conversational, ONE clarifying prompt — the old version
+    // dumped the same 6-item help menu for literally everything, which
+    // is why every message felt ignored.
+    const cleanLower = lower.replace(/[!.?\s]+$/, '')
+    const greetings = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'sup', 'yo', 'hiya']
+    if (greetings.some(g => cleanLower === g || cleanLower.startsWith(g + ' '))) {
+      const reply = `Hey${name ? ' ' + name : ''}! 👋 What are we working on — a timed quiz, an explanation, or your roadmap?`
+      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+    }
+    if (/\b(thank|thanks|bye|goodbye|great|nice|cool|perfect|awesome)\b/.test(cleanLower) && cleanLower.length < 40) {
+      const bye = /\b(bye|goodbye)\b/.test(cleanLower)
+      const reply = bye
+        ? `Bye${name ? ' ' + name : ''}! 👋 Come back when you're ready to study.`
+        : `Anytime${name ? ', ' + name : ''}! 👍 Want another question, or shall we look at your roadmap?`
+      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+    }
+    if (/^(ok|okay|k|yep|yes|yeah|sure|alright)$/.test(cleanLower)) {
+      const reply = `👍 Got it. Tell me a course or topic — *"Quiz me on GSS 112"* or *"Explain photosynthesis"* — and we're off.`
       if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
 
-    const reply = `I'm here to help! Try:\n\n📝 **Practice** — *"Quiz me on GSS 112"*\n📖 **Explain** — *"Explain citizenship"*\n🗺️ **Roadmap** — *"Create a roadmap for this semester"*\n🗓️ **Key dates** — *"When do my exams start?"*\n📋 **Todos** — *"Add review notes to my todo"*\n📚 **Courses** — *"What courses are available?"*`
+    const reply = `I didn't quite catch that${name ? ', ' + name : ''}. What do you want to work on — a past question (*"quiz me on GSS 112"*), an explanation (*"explain citizenship"*), your roadmap, or your todos?`
     if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
     return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
   } catch (error) {
