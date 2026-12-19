@@ -3,7 +3,7 @@ const GROQ_BASE = 'https://api.groq.com/openai/v1'
 
 // Tool-capable text model. (The previous default, gemini-2.5-flash-image,
 // is an image model without tool support — wrong for grading/chat.)
-const DEFAULT_MODEL = 'google/gemini-2.5-flash-lite'
+const DEFAULT_MODEL = 'google/gemini-2.5-flash'
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
 
 // One AI config for the whole app: OpenRouter when its key is set,

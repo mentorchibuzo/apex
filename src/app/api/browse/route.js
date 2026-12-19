@@ -193,17 +193,20 @@ async function buildShelves({ vDocs, tDocs, rDocs, mDocs }, questionsCol, digit)
       })),
     ].slice(0, limit)
 
+    // Readings FIRST: the old order (theory → readings → uploads, then
+    // slice 12) starved the shelf of readings entirely once ≥12 theory
+    // entries existed at the level — books never reached the Books shelf.
     const text = [
-      ...pick(tDocs, idOf).map(t => ({
-        id: `t-${t._id}`, kind: 'text', title: titleOf(t.question),
-        subtitle: `${t.courseCode || ''} · Theory`, url: null,
-        courseCode: t.courseCode || null, concepts: t.mainConcepts || [], source: 'theory',
-      })),
       ...pick(rDocs.filter(r => !isPdfDoc(r)), idOf).map(r => ({
         id: `r-${r._id}`, kind: 'text', title: titleOf(r.title),
         subtitle: `${r.courseCode || ''} · Note`, url: null,
         courseCode: r.courseCode || null, content: r.content || '', source: 'reading',
         coverUrl: r.coverUrl || r.cover || null,
+      })),
+      ...pick(tDocs, idOf).map(t => ({
+        id: `t-${t._id}`, kind: 'text', title: titleOf(t.question),
+        subtitle: `${t.courseCode || ''} · Theory`, url: null,
+        courseCode: t.courseCode || null, concepts: t.mainConcepts || [], source: 'theory',
       })),
       ...pick(mDocs.filter(m => ['notes', 'image', 'file'].includes(m.itemKind)), idOf).map(m => ({
         id: `m-${m._id}`, kind: m.itemKind === 'image' ? 'image' : 'text',

@@ -832,6 +832,14 @@ async function queryAITools(cfg, messages, ctx) {
       convo.push({ role: 'tool', tool_call_id: tc.id, content: String(result.text || '').slice(0, 4000) })
     }
   }
+  // Tool-only rounds exhausted without prose: one plain-text pass so
+  // the student always gets an actual conversational reply.
+  if (!lastContent) {
+    try {
+      const t = await queryAI([...convo, { role: 'user', content: 'Now reply to the student in plain text: use what you found, keep the conversation going, and end with a natural next step or question.' }])
+      if (t) return { text: t, quizData, block: toolBlock }
+    } catch {}
+  }
   return { text: lastContent || 'Done — what next?', quizData, block: toolBlock }
 }
 
@@ -861,15 +869,16 @@ export async function POST(request) {
       if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
-    if (answerMatch) {
-      const reply = "I'd love to check your answer! Ask me for a question first like *'Quiz me on PHY 102'*";
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
-      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
-    }
+    // (No active quiz → answer-shaped phrasing falls through to the
+    // model so normal conversation containing "I think..." isn't canned.)
 
-    // --- DIRECT QUESTION FETCH (keyword shortcut) ---
+    // --- DIRECT QUESTION FETCH (explicit quiz intent only) ---
+    // Word-boundary intent phrases — bare substrings like 'give'/'ask'/
+    // 'test' hijacked ordinary sentences ("explain this task...") into
+    // canned quizzes and made Alex feel like a terminal, not a tutor.
+    const QUIZ_INTENT = /\b(quiz|test me|give me a question|ask me a question|random question|practice question|question please)\b/i
     const courseCode = normalizeCourse(message) || extractCourseCodeFromText(message)
-    if (courseCode && (lower.includes('question') || lower.includes('quiz') || lower.includes('give') || lower.includes('random') || lower.includes('practice') || lower.includes('test') || lower.includes('ask'))) {
+    if (courseCode && QUIZ_INTENT.test(message)) {
       const q = await fetchQuestion(courseCode)
       if (!q) {
         const coursesCol = await getCollection('courses')
@@ -889,7 +898,7 @@ export async function POST(request) {
       })
     }
 
-    if ((lower.includes('quiz') || lower.includes('test me') || lower.includes('practice') || lower.includes('ask me') || lower.includes('question')) && !courseCode) {
+    if (QUIZ_INTENT.test(message) && !courseCode) {
       const coursesCol = await getCollection('courses')
       const all = await coursesCol.find({}).toArray()
       const codes = all.map(c => c.code)
@@ -974,7 +983,7 @@ export async function POST(request) {
 **How to act:** converse first — answer the actual question in friendly text; tools fetch facts FOR your reply, they never replace talking. If they just want to chat or ask "explain X", just talk: explain fully, in your own words, with an example or analogy. Know their courses first (get_my_courses) when the course is unclear. When they ask to learn something from the bank, call get_topic_content (and search_library if the bank lacks it) then teach from the results — grounding in real content, explained in your own words. When they want practice, pull bank questions (browse_questions) or run a timed one (fetch_quiz_question). When they ask what to study or what's likely, use get_my_progress + predict_questions. When they say keep/save/store a lesson, plan or deck, persist it with save_generated and confirm; pull it back later with list/get_generated_content. Present quiz answers with options; the app opens the timer quiz automatically.
 
 **Personality:** Warm, encouraging, knowledgeable — a real tutor having a real conversation. Use occasional emojis. Call the student ${name || 'friend'}. Match length to the question: short for quick facts, THOROUGH for concepts (step-by-step explanation, a concrete example or analogy, then a quick check question). Never hide behind a widget or a bare answer when they asked to learn something.
-**Rules:** NEVER invent quiz questions or bank facts. If a tool finds nothing, say so and teach from your own knowledge, flagged as general help. When you see a message starting with "/answered", the student just answered a modal quiz — give quick feedback, encouragement, and offer another on the same topic. Keep replies text-only — no fenced code blocks unless showing real code examples. Stay present in THIS conversation: refer back accurately to what the student said earlier here, follow topic switches cleanly instead of dragging old topics back in, never repeat greetings or re-introduce yourself mid-chat, and if you're unsure what they mean, ask one clarifying question rather than guessing.
+**Rules:** NEVER invent quiz questions or bank facts. If a tool finds nothing, say so and teach from your own knowledge, flagged as general help. When you see a message starting with "/answered", the student just answered a modal quiz — give quick feedback, encouragement, and offer another on the same topic. Keep replies text-only — no fenced code blocks unless showing real code examples. Stay present in THIS conversation: refer back accurately to what the student said earlier here, follow topic switches cleanly instead of dragging old topics back in, never repeat greetings or re-introduce yourself mid-chat, and if you're unsure what they mean, ask one clarifying question rather than guessing. Answer the student's actual message first — quizzes and widgets exist for explicit practice requests; explanations and conversation stay conversational.
 
 **ROADMAP COMPONENT:** when the student asks for a roadmap / semester plan / study plan, append one fenced block: \`\`\`apex [{"type":"roadmap","title":"...","summary":"12 weeks · N courses · M topics","courses":[{"code":"COS 201","title":"...","color":"#1a5276"}],"weeks":[{"week":1,"label":"Week 1","phase":"Build foundations","items":[{"course":"COS 201","topic":"...","color":"#1a5276"}]}]}] \`\`\` — spread their real topics (from get_my_courses/get_topic_content) evenly over 12 weeks, milestone weeks 4/8/12. The app renders it as a clean timeline component, not text.
 
@@ -1001,7 +1010,13 @@ Rules: max 1 guided_step per reply, with your teaching around it in normal text 
       try {
         const r = await queryAITools(aiCfg, aiMessages, toolCtx)
         if (r.text) { finalText = r.text; quizData = r.quizData; toolBlock = r.block || null }
-      } catch {}
+      } catch (e) {
+        // Never swallow model failures silently — they present to the
+        // student as a dumb keyword bot falling back to canned text.
+        console.error('[alex] tools path failed, falling back:', e?.message || e)
+      }
+    } else {
+      console.error('[alex] NO AI KEY configured (OPENROUTER_API_KEY / GROQ_API_KEY) — replies will be canned fallbacks')
     }
 
     if (!finalText) {
@@ -1032,7 +1047,7 @@ ${courseList}
 - **When you see a message starting with "/answered"**, it means the student just answered a quiz question in the modal. Give them quick feedback, encouragement, and ask if they want another question on the same topic.`
 
       let aiReply = null
-      try { aiReply = await queryAI([{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: message.trim() }]) } catch {}
+      try { aiReply = await queryAI([{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: message.trim() }]) } catch (e) { console.error('[alex] legacy model call failed:', e?.message || e) }
 
       if (aiReply) {
         finalText = aiReply
