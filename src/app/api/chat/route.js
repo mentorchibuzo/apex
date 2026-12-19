@@ -71,7 +71,7 @@ async function queryAI(messages) {
   } catch { return null } finally { clearTimeout(timer) }
 }
 
-async function loadHistory(email, sessionId = null) {
+async function loadHistory(email, sessionId = null, limit = 30) {
   const col = await getCollection('chat_messages')
   const filter = { userEmail: email }
   if (sessionId === 'legacy') {
@@ -79,7 +79,7 @@ async function loadHistory(email, sessionId = null) {
   } else if (sessionId) {
     filter.sessionId = sessionId
   }
-  return col.find(filter).sort({ createdAt: -1 }).limit(30).toArray()
+  return col.find(filter).sort({ createdAt: -1 }).limit(limit).toArray()
 }
 
 async function saveMessage(email, role, text, sessionId = null) {
@@ -1302,37 +1302,75 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url)
     const col = await getCollection('chat_messages')
 
-    // Session list for the history panel: ?sessions=1
+    // Session list for the history sidebar: ?sessions=1
+    // Two aggregations total (no per-chat queries): recency/count per
+    // session + first user message per session as the default title.
+    // Student-renamed titles live in chat_sessions and win over both.
     if (searchParams.get('sessions') === '1') {
-      const groups = await col.aggregate([
-        { $match: { userEmail: user.email } },
-        { $group: { _id: '$sessionId', updatedAt: { $max: '$createdAt' }, count: { $sum: 1 } } },
-        { $sort: { updatedAt: -1 } },
-        { $limit: 30 },
-      ]).toArray().catch(() => [])
-      const sessions = []
-      for (const g of groups) {
+      const [groups, firsts, titleDocs] = await Promise.all([
+        col.aggregate([
+          { $match: { userEmail: user.email } },
+          { $group: { _id: '$sessionId', updatedAt: { $max: '$createdAt' }, count: { $sum: 1 } } },
+          { $sort: { updatedAt: -1 } },
+          { $limit: 50 },
+        ]).toArray().catch(() => []),
+        col.aggregate([
+          { $match: { userEmail: user.email, role: 'user' } },
+          { $sort: { createdAt: 1 } },
+          { $group: { _id: '$sessionId', text: { $first: '$text' } } },
+        ]).toArray().catch(() => []),
+        getCollection('chat_sessions')
+          .then(c => c.find({ userEmail: user.email }).toArray())
+          .catch(() => []),
+      ])
+      const firstById = new Map(firsts.map(f => [f._id || 'legacy', f.text]))
+      const titleById = new Map(titleDocs.map(t => [t.sessionId, t.title]))
+      const sessions = groups.map(g => {
         const sid = g._id || 'legacy'
-        const filter = sid === 'legacy'
-          ? { userEmail: user.email, $or: [{ sessionId: { $exists: false } }, { sessionId: null }] }
-          : { userEmail: user.email, sessionId: sid }
-        const first = await col.find({ ...filter, role: 'user' }).sort({ createdAt: 1 }).limit(1).toArray().catch(() => [])
-        sessions.push({
+        const fallback = sid === 'legacy'
+          ? 'Earlier chats'
+          : String(firstById.get(sid) || 'New chat').replace(/\s+/g, ' ').trim().slice(0, 80) || 'New chat'
+        return {
           id: sid,
-          title: sid === 'legacy' ? 'Earlier chats' : String(first[0]?.text || 'New chat').replace(/\s+/g, ' ').trim().slice(0, 60) || 'New chat',
+          title: titleById.get(sid) || fallback,
+          customTitle: !!titleById.get(sid),
           updatedAt: g.updatedAt,
           count: g.count,
-        })
-      }
+        }
+      })
       return NextResponse.json({ sessions })
     }
 
     const sessionId = searchParams.get('sessionId') || null
-    const raw = await loadHistory(user.email, sessionId)
+    // Full conversation for display (AI context still slices to last 20)
+    const raw = await loadHistory(user.email, sessionId, 200)
     const messages = raw.reverse().map(m => ({ role: m.role, text: m.text }))
     return NextResponse.json({ messages })
   } catch {
     return NextResponse.json({ messages: [] })
+  }
+}
+
+// PATCH { sessionId, title } — rename a conversation (sidebar).
+export async function PATCH(request) {
+  try {
+    const user = await getUserFromToken(request)
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const body = await request.json().catch(() => ({}))
+    const sid = String(body.sessionId || '').slice(0, 80)
+    const title = String(body.title || '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    if (!sid || sid === 'legacy' || !title) {
+      return NextResponse.json({ error: 'sessionId and title required' }, { status: 400 })
+    }
+    const col = await getCollection('chat_sessions')
+    await col.updateOne(
+      { userEmail: user.email, sessionId: sid },
+      { $set: { userEmail: user.email, sessionId: sid, title, updatedAt: new Date().toISOString() } },
+      { upsert: true }
+    )
+    return NextResponse.json({ success: true })
+  } catch (e) {
+    return NextResponse.json({ error: e.message }, { status: 500 })
   }
 }
 
@@ -1347,6 +1385,11 @@ export async function DELETE(request) {
       ? { userEmail: user.email, $or: [{ sessionId: { $exists: false } }, { sessionId: null }] }
       : { userEmail: user.email, sessionId: String(sid).slice(0, 80) }
     const res = await col.deleteMany(filter)
+    if (sid && sid !== 'legacy') {
+      await getCollection('chat_sessions')
+        .then(c => c.deleteOne({ userEmail: user.email, sessionId: String(sid).slice(0, 80) }))
+        .catch(() => {})
+    }
     return NextResponse.json({ success: true, deleted: res.deletedCount })
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: 500 })

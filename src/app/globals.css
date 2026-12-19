@@ -426,6 +426,16 @@ html, body { overflow-x: hidden; max-width: 100vw; }
   border-radius: 0 12px 0 8px;
 }
 
+/* Alex chat bubbles: formatted markdown must inherit the bubble's text
+   color (fc-* default to the light-mode --text-dark, invisible in dark). */
+.chat-md .fc-root .fc-h1, .chat-md .fc-root .fc-h2,
+.chat-md .fc-root .fc-h3, .chat-md .fc-root .fc-h4,
+.chat-md .fc-root .fc-strong { color: inherit; }
+.chat-md .fc-root .fc-p:first-child { margin-top: 0; }
+.chat-md .fc-root .fc-p:last-child { margin-bottom: 0; }
+.chat-md .fc-root a { color: var(--primary-orange); text-decoration: underline; }
+.chat-md .fc-root .fc-th, .chat-md .fc-root .fc-td { border-color: rgba(128, 128, 128, 0.35); }
+
 /* KaTeX display math styling */
 .fc-root .katex-display { margin: 0.6em 0; overflow-x: auto; overflow-y: hidden; }
 .fc-root .katex { font-size: 1.05em; }
