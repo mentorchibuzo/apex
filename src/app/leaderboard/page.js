@@ -90,6 +90,7 @@ function MedalStack({ medals = [], size = 'size-5', iconSize = 'size-3', max = 5
 }
 
 function RankRow({ entry, rank, isUser, role, contrib }) {
+  const isAdmin = role === 'admin';
   const s = RANK_STYLE[rank];
   const href = entry?.email ? `/profile/${encodeURIComponent(entry.email)}` : '#';
   return (
@@ -99,17 +100,28 @@ function RankRow({ entry, rank, isUser, role, contrib }) {
     >
       <span
         className="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-black tabular-nums"
-        style={s ? { background: s.chip, color: '#fff' } : undefined}
+        style={isAdmin ? { background: 'linear-gradient(135deg, #f59e0b, #fbbf24)', color: '#fff' } : s ? { background: s.chip, color: '#fff' } : undefined}
       >
-        {s ? <Medal className="size-3.5" /> : rank}
+        {isAdmin ? <Crown className="size-3.5" /> : s ? <Medal className="size-3.5" /> : rank}
       </span>
-      <AvatarWithTick user={toAvatarUser(entry, role)} className="size-10" tickSize="size-4" />
+      {isAdmin ? (
+        <span className="shrink-0 rounded-full bg-gradient-to-br from-amber-300 via-yellow-500 to-amber-600 p-[2.5px] leading-none">
+          <AvatarWithTick user={toAvatarUser(entry, role)} className="size-10" tickSize="size-4" />
+        </span>
+      ) : (
+        <AvatarWithTick user={toAvatarUser(entry, role)} className="size-10" tickSize="size-4" />
+      )}
       <span className="min-w-0 flex-1 leading-tight">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-sm font-bold">{displayNameOf(entry)}</span>
           {isUser && (
             <span className="shrink-0 rounded-full bg-primary px-1.5 py-px text-[9px] font-black uppercase tracking-wide text-primary-foreground">
               You
+            </span>
+          )}
+          {isAdmin && (
+            <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-px text-[9px] font-black uppercase tracking-wide text-amber-700 dark:text-amber-400">
+              Admin
             </span>
           )}
         </span>
@@ -150,17 +162,20 @@ export default function LeaderboardPage() {
       fetch('/api/leaderboard').then(r => r.json()),
       fetch('/api/leaderboard?stats=true').then(r => r.json()),
     ])
-      .then(([scoresData, statsData]) => {
+      .then(async ([scoresData, statsData]) => {
         const list = Array.isArray(scoresData) ? scoresData : [];
         setAllEntries(list);
         if (statsData && !statsData.error) setStats(statsData);
         // Roles for entries that didn't already carry one from the API.
+        // Awaited before paint so admins never flash at rank #1 before
+        // being partitioned out of the ranking.
         const missing = [...new Set(list.filter(e => !e.role && e.email).map(e => e.email))].slice(0, 50);
         if (missing.length) {
-          fetch(`/api/users/roles?emails=${missing.map(encodeURIComponent).join(',')}`)
-            .then(r => r.json())
-            .then(d => { if (d.roles) setRoleMap(d.roles) })
-            .catch(() => {});
+          try {
+            const r = await fetch(`/api/users/roles?emails=${missing.map(encodeURIComponent).join(',')}`);
+            const d = await r.json().catch(() => ({}));
+            if (d.roles) setRoleMap(d.roles);
+          } catch {}
         }
         // Contribution badges + upload counts for the visible board.
         const board = [...new Set(list.slice(0, 30).map(e => e.email).filter(Boolean))];
@@ -178,6 +193,15 @@ export default function LeaderboardPage() {
   const roleOf = (entry) => entry?.role || (entry?.email && roleMap[entry.email.toLowerCase()]) || null;
   const contribOf = (entry) => (entry?.email && contribMap[entry.email.toLowerCase()]) || null;
 
+  // Admins don't compete: partitioned out of the ranked board (ranks
+  // renumber among competitors), rendered unranked below the list
+  // with a gold ring — still visible and clickable to their profile.
+  const isAdminEntry = (e) => roleOf(e) === 'admin';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rankedEntries = useMemo(() => allEntries.filter(e => !isAdminEntry(e)), [allEntries, roleMap]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const adminEntries = useMemo(() => allEntries.filter(e => isAdminEntry(e)), [allEntries, roleMap]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return allEntries;
@@ -188,13 +212,13 @@ export default function LeaderboardPage() {
 
   const userEmail = user?.email?.toLowerCase();
   const userRank = useMemo(() => {
-    const i = allEntries.findIndex(e => e.email?.toLowerCase() === userEmail);
+    const i = rankedEntries.findIndex(e => e.email?.toLowerCase() === userEmail);
     return i >= 0 ? i + 1 : null;
-  }, [allEntries, userEmail]);
-  const userEntry = userRank ? allEntries[userRank - 1] : null;
+  }, [rankedEntries, userEmail]);
+  const userEntry = userRank ? rankedEntries[userRank - 1] : null;
   const searching = query.trim().length > 0;
 
-  const top3 = allEntries.slice(0, 3);
+  const top3 = rankedEntries.slice(0, 3);
   const showPodium = top3.length > 0 && !searching;
 
   if (loading) {
@@ -331,12 +355,31 @@ export default function LeaderboardPage() {
                   No players match “{query.trim()}”.
                 </p>
               )}
-              {(searching ? filtered : allEntries.slice(3)).map((entry) => {
-                const rank = allEntries.indexOf(entry) + 1;
+              {(searching ? filtered : rankedEntries.slice(3)).map((entry) => {
+                const rank = rankedEntries.indexOf(entry) + 1;
                 const isUser = userEmail && entry.email?.toLowerCase() === userEmail;
                 return <RankRow key={entry.email || `${rank}-${entry.name}`} entry={entry} rank={rank} isUser={isUser} role={roleOf(entry)} contrib={contribOf(entry)} />;
               })}
             </div>
+
+            {!searching && adminEntries.length > 0 && (
+              <div>
+                <h3 className="mb-2 px-1 text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Admin</h3>
+                <div className="space-y-2">
+                  {adminEntries.map(entry => (
+                    <RankRow
+                      key={entry.email}
+                      entry={entry}
+                      rank={0}
+                      isUser={!!userEmail && entry.email?.toLowerCase() === userEmail}
+                      role={roleOf(entry)}
+                      contrib={contribOf(entry)}
+                    />
+                  ))}
+                </div>
+                <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">Out of the ranking — here to run things, not win them. Tap to view profile.</p>
+              </div>
+            )}
 
                 <div className="text-center text-xs text-muted-foreground">
                   Ranked 60% quizzes · 40% contributions · {searching ? `${filtered.length} of ` : ''}{allEntries.length} players
