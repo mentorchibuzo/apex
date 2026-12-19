@@ -228,12 +228,11 @@ export function courseInScope(code, scope) {
 // ranking use points earned in the last ROLLING_DAYS days — cross the
 // threshold AND sit in the top-N current scorers to hold the seat, and
 // you lose it automatically if your recent contribution slides back.
-// Every point counts at full value toward merit (core submissions,
-// reviews, and flashcards at their usual 10/5/2 rates) — the level
-// algorithm judges recency, quality, and breadth, not the source:
-// eligibility also needs a ≥60% lifetime approval rate (≥5 decided)
-// and, above Level, contributions across ≥2 content types in the
-// window. School Organizer is the exception: lifetime
+// Every point counts at full value toward merit (10/5/2 by source) —
+// the level algorithm judges recency (rolling window), quality
+// (≥60% lifetime approval rate, ≥5 decided), and breadth (above
+// Level, ≥2 content types in the window), never discounts honest
+// work by source. School Organizer is the exception: lifetime
 // points + appointment (admins / school_organizer role always seated).
 // Admins and explicitly role-assigned organizers are guaranteed a
 // seat at their tier regardless of cap in both algorithms. Dynamic
@@ -338,7 +337,7 @@ async function computeTierHoldersUncached(slots) {
     }
     // Rolling-window points (last ROLLING_DAYS) — the dynamic merit
     // currency for Level/Dept/Faculty, split by source (core/cards/
-    // reviews) for reporting; every source counts at full value.
+    // reviews) for reporting; all sources count at full value.
     // Dates in the wild are ISO strings on some docs, hence $toDate.
     const ROLLING_DAYS = 90
     const cutoff = new Date(Date.now() - ROLLING_DAYS * 86400000)
@@ -459,8 +458,8 @@ async function computeTierHoldersUncached(slots) {
       // School Organizer keeps the lifetime/appointment algorithm;
       // the tiers below it are dynamic-merit (rolling window).
       const dynamic = tier !== 'school'
-      // Merit score: every rolling point counts at full value,
-      // whatever its source (core submissions, reviews, flashcards).
+      // Merit score: every rolling point at full value, whatever its
+      // source — same number the user sees as their points.
       const scoreOf = (email) => dynamic ? (rollingBy[email] || 0) : (pointsBy[email] || 0)
       // Quality + diversity gates (dynamic tiers only; appointments
       // above bypass via guaranteed seats). Below 5 decided
@@ -540,7 +539,12 @@ export function meritProgressFor(email, snapshot = {}) {
   if (heldIdx >= DYNAMIC_ORDER.length - 1) return null
   const nextTier = DYNAMIC_ORDER[heldIdx + 1]
   const threshold = ORGANIZER_THRESHOLDS[nextTier]
-  const score = (rollingCore[e] || 0) + (rollingReviews[e] || 0) + (rollingCards[e] || 0)
+  const core = rollingCore[e] || 0
+  const reviews = rollingReviews[e] || 0
+  const cards = rollingCards[e] || 0
+  // Merit score = full 90-day points (no source discounting): the bar
+  // and the user's points are the same number, nothing hidden.
+  const score = core + reviews + cards
   const d = decidedBy[e]
   const decided = d ? d.approved + d.rejected : 0
   return {
@@ -548,6 +552,8 @@ export function meritProgressFor(email, snapshot = {}) {
     score: Math.round(score),
     threshold,
     pct: Math.min(100, Math.round((score / threshold) * 100)),
+    fullPoints: Math.round(score),
+    breakdown: { core, reviews, cards },
     approvalRate: decided ? Math.round((d.approved / decided) * 100) : null,
     decided,
     types: rollingTypesBy[e] || [],

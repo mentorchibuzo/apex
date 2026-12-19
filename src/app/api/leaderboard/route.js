@@ -77,17 +77,18 @@ export async function GET(request) {
     const aggregated = await scoresCol.aggregate(pipeline).toArray()
 
     // Blend: 50% academics (quiz average) + contributions as additive
-    // points (10 per approved item, capped at the 50-point share of
-    // the 100-point scale). Studying and contributing weigh equally.
+    // points (10 per approved item, 2 per authored flashcard) with NO
+    // cap — contributors keep rising for every contribution, unbounded.
     // (Previously contributions were normalized against the top
     // contributor, so a first approval was worth exactly 0 to everyone
-    // else and their score never moved.)
+    // else and their score never moved; later capped at 50, which hid
+    // heavy contributors' real volume.)
     const withScores = aggregated.map((s) => {
       const em = String(s.email || '').toLowerCase()
       const contribCount = contribCounts.get(em) || 0
       const cardCount = cardCounts.get(em) || 0
-      const contribPoints = Math.min(50, contribCount * 10 + cardCount * 2)
-      const contribScore = Math.min(100, contribCount * 10 + cardCount * 2)
+      const contribPoints = contribCount * 10 + cardCount * 2
+      const contribScore = contribPoints
       const academicScore = s.avgPct || 0
       return {
         ...s,

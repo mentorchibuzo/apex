@@ -578,9 +578,15 @@ function ContributorsContent() {
                     </div>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                       {me.progression.pct >= 100
-                        ? '90-day threshold reached — seats go to the top current scorers, so keep contributing to hold yours.'
+                        ? '90-day threshold reached — seats are top-N by current merit, so keep contributing to hold yours.'
                         : `Earn points in the next 90 days to climb. Approval ${me.progression.approvalRate ?? '—'}% (${me.progression.decided} decided) · recent types: ${(me.progression.types || []).join(', ') || 'none yet'}.`}
                     </p>
+                    {me.progression.fullPoints != null && (
+                      <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground/80">
+                        Your points, in full — <span className="font-bold text-foreground">{me.progression.fullPoints} pts (90d)</span>
+                        {!!me.progression.breakdown && <> · core {me.progression.breakdown.core} · reviews {me.progression.breakdown.reviews} · cards {me.progression.breakdown.cards}</>}
+                      </p>
+                    )}
                   </div>
                 )}
                 {!!me && !me.isReviewer && !!me.reviewerProgress && (
