@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { getToken } from '@/lib/auth'
 import { AuthorAvatar } from '@/components/AuthorChip'
+import { SchoolOrganizerWorkspace } from '@/components/SchoolOrganizerWorkspace'
 
 const TIER_COLORS = { level: '#4f46e5', dept: '#7c3aed', faculty: '#e11d48', school: '#d97706' }
 const TIER_LABELS = { level: 'Level Organizer', dept: 'Department Organizer', faculty: 'Faculty Organizer', school: 'School Organizer' }
@@ -81,8 +82,7 @@ export function OrganizerConsole({ embedded = false }) {
   const [slotsDraft, setSlotsDraft] = useState({})
   const [deptName, setDeptName] = useState('')
   const [deptCode, setDeptCode] = useState('')
-  const [schoolName, setSchoolName] = useState('')
-  const [schoolImage, setSchoolImage] = useState('')
+{}
   const [busy, setBusy] = useState('')
   const urlSeeded = useRef(false)
 
@@ -114,10 +114,6 @@ export function OrganizerConsole({ embedded = false }) {
       const d = {}
       data.slots.forEach(s => { d[s.tier] = s.slots })
       setSlotsDraft(d)
-    }
-    if (data?.schoolProfile) {
-      setSchoolName(data.schoolProfile.name || '')
-      setSchoolImage(data.schoolProfile.imageUrl || '')
     }
   }, [data])
 
@@ -248,6 +244,17 @@ export function OrganizerConsole({ embedded = false }) {
       )}
       {!!data?.pendingEdits && (
         <p className="mt-2 text-xs font-semibold text-muted-foreground">{data.pendingEdits} topic edit{data.pendingEdits === 1 ? '' : 's'} waiting for a university reviewer to approve.</p>
+      )}
+
+      {/* School organizers get their own calm workspace up front:
+          front profile, activity graph, faculties & departments.
+          The generic course/people management stays below. */}
+      {data?.tier === 'school' && (
+        <SchoolOrganizerWorkspace
+          key={data.schoolProfile?.updatedAt || 'school-profile'}
+          data={data}
+          onChanged={load}
+        />
       )}
 
       {!!error && (
@@ -491,29 +498,7 @@ export function OrganizerConsole({ embedded = false }) {
                 </section>
               )}
 
-              {data.tier === 'school' && (
-                <section className="mt-3 rounded-3xl border bg-card p-4">
-                  <p className="text-sm font-extrabold">School identity</p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                    The school oversees every layer — faculties, departments, levels, people. Set the school’s name and image here.
-                  </p>
-                  {data.schoolProfile?.imageUrl && (
-                    <div className="mt-3">
-                      <img src={data.schoolProfile.imageUrl} alt={data.schoolProfile.name || 'School'} className="h-32 w-full rounded-2xl border object-cover" />
-                      {data.schoolProfile.name && <p className="mt-1.5 truncate text-sm font-extrabold">{data.schoolProfile.name}</p>}
-                    </div>
-                  )}
-                  <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-                    <input value={schoolName} onChange={e => setSchoolName(e.target.value)} placeholder="School name" className={inputCls + ' min-w-0'} />
-                    <input value={schoolImage} onChange={e => setSchoolImage(e.target.value)} placeholder="Image link (https://…)" inputMode="url" className={inputCls + ' min-w-0'} />
-                    <button type="button" onClick={() => act('school-profile', { action: 'set-school-profile', name: schoolName, imageUrl: schoolImage }, 'School identity saved ✓')}
-                      disabled={!!busy || (!schoolName.trim() && !schoolImage.trim())}
-                      className="flex items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-extrabold text-white transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50" style={{ background: tierColor }}>
-                      {busy === 'school-profile' ? <Loader2 className="size-4 animate-spin" /> : 'Save'}
-                    </button>
-                  </div>
-                </section>
-              )}
+{/* School identity now lives in SchoolOrganizerWorkspace above. */}
             </>
           )}
         </section>

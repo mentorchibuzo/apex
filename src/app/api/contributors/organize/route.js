@@ -44,14 +44,95 @@ function facultyKeyFor(user) {
 async function loadFacultyDepartments() {
   const col = await getCollection('apex_config').catch(() => null)
   const doc = col ? await col.findOne({ _id: 'faculty_departments' }).catch(() => null) : null
-  return doc?.faculties && typeof doc.faculties === 'object' ? doc.faculties : {}
+  return {
+    faculties: doc?.faculties && typeof doc.faculties === 'object' ? doc.faculties : {},
+    names: doc?.facultyNames && typeof doc.facultyNames === 'object' ? doc.facultyNames : {},
+  }
 }
 
 async function loadSchoolProfile() {
   const col = await getCollection('apex_config').catch(() => null)
   const doc = col ? await col.findOne({ _id: 'school_profile' }).catch(() => null) : null
-  if (!doc || (!doc.name && !doc.imageUrl)) return null
-  return { name: doc.name || '', imageUrl: doc.imageUrl || '' }
+  if (!doc || (!doc.name && !doc.imageUrl && !doc.bannerUrl)) return null
+  return {
+    name: doc.name || '',
+    tagline: doc.tagline || '',
+    bio: doc.bio || '',
+    imageUrl: doc.imageUrl || '',
+    bannerUrl: doc.bannerUrl || '',
+    updatedAt: doc.updatedAt || null,
+  }
+}
+
+// School organizer analytics: daily counts for the last 60 days across
+// contributions (materials/readings/questions/authored flashcards),
+// reviews performed, and new member signups — the UI shows the last 30
+// days with the previous 30 as the trend baseline. Dates in the wild
+// are ISO strings on some docs and Dates on others, hence $toDate.
+async function dailySeries(colName, match, dateExpr, since) {
+  const col = await getCollection(colName).catch(() => null)
+  if (!col) return {}
+  const rows = await col.aggregate([
+    { $addFields: { _d: { $toDate: dateExpr } } },
+    { $match: { ...match, _d: { $gte: since, $lte: new Date() } } },
+    { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$_d' } }, n: { $sum: 1 } } },
+  ]).toArray().catch(() => [])
+  const out = {}
+  for (const r of rows) out[r._id] = r.n
+  return out
+}
+
+async function schoolStats() {
+  const dayMs = 86400000
+  const now = Date.now()
+  const since = new Date(now - 60 * dayMs)
+  const [mats, reads, qs, cards, revM, revR, revQ, members] = await Promise.all([
+    dailySeries('user_materials', {}, '$createdAt', since),
+    dailySeries('readings', {}, '$createdAt', since),
+    dailySeries('questions', {}, '$createdAt', since),
+    dailySeries('theory_references', { authorEmail: { $exists: true, $ne: null } }, '$createdAt', since),
+    dailySeries('user_materials', { reviewedBy: { $exists: true, $ne: null } }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
+    dailySeries('readings', { reviewedBy: { $exists: true, $ne: null } }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
+    dailySeries('questions', { reviewedBy: { $exists: true, $ne: null } }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
+    dailySeries('users', {}, '$createdAt', since),
+  ])
+  // Distinct contributors active (created something) in the last 30 days.
+  const since30 = new Date(now - 30 * dayMs)
+  const active = new Set()
+  const authorAgg = async (colName, expr) => {
+    const col = await getCollection(colName).catch(() => null)
+    if (!col) return
+    const rows = await col.aggregate([
+      { $addFields: { _d: { $toDate: '$createdAt' } } },
+      { $match: { _d: { $gte: since30 } } },
+      { $group: { _id: expr } },
+    ]).toArray().catch(() => [])
+    for (const r of rows) if (r._id) active.add(String(r._id).toLowerCase())
+  }
+  await Promise.all([
+    authorAgg('user_materials', ownerExpr()),
+    authorAgg('readings', '$authorEmail'),
+    authorAgg('questions', '$authorEmail'),
+    authorAgg('theory_references', '$authorEmail'),
+  ])
+  const fmt = d => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  const days = []
+  for (let i = 59; i >= 0; i--) {
+    const d = new Date(now - i * dayMs).toISOString().slice(0, 10)
+    days.push({
+      date: d, label: fmt(d),
+      contributions: (mats[d] || 0) + (reads[d] || 0) + (qs[d] || 0) + (cards[d] || 0),
+      reviews: (revM[d] || 0) + (revR[d] || 0) + (revQ[d] || 0),
+      members: members[d] || 0,
+    })
+  }
+  const sumLast = (arr, k) => arr.reduce((a, d) => a + d[k], 0)
+  return {
+    days: days.slice(30),
+    totals: { contributions: sumLast(days.slice(30), 'contributions'), reviews: sumLast(days.slice(30), 'reviews'), members: sumLast(days.slice(30), 'members') },
+    prev: { contributions: sumLast(days.slice(0, 30), 'contributions'), reviews: sumLast(days.slice(0, 30), 'reviews'), members: sumLast(days.slice(0, 30), 'members') },
+    activeContributors: active.size,
+  }
 }
 
 function normCourse(code) {
@@ -123,7 +204,7 @@ export async function GET(request) {
     let facultyKey = null
     if (scope.tier === 'faculty') {
       facultyKey = facultyKeyFor(user)
-      const allFaculties = await loadFacultyDepartments().catch(() => ({}))
+      const allFaculties = (await loadFacultyDepartments().catch(() => ({ faculties: {} }))).faculties || {}
       facultyDepartments = Array.isArray(allFaculties[facultyKey]) ? allFaculties[facultyKey] : []
       const extraPrefixes = [...new Set(facultyDepartments.flatMap(d => prefixesForProgramme(d.code) || [d.code]))]
       if (extraPrefixes.length) scope.prefixes = [...new Set([...(scope.prefixes || []), ...extraPrefixes])]
@@ -269,6 +350,33 @@ export async function GET(request) {
     }
 
     const pendingEdits = courses.reduce((n, c) => n + c.topics.filter(t => t.pendingOnly || t.pendingTitle || t.pendingDeleted).length, 0)
+
+    // School organizer workspace: every faculty with its departments,
+    // plus the 30-day activity series/trends.
+    let allFaculties = null
+    let stats = null
+    if (scope.tier === 'school') {
+      const [fd, st] = await Promise.all([
+        loadFacultyDepartments().catch(() => ({ faculties: {}, names: {} })),
+        schoolStats().catch(() => null),
+      ])
+      const names = fd.names || {}
+      const facultiesMap = { ...(fd.faculties || {}) }
+      // Before anyone customises it, the built-in Sciences faculty
+      // (facultyKeyFor's default bucket) is what faculty organizers use.
+      if (!Object.keys(facultiesMap).length) {
+        const SCIENCE_NAMES = { COS: 'Computer Science', CSC: 'Computer Science', ICT: 'Information & Communication Technology', IFT: 'Information Technology', CYB: 'Cyber Security', MTH: 'Mathematics', STA: 'Statistics', PHY: 'Physics', CHM: 'Chemistry' }
+        facultiesMap.sciences = FACULTY_SCIENCES.map(code => ({ code, name: SCIENCE_NAMES[code] || code }))
+      }
+      allFaculties = Object.keys(facultiesMap).sort((a, b) =>
+        (a === 'sciences' ? -1 : b === 'sciences' ? 1 : a.localeCompare(b))
+      ).map(key => ({
+        key,
+        name: names[key] || (key === 'sciences' ? 'Sciences' : key),
+        departments: Array.isArray(facultiesMap[key]) ? facultiesMap[key] : [],
+      }))
+      stats = st
+    }
     return NextResponse.json({
       tier: scope.tier,
       tierLabel: TIER_LABEL[scope.tier],
@@ -279,6 +387,8 @@ export async function GET(request) {
       canAddCourse: scope.tier === 'dept' || scope.tier === 'faculty' || scope.tier === 'school',
       facultyKey,
       facultyDepartments,
+      allFaculties,
+      stats,
       schoolProfile,
       manageable: manageableFor(scope.tier),
       slots: ORGANIZER_ORDER.map(t => ({ tier: t, slots: slots[t], holders: holders[t]?.size || 0, min: STANDARD_MIN_SLOTS[t] })),
@@ -346,6 +456,12 @@ export async function POST(request) {
       const doc = await col.findOne({ _id: 'faculty_departments' }).catch(() => null)
       const faculties = doc?.faculties && typeof doc.faculties === 'object' ? { ...doc.faculties } : {}
       let list = Array.isArray(faculties[key]) ? [...faculties[key]] : []
+      // Mirror the GET default: with no config doc yet, sciences starts
+      // from the built-in bucket so removals don't silently wipe it.
+      if (!doc && key === 'sciences' && !list.length) {
+        const SCIENCE_NAMES = { COS: 'Computer Science', CSC: 'Computer Science', ICT: 'Information & Communication Technology', IFT: 'Information Technology', CYB: 'Cyber Security', MTH: 'Mathematics', STA: 'Statistics', PHY: 'Physics', CHM: 'Chemistry' }
+        list = FACULTY_SCIENCES.map(code => ({ code, name: SCIENCE_NAMES[code] || code }))
+      }
       if (action === 'add-faculty-department') {
         const name = String(body.name || '').trim().slice(0, 120)
         if (name.length < 3) return NextResponse.json({ error: 'Give the department a name' }, { status: 400 })
@@ -359,16 +475,49 @@ export async function POST(request) {
       return NextResponse.json({ success: true, facultyKey: key, departments: list })
     }
 
-    // School identity: name + image, managed by the School organizer only.
+    // School identity: the school front profile (name, tagline, bio,
+    // logo + banner images), managed by the School organizer only.
     if (action === 'set-school-profile') {
       if (scope.tier !== 'school') return NextResponse.json({ error: 'Only the School organizer manages the school identity' }, { status: 403 })
-      const name = String(body.name || '').trim().slice(0, 120)
-      const imageUrl = String(body.imageUrl || '').trim().slice(0, 1000)
-      if (imageUrl && !/^https?:\/\//.test(imageUrl)) return NextResponse.json({ error: 'Image link must start with http(s)://' }, { status: 400 })
-      if (!name && !imageUrl) return NextResponse.json({ error: 'Give the school a name or an image' }, { status: 400 })
+      const patch = {}
+      for (const [field, limit] of [['name', 120], ['tagline', 160], ['bio', 600], ['imageUrl', 1000], ['bannerUrl', 1000]]) {
+        if (body[field] !== undefined) patch[field] = String(body[field] || '').trim().slice(0, limit)
+      }
+      for (const f of ['imageUrl', 'bannerUrl']) {
+        if (patch[f] && !/^https?:\/\//.test(patch[f])) return NextResponse.json({ error: 'Image link must start with http(s)://' }, { status: 400 })
+      }
+      if (!Object.keys(patch).length) return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
       const col = await getCollection('apex_config')
-      await col.updateOne({ _id: 'school_profile' }, { $set: { name, imageUrl, updatedBy: me, updatedAt: now } }, { upsert: true })
+      await col.updateOne({ _id: 'school_profile' }, { $set: { ...patch, updatedBy: me, updatedAt: now } }, { upsert: true })
       return NextResponse.json({ success: true })
+    }
+
+    // Faculty structure (School organizer): create / rename / remove
+    // faculties. Departments inside a faculty are managed by
+    // add/remove-faculty-department above.
+    if (action === 'add-faculty' || action === 'rename-faculty' || action === 'remove-faculty') {
+      if (scope.tier !== 'school') return NextResponse.json({ error: 'Only the School organizer manages faculties' }, { status: 403 })
+      const slug = String(body.facultyKey || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
+      const displayName = String(body.name || '').trim().slice(0, 80)
+      if (!slug) return NextResponse.json({ error: 'Give the faculty a name' }, { status: 400 })
+      const col = await getCollection('apex_config')
+      const doc = await col.findOne({ _id: 'faculty_departments' }).catch(() => null)
+      const faculties = doc?.faculties && typeof doc.faculties === 'object' ? { ...doc.faculties } : {}
+      const names = doc?.facultyNames && typeof doc.facultyNames === 'object' ? { ...doc.facultyNames } : {}
+      if (action === 'add-faculty') {
+        if (displayName.length < 3) return NextResponse.json({ error: 'Give the faculty a name' }, { status: 400 })
+        if (!Array.isArray(faculties[slug])) faculties[slug] = []
+        names[slug] = displayName
+      } else if (action === 'rename-faculty') {
+        if (displayName.length < 3) return NextResponse.json({ error: 'Give the faculty a name' }, { status: 400 })
+        if (!Array.isArray(faculties[slug]) && !names[slug]) return NextResponse.json({ error: 'Faculty not found' }, { status: 404 })
+        names[slug] = displayName
+      } else {
+        delete faculties[slug]
+        delete names[slug]
+      }
+      await col.updateOne({ _id: 'faculty_departments' }, { $set: { faculties, facultyNames: names, updatedBy: me, updatedAt: now } }, { upsert: true })
+      return NextResponse.json({ success: true, facultyKey: slug })
     }
 
     const coursesCol = await getCollection('courses')

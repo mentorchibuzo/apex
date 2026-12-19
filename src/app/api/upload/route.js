@@ -23,7 +23,10 @@ export async function POST(request) {
     const mime = file.type || ''
 
     let resourceType = 'image'
-    let options = { folder, width: 800, height: 800, crop: 'limit' }
+    // wide=1 (school banners etc.): landscape fill crop instead of square.
+    let options = form.get('wide') === '1'
+      ? { folder, width: 1600, height: 600, crop: 'fill' }
+      : { folder, width: 800, height: 800, crop: 'limit' }
 
     if (mime.startsWith('video/')) {
       resourceType = 'video'
