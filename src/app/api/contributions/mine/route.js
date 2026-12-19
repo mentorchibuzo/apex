@@ -149,8 +149,14 @@ export async function GET(request) {
       { id: 'prolific', label: 'Busiest Day', icon: '🚀', earned: bestDay ? bestDay[1] >= 5 : false, desc: '5+ items in one day' },
     ]
 
+    // Authored flashcards (2 pts creation credit everywhere else —
+    // totals should reflect them too, e.g. for the profile rating).
+    const cards = await getCollection('theory_references')
+      .then(c => c.countDocuments({ authorEmail: me, status: { $nin: ['pending', 'rejected', 'revoked'] } }))
+      .catch(() => 0)
+
     return NextResponse.json({
-      totals: { total, approved, pending: byStatus.pending || 0, rejected: byStatus.rejected || 0, courses: courseCount },
+      totals: { total, approved, pending: byStatus.pending || 0, rejected: byStatus.rejected || 0, courses: courseCount, cards },
       streak,
       weeks,
       rank,

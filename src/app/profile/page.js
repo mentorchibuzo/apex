@@ -113,6 +113,7 @@ function ProfileContent() {
   const isContributor = !!user && (!!user.admin || ['editor', 'official', 'admin'].includes(user.role))
   const medals = contrib?.medals || []
   const rating = contrib ? contributorRating({
+    cards: contrib.totals?.cards || 0,
     approved: contrib.totals?.approved || 0,
     total: contrib.totals?.total || 0,
     rejected: contrib.totals?.rejected || 0,

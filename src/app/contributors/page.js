@@ -567,6 +567,27 @@ function ContributorsContent() {
                   </span>
                 </div>
                 {!!TIER_META[activeTier].line && <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>}
+                {!!me?.progression && (
+                  <div className="mt-3 rounded-2xl bg-muted/60 p-3">
+                    <div className="flex items-center justify-between text-[11px] font-bold">
+                      <span>Next: {TIER_META[me.progression.nextTier]?.label}</span>
+                      <span className="tabular-nums">{me.progression.score} / {me.progression.threshold} pts</span>
+                    </div>
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-background">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${me.progression.pct}%`, background: TIER_META[me.progression.nextTier]?.color }} />
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                      {me.progression.pct >= 100
+                        ? '90-day threshold reached — seats go to the top current scorers, so keep contributing to hold yours.'
+                        : `Earn points in the next 90 days to climb. Approval ${me.progression.approvalRate ?? '—'}% (${me.progression.decided} decided) · recent types: ${(me.progression.types || []).join(', ') || 'none yet'}.`}
+                    </p>
+                  </div>
+                )}
+                {!!me && !me.isReviewer && !!me.reviewerProgress && (
+                  <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                    Reviewer path: reach <span className="font-bold text-foreground">{me.reviewerProgress.points}/100 pts</span> with ≥60% approval — the review queue unlocks automatically.
+                  </p>
+                )}
                 <div className="mt-3 divide-y divide-border/60 border-t pt-1">
                   {TIER_ORDER.map(k => {
                     const T = TIER_META[k]; const I = T.Icon

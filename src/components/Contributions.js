@@ -73,7 +73,7 @@ function chunkDays(days, maxCols) {
   return cols.slice(-maxCols)
 }
 
-export default function Contributions({ data, loading: externalLoading, historyCount = 0, bestPct = null, showGraph = true }) {
+export default function Contributions({ data, loading: externalLoading, historyCount = 0, bestPct = null, showGraph = true, showLocked = true }) {
   const [internal, setInternal] = useState(null)
   const [internalLoading, setInternalLoading] = useState(!data)
   const [error, setError] = useState('')
@@ -117,8 +117,11 @@ export default function Contributions({ data, loading: externalLoading, historyC
   const totals = d.totals || { total: 0, approved: 0, pending: 0, courses: 0 }
   const courses = d.courses || []
   const medals = d.medals || []
-  const ordered = (medals || []).map((m, i) => ({ ...m, i }))
-  const won = ordered.filter(m => m.earned)
+  // Locked badges are goals on your OWN profile; on someone else's
+  // public profile only earned badges show (none earned → no section).
+  const orderedAll = (medals || []).map((m, i) => ({ ...m, i }))
+  const ordered = showLocked ? orderedAll : orderedAll.filter(m => m.earned)
+  const won = orderedAll.filter(m => m.earned)
   const current = viewer >= 0 && ordered.length ? ordered[((viewer % ordered.length) + ordered.length) % ordered.length] : null
 
   const groups = groupByMonth(d.weeks || [])
@@ -153,7 +156,9 @@ export default function Contributions({ data, loading: externalLoading, historyC
 
   return (
     <div className="space-y-5" id="contributions">
-      {/* Badges — horizontal stacked */}
+      {/* Badges — horizontal stacked (hidden entirely when viewing
+          someone else who has earned none) */}
+      {ordered.length > 0 && (
       <div>
         <div className="mb-2 flex items-center px-1">
           <p className="flex-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Badges</p>
@@ -181,6 +186,7 @@ export default function Contributions({ data, loading: externalLoading, historyC
           })}
         </div>
       </div>
+      )}
 
       {current && (() => {
         const { Icon, solid } = badgeMeta(current.id)

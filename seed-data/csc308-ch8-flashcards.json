@@ -1,0 +1,430 @@
+[
+  {
+    "id": "csc308-ch8-01",
+    "section": "Protection and Security",
+    "question": "What is protection, and why does a shared/networked machine need it so much more than an isolated one?",
+    "referenceAnswer": "Protection is the OS mechanisms controlling which resources (memory, files, devices) each process/user may access, and how. On a locked-room single-user offline machine nobody else can interfere, so it hardly matters; real machines are shared, networked, and run others' software — interference by accident or malice is a constant risk.",
+    "mainConcepts": [
+      "protection definition",
+      "shared machine threat"
+    ],
+    "keywords": [
+      "protection",
+      "access control",
+      "shared system"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-02",
+    "section": "Protection and Security",
+    "question": "List the four kinds of unauthorized action protection must prevent.",
+    "referenceAnswer": "Reading information that should be private; modifying information/programs that shouldn't be changed by that user; destruction of information (accidental or malicious); and use of resources (CPU time, memory, devices) by those not entitled to them.",
+    "mainConcepts": [
+      "four protection needs"
+    ],
+    "keywords": [
+      "unauthorized read",
+      "modify",
+      "destroy",
+      "resource theft"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-03",
+    "section": "Protection and Security",
+    "question": "What is a protection domain?",
+    "referenceAnswer": "The set of objects (files, memory regions...) associated with a process or user, together with the specific operations (read/write/execute) it may perform on each. Domains are implemented via access control lists or capabilities.",
+    "mainConcepts": [
+      "protection domain definition"
+    ],
+    "keywords": [
+      "protection domain",
+      "objects and operations"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-04",
+    "section": "Protection and Security",
+    "question": "What is an access control list (ACL), and which question does it answer easily?",
+    "referenceAnswer": "An ACL is attached to each object (e.g. a file) and records which users/groups may access it and how. It answers at a glance: 'for this object, who is allowed, and how?' — but 'what can this user access anywhere?' requires scanning every ACL in the system.",
+    "mainConcepts": [
+      "ACL definition",
+      "object-centric question"
+    ],
+    "keywords": [
+      "ACL",
+      "attached to object",
+      "who can access this"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-05",
+    "section": "Protection and Security",
+    "question": "Explain the UNIX owner/group/world permission scheme, with 0640 and 0755 decoded.",
+    "referenceAnswer": "Each file has owner, group, and world ('everyone else'), each with r/w/x bits. 0640 = owner read-write, group read-only, world nothing. 0755 = owner read-write-execute, group and world read-execute (typical for programs/dirs).",
+    "mainConcepts": [
+      "UNIX permission triads",
+      "mode decoding"
+    ],
+    "keywords": [
+      "owner group world",
+      "0640",
+      "0755"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-06",
+    "section": "Protection and Security",
+    "question": "What is a capability, and which question does it answer easily?",
+    "referenceAnswer": "A capability is a protected token HELD BY a subject (user/process) granting specific rights over a specific object — the mirror image of an ACL. A process's full capability set directly answers: 'what can this process do, right now, anywhere?'",
+    "mainConcepts": [
+      "capability definition",
+      "subject-centric question"
+    ],
+    "keywords": [
+      "capability",
+      "token held by subject",
+      "what can this do"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-07",
+    "section": "Protection and Security",
+    "question": "ACL vs capability: the structural difference and each one's blind spot.",
+    "referenceAnswer": "ACLs attach to objects and list subjects; capabilities are held by subjects and name objects. ACLs make 'who can touch this file?' easy but 'everything this user can touch' hard; capabilities invert both. Capabilities must also be unforgeable — a stolen/forged one grants its rights.",
+    "mainConcepts": [
+      "ACL vs capability",
+      "forgery risk"
+    ],
+    "keywords": [
+      "ACL vs capability",
+      "object vs subject",
+      "unforgeable"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-08",
+    "section": "Protection and Security",
+    "question": "Worked example: Ada wants to read Ben's results.txt (Ben: rw; group: r; world: none). Decide under ACLs and under capabilities.",
+    "referenceAnswer": "ACL: OS checks Ada's category — group member → read-only allowed; otherwise refused with an error before any data access. Capabilities: allowed only if Ada's process currently HOLDS a read capability for results.txt (e.g. Ben handed her one) — group membership is irrelevant.",
+    "mainConcepts": [
+      "Ada/Ben access decision"
+    ],
+    "keywords": [
+      "ACL decision",
+      "capability decision",
+      "results.txt"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-09",
+    "section": "Protection and Security",
+    "question": "What is authentication, and why store one-way hashes instead of passwords?",
+    "referenceAnswer": "Authentication confirms WHO the user is before access decisions (typically a password only the legitimate user should know). Storing a one-way hash means even an admin reading the store — or an attacker leaking it — cannot easily recover the actual passwords.",
+    "mainConcepts": [
+      "authentication",
+      "one-way password storage"
+    ],
+    "keywords": [
+      "authentication",
+      "one-way function",
+      "hash not plaintext"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-10",
+    "section": "Protection and Security",
+    "question": "What mindset does good security design require, per this chapter?",
+    "referenceAnswer": "Healthy suspicion: assume requests may come from an attacker rather than a legitimate user, and check carefully instead of trusting by default. Design for the attempts: stolen/guessed passwords, malicious programs, resource hogging, and bypassing protection via OS bugs.",
+    "mainConcepts": [
+      "suspicion by default",
+      "threat categories"
+    ],
+    "keywords": [
+      "suspicion",
+      "assume attacker",
+      "check carefully"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-11",
+    "section": "Protection and Security",
+    "question": "Distinguish virus, worm, Trojan horse, and ransomware.",
+    "referenceAnswer": "Virus: attaches to a legitimate program/file and spreads when it's run (host-to-host like biology). Worm: self-contained, spreads across networks alone, often via software weaknesses. Trojan horse: harmless-looking program secretly doing harm (the Troy wooden horse). Ransomware: encrypts victim files and demands payment for the key.",
+    "mainConcepts": [
+      "four malware types"
+    ],
+    "keywords": [
+      "virus",
+      "worm",
+      "trojan",
+      "ransomware"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-12",
+    "section": "Protection and Security",
+    "question": "How do operating systems defend against malware beyond user education?",
+    "referenceAnswer": "Strict protection domains limit what any program can do in the first place (least privilege contained blast radius), plus tools like antivirus scanning files and running programs for known malicious patterns.",
+    "mainConcepts": [
+      "protection domains + antivirus"
+    ],
+    "keywords": [
+      "malware defense",
+      "antivirus",
+      "limited rights"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-13",
+    "section": "Protection and Security",
+    "question": "What is a buffer overflow, step by step?",
+    "referenceAnswer": "A program writes more data into a fixed-size buffer than it holds, without length-checking. The excess overwrites adjacent memory — possibly the function's return address. Carefully crafted input can hijack that control data to redirect execution into attacker-supplied code, running with the victim program's privileges.",
+    "mainConcepts": [
+      "buffer overflow mechanics",
+      "return-address hijack"
+    ],
+    "keywords": [
+      "buffer overflow",
+      "overwrite return address",
+      "code injection"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-14",
+    "section": "Protection and Security",
+    "question": "Name two modern OS defenses against buffer-overflow exploitation.",
+    "referenceAnswer": "(1) Mark data memory regions non-executable — the processor refuses to execute injected code there. (2) Address-space layout randomization — the layout changes each run, so attackers can't reliably predict where control data sits.",
+    "mainConcepts": [
+      "NX memory",
+      "ASLR"
+    ],
+    "keywords": [
+      "non-executable data",
+      "randomized layout",
+      "defenses"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-15",
+    "section": "Protection and Security",
+    "question": "State the principle of least privilege and give an applied example.",
+    "referenceAnswer": "Every user/program gets only the minimum rights it actually needs, no more. E.g. a backup service that only reads files should not also hold write/delete rights — if it's compromised, it lacks the rights to cause wider harm. Tight limits cap the blast radius of mistakes and breaches alike.",
+    "mainConcepts": [
+      "least privilege"
+    ],
+    "keywords": [
+      "least privilege",
+      "minimum rights",
+      "limit damage"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-16",
+    "section": "Protection and Security",
+    "question": "What is a firewall, and how is it like (and unlike) a protection domain?",
+    "referenceAnswer": "A firewall (software/hardware) inspects network traffic between a machine/network and the outside world and allows/blocks it by configured rules. Like a protection domain it gates access — but at the network boundary ('may this traffic enter/leave at all?') rather than per-file/per-process, stopping attacks before internal mechanisms even see them.",
+    "mainConcepts": [
+      "firewall definition",
+      "network boundary gating"
+    ],
+    "keywords": [
+      "firewall",
+      "traffic rules",
+      "defense in depth"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-17",
+    "section": "Protection and Security",
+    "question": "What is defense in depth?",
+    "referenceAnswer": "Layering independent defenses — firewalls at the network edge, ACLs/capabilities/authentication inside the OS, encryption beneath them — so no single bypass exposes everything. Each layer assumes the others might fail.",
+    "mainConcepts": [
+      "defense in depth"
+    ],
+    "keywords": [
+      "defense in depth",
+      "layered security"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-18",
+    "section": "Protection and Security",
+    "question": "Define plaintext, ciphertext, key, and decryption.",
+    "referenceAnswer": "Plaintext is readable data; ciphertext is its encrypted unreadable form; the key is the secret value both transforms use; decryption recovers the plaintext — only for whoever possesses the correct key.",
+    "mainConcepts": [
+      "encryption vocabulary"
+    ],
+    "keywords": [
+      "plaintext",
+      "ciphertext",
+      "key",
+      "decryption"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-19",
+    "section": "Protection and Security",
+    "question": "Why does encryption protect data even when OS access controls are bypassed (stolen disk)?",
+    "referenceAnswer": "File permissions are enforced by the OS software; reading the disk directly on another machine bypasses them entirely. Encrypted data itself stays unreadable without the key — the protection lives in the data, not the gatekeeper.",
+    "mainConcepts": [
+      "encryption vs permissions",
+      "offline disk theft"
+    ],
+    "keywords": [
+      "stolen disk",
+      "bypass permissions",
+      "unreadable without key"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-20",
+    "section": "Protection and Security",
+    "question": "Name the three encryption uses in operating systems.",
+    "referenceAnswer": "Full-disk encryption (whole device unreadable if lost/stolen); file-level encryption (sensitive files protected even from other users on the same system); encrypted network communication (data unreadable to interceptors in transit).",
+    "mainConcepts": [
+      "disk/file/network encryption"
+    ],
+    "keywords": [
+      "full-disk",
+      "file-level",
+      "encrypted network"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-21",
+    "section": "Protection and Security",
+    "question": "Does encryption replace ACLs/authentication? Why not?",
+    "referenceAnswer": "No — it complements them. ACLs and authentication decide who may ask; encryption protects content even if those mechanisms are bypassed or the medium is stolen. Independent layers, defense in depth.",
+    "mainConcepts": [
+      "encryption complements protection"
+    ],
+    "keywords": [
+      "complement not replace",
+      "defense in depth"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-22",
+    "section": "Protection and Security",
+    "question": "Protection vs security: how does this chapter distinguish them?",
+    "referenceAnswer": "Protection is the internal mechanisms controlling access to resources. Security is the broader discipline of defending against threats — including attacks that try to bypass protection mechanisms altogether (malware, exploits, network intrusion).",
+    "mainConcepts": [
+      "protection vs security"
+    ],
+    "keywords": [
+      "protection",
+      "security",
+      "bypass threats"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-23",
+    "section": "Protection and Security",
+    "question": "Why must capabilities be protected from forgery or copying?",
+    "referenceAnswer": "Holding a capability IS holding the right — a forged or stolen capability grants its access immediately, with no further check. Capability systems must ensure only entitled subjects can hold (and pass on) capabilities.",
+    "mainConcepts": [
+      "capability forgery risk"
+    ],
+    "keywords": [
+      "forged capability",
+      "protected token",
+      "unauthorized access"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-24",
+    "section": "Protection and Security",
+    "question": "A service only ever reads one file. Which principle says it must not also get write/delete rights, and why?",
+    "referenceAnswer": "Least privilege: minimum rights needed for the job, no more. Extra rights are pure risk surface — if the service is compromised or bugs, the damage is capped at what its rights allow; without write/delete rights it simply cannot cause that wider harm.",
+    "mainConcepts": [
+      "least privilege applied"
+    ],
+    "keywords": [
+      "least privilege",
+      "read-only service",
+      "blast radius"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-25",
+    "section": "Protection and Security",
+    "question": "An attacker hijacks a program via buffer overflow. Why is that worse than stealing a password?",
+    "referenceAnswer": "A stolen password grants that user's rights through normal checks. A hijacked program runs ATTACKER CODE with the victim program's full privileges — including trusted internal access paths — and never touches passwords at all. Exploits bypass authentication rather than defeating it.",
+    "mainConcepts": [
+      "exploit vs credential theft"
+    ],
+    "keywords": [
+      "buffer overflow hijack",
+      "program privileges",
+      "bypass authentication"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch8-26",
+    "section": "Protection and Security",
+    "question": "For one file, name is easy. Why can 'what can Ada access overall?' be hard under ACLs but trivial under capabilities?",
+    "referenceAnswer": "Under ACLs each object carries its own list, so Ada's total reach is the union over every object in the system — you'd scan them all. Under capabilities Ada's (her processes') held tokens ARE her reach: enumerate her capability set and the question is answered directly.",
+    "mainConcepts": [
+      "ACL aggregation cost",
+      "capability enumeration"
+    ],
+    "keywords": [
+      "ACL scan everything",
+      "capabilities enumerate",
+      "subject view"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  }
+]

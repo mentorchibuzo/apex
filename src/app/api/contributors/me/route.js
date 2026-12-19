@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
-import { POINTS_PER_MATERIAL, POINTS_PER_REVIEW, POINTS_PER_FLASHCARD, programmeCodeOf, computeTierHolders, ORGANIZER_ORDER } from '@/lib/contributor-tasks'
+import { POINTS_PER_MATERIAL, POINTS_PER_REVIEW, POINTS_PER_FLASHCARD, programmeCodeOf, computeTierHolders, ORGANIZER_ORDER, earnedReviewerInfo, meritProgressFor } from '@/lib/contributor-tasks'
 
 export const dynamic = 'force-dynamic'
 
@@ -72,11 +72,19 @@ export async function GET(request) {
     for (const cl of claimDocs) claims[cl.taskKey] = cl.status
 
     // Attained Apex Go tiers (capacity-filtered): reviewer is unlimited
-    // (role-based); organizer tiers are slot-limited — see contributor-tasks.
-    const isReviewer = !!user.admin || ['official', 'admin'].includes(user.role || '')
+    // (appointed officials/admins, or EARNED at 100+ lifetime pts with
+    // ≥60% approval); organizer tiers are slot-limited — see contributor-tasks.
+    let isReviewer = !!user.admin || ['official', 'admin'].includes(user.role || '')
     let myTiers = []
+    let progression = null
+    let reviewerProgress = null
     try {
-      const { holders } = await computeTierHolders()
+      const snap = await computeTierHolders()
+      const { holders } = snap
+      const earned = earnedReviewerInfo(email, snap.pointsBy, snap.decidedBy)
+      reviewerProgress = { ...earned, ratePct: earned.rate === null ? null : Math.round(earned.rate * 100) }
+      if (earned.earned) isReviewer = true
+      progression = meritProgressFor(email, snap)
       myTiers = [
         ...(applied ? ['contributor'] : []),
         ...(isReviewer ? ['reviewer'] : []),
@@ -97,8 +105,10 @@ export async function GET(request) {
       assignedTasks,
       applied,
       isContributor: applied,
-      // Reviewer tier sits above contributors: officials + admins.
+      // Reviewer: appointed officials/admins, or earned (100+ pts, ≥60% approval).
       isReviewer,
+      progression,
+      reviewerProgress,
       tiers: myTiers,
       role: user.role || 'student',
       admin: !!user.admin,

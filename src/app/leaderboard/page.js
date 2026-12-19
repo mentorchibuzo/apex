@@ -55,7 +55,7 @@ function PodiumCard({ entry, rank, role, large, contrib }) {
       <div className="mt-2 w-full truncate text-xs font-bold sm:text-sm">{entry ? displayNameOf(entry) : '---'}</div>
       <div className="text-sm font-extrabold tabular-nums text-primary">{entry?.finalScore ?? entry?.totalScore ?? 0} pts</div>
       <div className="text-[10px] font-semibold text-muted-foreground">{entry?.avgPct ?? 0}% avg · {entry?.quizCount ?? 0} quiz{(entry?.quizCount ?? 0) === 1 ? '' : 'zes'}{entry?.contribCount > 0 ? ` · ${entry.contribCount} uploads` : ''}</div>
-      {!!contrib?.medals?.length && (
+      {!!contrib?.medals?.some(m => m.earned) && (
         <div className="mt-1.5 flex justify-center">
           <MedalStack medals={contrib.medals} size="size-4 text-[10px]" max={4} />
         </div>
@@ -67,8 +67,11 @@ function PodiumCard({ entry, rank, role, large, contrib }) {
 // Earned achievement badges, overlapped like a facepile. Real Lucide
 // badges — never raw emoji.
 function MedalStack({ medals = [], size = 'size-5', iconSize = 'size-3', max = 5 }) {
-  const shown = medals.slice(0, max);
-  const extra = medals.length - shown.length;
+  // Only EARNED badges render here — unearned (locked) badges are
+  // goals for your own profile, not decorations on ranking rows.
+  const earned = medals.filter(m => m.earned);
+  const shown = earned.slice(0, max);
+  const extra = earned.length - shown.length;
   if (!shown.length && !extra) return null;
   return (
     <span className="inline-flex items-center">
@@ -113,7 +116,7 @@ function RankRow({ entry, rank, isUser, role, contrib }) {
         <span className="block truncate text-[11px] text-muted-foreground">
           {[entry.school, `${entry.quizCount} quiz${entry.quizCount !== 1 ? 'zes' : ''}`].filter(Boolean).join(' · ')}
         </span>
-        {!!contrib && (contrib.approved > 0 || (contrib.medals || []).length > 0) && (
+        {!!contrib && (contrib.approved > 0 || (contrib.medals || []).some(m => m.earned)) && (
           <span className="mt-1 flex items-center gap-1.5">
             <MedalStack medals={contrib.medals || []} />
             <span className="truncate text-[10px] font-bold text-muted-foreground">
@@ -293,7 +296,7 @@ export default function LeaderboardPage() {
                 <span className="block truncate text-[11px] text-muted-foreground">
                   {userEntry.finalScore ?? userEntry.totalScore} pts · {userEntry.avgPct}% avg — keep climbing
                 </span>
-                  {(() => { const c = contribOf(userEntry); return !!c && (c.approved > 0 || (c.medals || []).length > 0) ? (
+                  {(() => { const c = contribOf(userEntry); return !!c && (c.approved > 0 || (c.medals || []).some(m => m.earned)) ? (
                     <span className="mt-1 flex items-center gap-1.5">
                       <MedalStack medals={c.medals || []} />
                       <span className="truncate text-[10px] font-bold text-muted-foreground">{c.approved} uploads</span>

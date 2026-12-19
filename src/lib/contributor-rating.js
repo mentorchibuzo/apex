@@ -17,13 +17,16 @@ export function contributorRating({
   badgesWon = 0,
   badgesTotal = 0,
   streak = 0,
+  cards = 0,
 } = {}) {
   const rate = total > 0 ? approved / total : 0
   const parts = [
     // Win points: +10 per approved item, volume capped at 40 (4 items).
     // Earlier scalings (/50, then /10 = 4pts/item) made a new
     // contributor's first approvals worth <1–4 pts and round away.
-    Math.min(approved * RATING_PER_APPROVAL, 40),
+    // Authored flashcards count as 0.2 approved-items each (2pts at the
+    // same 10pts-per-item scale) so card work moves the rating too.
+    Math.min((approved + cards * 0.2) * RATING_PER_APPROVAL, 40),
     rate * 20,
     Math.min(courses / 5, 1) * 10,
     (badgesTotal > 0 ? badgesWon / badgesTotal : 0) * 15,

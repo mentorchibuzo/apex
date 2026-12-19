@@ -4,6 +4,7 @@ import { getCollection, getDB } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
 import { userUniversityOf } from '@/lib/curriculum'
 import { notifyUser } from '@/lib/notify'
+import { computeTierHolders, getTierSlots, earnedReviewerInfo } from '@/lib/contributor-tasks'
 import { revision } from '../_lib'
 
 export const dynamic = 'force-dynamic'
@@ -17,10 +18,20 @@ function isReviewer(u) {
   return !!u && (!!u.admin || ['official', 'admin'].includes(u.role || ''))
 }
 
+// Appointed reviewers, plus contributors who earned it (100+ pts,
+// ≥60% approval) — same rule as the main review queue.
+async function canReview(user) {
+  if (isReviewer(user)) return true
+  try {
+    const { pointsBy, decidedBy } = await computeTierHolders(await getTierSlots())
+    return earnedReviewerInfo(user.email, pointsBy, decidedBy).earned
+  } catch { return false }
+}
+
 async function gate(request) {
   const user = await getUserFromToken(request)
   if (!user) return { error: 'Unauthorized', status: 401 }
-  if (!isReviewer(user)) return { error: 'Reviewers only', status: 403 }
+  if (!(await canReview(user))) return { error: 'Reviewers only', status: 403 }
   return { user, uni: userUniversityOf(user), me: String(user.email || '').toLowerCase() }
 }
 

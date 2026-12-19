@@ -118,7 +118,7 @@ export default function PublicProfileView({ email }) {
             )}
         {isContributor && contrib ? (
           <>
-            <Contributions data={contrib} loading={false} historyCount={totalAttempts} bestPct={totalAttempts ? bestPct : null} />
+            <Contributions data={contrib} loading={false} historyCount={totalAttempts} bestPct={totalAttempts ? bestPct : null} showLocked={false} />
             <StudyActivity email={decodedEmail} />
           </>
         ) : (

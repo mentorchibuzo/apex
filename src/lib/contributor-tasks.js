@@ -173,7 +173,7 @@ export function prefixesForProgramme(code) {
 // Ladder above Reviewer: Level (one level in a dept) → Department →
 // Faculty → School. Attained via an organizer role, admin, or points.
 export const ORGANIZER_ORDER = ['level', 'dept', 'faculty', 'school']
-export const ORGANIZER_THRESHOLDS = { level: 150, dept: 300, faculty: 1000, school: 2500 }
+export const ORGANIZER_THRESHOLDS = { level: 75, dept: 300, faculty: 1000, school: 2500 }
 // Computing/Sciences faculty grouping (departments sharing one faculty).
 const FACULTY_SCIENCES = ['COS', 'CSC', 'ICT', 'IFT', 'CYB', 'MTH', 'STA', 'PHY', 'CHM']
 
@@ -223,11 +223,25 @@ export function courseInScope(code, scope) {
 // --- tier slots ---------------------------------------------------------
 // Reviewers are unlimited (role-based). Organizer tiers above them have
 // capacity: STANDARD_MIN_SLOTS are guaranteed minimums; the tier above
-// may raise the cap for the tier below to make room. Eligibility is the
-// points/role bar (organizerTierOf); holders are the top-N eligible by
-// points within the cap (admins and explicitly role-assigned organizers
-// are guaranteed a seat regardless of cap).
-export const STANDARD_MIN_SLOTS = { level: 3, dept: 2, faculty: 1, school: 1 }
+// may raise the cap for the tier below to make room.
+// Level/Dept/Faculty run on DYNAMIC MERIT: eligibility and holder
+// ranking use points earned in the last ROLLING_DAYS days — cross the
+// threshold AND sit in the top-N current scorers to hold the seat, and
+// you lose it automatically if your recent contribution slides back.
+// Every point counts at full value toward merit (core submissions,
+// reviews, and flashcards at their usual 10/5/2 rates) — the level
+// algorithm judges recency, quality, and breadth, not the source:
+// eligibility also needs a ≥60% lifetime approval rate (≥5 decided)
+// and, above Level, contributions across ≥2 content types in the
+// window. School Organizer is the exception: lifetime
+// points + appointment (admins / school_organizer role always seated).
+// Admins and explicitly role-assigned organizers are guaranteed a
+// seat at their tier regardless of cap in both algorithms. Dynamic
+// tiers add graduated grace: previous holders stay in the pool down
+// to a retention fraction of the threshold (Level 80%, Dept 70%,
+// Faculty 60%) — softer landings higher up, but ranking by current
+// score still pushes a sliding holder out.
+export const STANDARD_MIN_SLOTS = { level: 5, dept: 2, faculty: 1, school: 1 }
 
 export async function getTierSlots() {
   const mins = { ...STANDARD_MIN_SLOTS }
@@ -250,6 +264,12 @@ const ROLE_TIER = { level_organizer: 'level', dept_organizer: 'dept', faculty_or
 // Points move slowly, so a 60s in-flight-deduped cache (keyed by the
 // slot values, so a slots change busts it immediately) is plenty.
 let holdersCache = null
+// Previous computation's holder sets — retention grace (see below)
+// only applies to people who held the seat last recomputation.
+// Persisted to apex_config (tier_holders_snapshot) so grace survives
+// server restarts; seeded once from lifetime-points holders.
+let prevHolders = null
+let prevHoldersLoaded = false
 export async function computeTierHolders(slotsIn) {
   const slots = slotsIn || await getTierSlots()
   const key = ORGANIZER_ORDER.map(t => slots[t]).join(',')
@@ -268,6 +288,10 @@ export async function computeTierHolders(slotsIn) {
 async function computeTierHoldersUncached(slots) {
   const holders = { level: new Set(), dept: new Set(), faculty: new Set(), school: new Set() }
   const pointsBy = {}
+  const rollingBy = {}
+  const rollingCore = {}, rollingCards = {}, rollingReviews = {}
+  let decidedBy = {}
+  let rollingTypesBy = {}
   try {
     const mats = await getCollection('user_materials')
     // Live points count EVERY approved contribution kind — materials,
@@ -312,21 +336,164 @@ async function computeTierHoldersUncached(slots) {
         if (email) pointsBy[email] = (pointsBy[email] || 0) + r.n * POINTS_PER_REVIEW
       }
     }
+    // Rolling-window points (last ROLLING_DAYS) — the dynamic merit
+    // currency for Level/Dept/Faculty, split by source (core/cards/
+    // reviews) for reporting; every source counts at full value.
+    // Dates in the wild are ISO strings on some docs, hence $toDate.
+    const ROLLING_DAYS = 90
+    const cutoff = new Date(Date.now() - ROLLING_DAYS * 86400000)
+    const rollingTypes = new Map()
+    const addTo = (map, email, n) => { const e = String(email || '').toLowerCase(); if (e) map[e] = (map[e] || 0) + n }
+    const noteType = (email, type) => {
+      const e = String(email || '').toLowerCase()
+      if (!e) return
+      if (!rollingTypes.has(e)) rollingTypes.set(e, new Set())
+      rollingTypes.get(e).add(type)
+    }
+    const rollingLive = async (col, expr, mult, map, type, extraMatch = {}) => {
+      if (!col) return
+      const rows = await col.aggregate([
+        { $addFields: { _d: { $toDate: '$createdAt' } } },
+        { $match: { ...LIVE_AUTHOR, ...extraMatch, _d: { $gte: cutoff } } },
+        { $group: { _id: expr, n: { $sum: 1 } } },
+      ]).toArray().catch(() => [])
+      for (const r of rows) { addTo(map, r._id, r.n * mult); noteType(r._id, type) }
+    }
+    await Promise.all([
+      rollingLive(mats, ownerExpr(), POINTS_PER_MATERIAL, rollingCore, 'materials', { isPublic: { $ne: false } }),
+      getCollection('readings').then(cc => rollingLive(cc, '$authorEmail', POINTS_PER_MATERIAL, rollingCore, 'readings')).catch(() => {}),
+      getCollection('questions').then(cc => rollingLive(cc, '$authorEmail', POINTS_PER_MATERIAL, rollingCore, 'questions')).catch(() => {}),
+      getCollection('theory_references').then(cc => rollingLive(cc, '$authorEmail', POINTS_PER_FLASHCARD, rollingCards, 'flashcards')).catch(() => {}),
+      (async () => {
+        for (const name of ['questions', 'readings', 'user_materials']) {
+          const col = name === 'user_materials' ? mats : await getCollection(name).catch(() => null)
+          if (!col) continue
+          const rows = await col.aggregate([
+            { $addFields: { _d: { $toDate: { $ifNull: ['$reviewedAt', '$updatedAt'] } } } },
+            { $match: { reviewedBy: { $ne: null }, status: { $ne: 'pending' }, _d: { $gte: cutoff } } },
+            { $group: { _id: '$reviewedBy', n: { $sum: 1 } } },
+          ]).toArray().catch(() => [])
+          for (const r of rows) addTo(rollingReviews, r._id, r.n * POINTS_PER_REVIEW)
+        }
+      })(),
+    ])
+    for (const m of [rollingCore, rollingCards, rollingReviews]) {
+      for (const [e, n] of Object.entries(m)) rollingBy[e] = (rollingBy[e] || 0) + n
+    }
+
+    // Lifetime approval quality per author: approved vs rejected
+    // decided submissions (pending/revoked don't count either way;
+    // missing status on old material docs means live/approved).
+    // Spam that keeps getting declined stops climbing tiers.
+    const decidedAgg = async (col, expr) => {
+      if (!col) return
+      const rows = await col.aggregate([
+        { $group: { _id: { a: expr, st: '$status' }, n: { $sum: 1 } } },
+      ]).toArray().catch(() => [])
+      for (const r of rows) {
+        const e = String(r._id?.a || '').toLowerCase()
+        if (!e) continue
+        const st = String(r._id?.st || 'approved')
+        if (st === 'pending' || st === 'revoked') continue
+        const d = (decidedBy[e] = decidedBy[e] || { approved: 0, rejected: 0 })
+        if (st === 'rejected') d.rejected += r.n
+        else d.approved += r.n
+      }
+    }
+    await Promise.all([
+      decidedAgg(mats, ownerExpr()),
+      getCollection('readings').then(cc => decidedAgg(cc, '$authorEmail')).catch(() => {}),
+      getCollection('questions').then(cc => decidedAgg(cc, '$authorEmail')).catch(() => {}),
+    ])
+    rollingTypesBy = Object.fromEntries([...rollingTypes].map(([k, v]) => [k, [...v]]))
+
     const byEmail = {}
     for (const u of users) byEmail[String(u.email || '').toLowerCase()] = u
-    const candidates = [...new Set([...Object.keys(pointsBy), ...Object.keys(byEmail)])]
+    const candidates = [...new Set([...Object.keys(pointsBy), ...Object.keys(rollingBy), ...Object.keys(byEmail)])]
     for (const email of candidates) if (!(email in pointsBy)) pointsBy[email] = 0
+
+    // Load previous holders (for retention grace) once per process.
+    if (!prevHolders && !prevHoldersLoaded) {
+      prevHoldersLoaded = true
+      try {
+        const cfg = await getCollection('apex_config').catch(() => null)
+        const snap = cfg ? await cfg.findOne({ _id: 'tier_holders_snapshot' }).catch(() => null) : null
+        if (snap?.holders) {
+          prevHolders = {
+            level: new Set(snap.holders.level || []),
+            dept: new Set(snap.holders.dept || []),
+            faculty: new Set(snap.holders.faculty || []),
+            school: new Set(snap.holders.school || []),
+          }
+        }
+      } catch {}
+      if (!prevHolders) {
+        // First run ever: grandfather the previous (lifetime-points)
+        // holders so the algorithm switch itself evicts nobody.
+        prevHolders = { level: new Set(), dept: new Set(), faculty: new Set(), school: new Set() }
+        for (const tier of ['level', 'dept', 'faculty']) {
+          const ti2 = ORGANIZER_ORDER.indexOf(tier)
+          const elig = candidates.filter(email => {
+            const u = byEmail[email]
+            if (u?.admin) return true
+            const rt = ROLE_TIER[u?.role]
+            if (rt && ORGANIZER_ORDER.indexOf(rt) >= ti2) return true
+            return (pointsBy[email] || 0) >= ORGANIZER_THRESHOLDS[tier]
+          }).sort((a, b) => ((pointsBy[b] || 0) - (pointsBy[a] || 0)) || a.localeCompare(b))
+          const set = new Set(elig.filter(email => {
+            const u = byEmail[email]
+            const rt = ROLE_TIER[u?.role]
+            return !!u?.admin || (!!rt && ORGANIZER_ORDER.indexOf(rt) >= ti2)
+          }))
+          for (const email of elig) {
+            if (set.size >= slots[tier]) break
+            set.add(email)
+          }
+          prevHolders[tier] = set
+        }
+      }
+    }
 
     for (const tier of ORGANIZER_ORDER) {
       const ti = ORGANIZER_ORDER.indexOf(tier)
+      // School Organizer keeps the lifetime/appointment algorithm;
+      // the tiers below it are dynamic-merit (rolling window).
+      const dynamic = tier !== 'school'
+      // Merit score: every rolling point counts at full value,
+      // whatever its source (core submissions, reviews, flashcards).
+      const scoreOf = (email) => dynamic ? (rollingBy[email] || 0) : (pointsBy[email] || 0)
+      // Quality + diversity gates (dynamic tiers only; appointments
+      // above bypass via guaranteed seats). Below 5 decided
+      // submissions there is no signal either way — pass.
+      const qualityOk = (email) => {
+        if (!dynamic) return true
+        const d = decidedBy[email]
+        if (d && d.approved + d.rejected >= 5 && d.approved / (d.approved + d.rejected) < 0.6) return false
+        if (tier !== 'level' && (rollingTypes.get(email)?.size || 0) < 2) return false
+        return true
+      }
+      // Grace scales with height (hysteresis): entering needs the full
+      // threshold, but a PREVIOUS holder only needs the retention
+      // fraction of it to stay in the pool (Level 80%, Dept 70%,
+      // Faculty 60%). Ranking is still by current score, so a sliding
+      // holder is still pushed out by anyone currently scoring above
+      // them — grace against a bad month, not a licence to coast.
+      // Previous holders are tracked in-memory across recomputations
+      // (prevHolders); a cold server starts everyone at the entry bar.
+      const RETAIN_FRACTION = { level: 0.8, dept: 0.7, faculty: 0.6 }
+      const retainBar = dynamic ? ORGANIZER_THRESHOLDS[tier] * (RETAIN_FRACTION[tier] ?? 1) : 0
+      const wasHolder = (email) => dynamic && !!prevHolders?.[tier]?.has(email)
       const eligible = candidates.filter(email => {
         const u = byEmail[email]
         if (u?.admin) return true
         const rt = ROLE_TIER[u?.role]
         if (rt && ORGANIZER_ORDER.indexOf(rt) >= ti) return true
-        return (pointsBy[email] || 0) >= ORGANIZER_THRESHOLDS[tier]
+        if (!qualityOk(email)) return false
+        const s = scoreOf(email)
+        if (!dynamic) return s >= ORGANIZER_THRESHOLDS[tier]
+        return s >= ORGANIZER_THRESHOLDS[tier] || (wasHolder(email) && s >= retainBar)
       })
-      eligible.sort((a, b) => ((pointsBy[b] || 0) - (pointsBy[a] || 0)) || a.localeCompare(b))
+      eligible.sort((a, b) => (scoreOf(b) - scoreOf(a)) || ((pointsBy[b] || 0) - (pointsBy[a] || 0)) || a.localeCompare(b))
       const guaranteed = eligible.filter(email => {
         const u = byEmail[email]
         const rt = ROLE_TIER[u?.role]
@@ -339,8 +506,52 @@ async function computeTierHoldersUncached(slots) {
       }
       holders[tier] = set
     }
+    prevHolders = holders
+    // Persist snapshot for retention grace across restarts (fire-and-forget).
+    getCollection('apex_config').then(col => col.updateOne(
+      { _id: 'tier_holders_snapshot' },
+      { $set: { holders: { level: [...holders.level], dept: [...holders.dept], faculty: [...holders.faculty], school: [...holders.school] }, at: new Date().toISOString() } },
+      { upsert: true }
+    )).catch(() => {})
   } catch {}
-  return { holders, pointsBy, slots }
+  return { holders, pointsBy, rollingBy, rollingCore, rollingCards, rollingReviews, decidedBy, rollingTypesBy, slots }
+}
+
+// Earned Reviewer: lifetime points + approval quality — the queue
+// grows itself instead of waiting for admin appointments. Officials
+// appointed by admins still qualify by role regardless.
+export function earnedReviewerInfo(email, pointsBy, decidedBy) {
+  const e = String(email || '').toLowerCase()
+  const points = pointsBy?.[e] || 0
+  const d = decidedBy?.[e]
+  const decided = d ? d.approved + d.rejected : 0
+  const rate = decided ? d.approved / decided : null
+  return { earned: points >= 100 && decided >= 5 && rate !== null && rate >= 0.6, points, decided, rate }
+}
+
+// Next dynamic tier + how far this user is toward it (for progress UI).
+// School is excluded — it runs on the lifetime/appointment algorithm.
+const DYNAMIC_ORDER = ['level', 'dept', 'faculty']
+export function meritProgressFor(email, snapshot = {}) {
+  const { holders, rollingCore = {}, rollingCards = {}, rollingReviews = {}, decidedBy = {}, rollingTypesBy = {} } = snapshot || {}
+  const e = String(email || '').toLowerCase()
+  let heldIdx = -1
+  DYNAMIC_ORDER.forEach((t, i) => { if (holders?.[t]?.has(e)) heldIdx = i })
+  if (heldIdx >= DYNAMIC_ORDER.length - 1) return null
+  const nextTier = DYNAMIC_ORDER[heldIdx + 1]
+  const threshold = ORGANIZER_THRESHOLDS[nextTier]
+  const score = (rollingCore[e] || 0) + (rollingReviews[e] || 0) + (rollingCards[e] || 0)
+  const d = decidedBy[e]
+  const decided = d ? d.approved + d.rejected : 0
+  return {
+    nextTier,
+    score: Math.round(score),
+    threshold,
+    pct: Math.min(100, Math.round((score / threshold) * 100)),
+    approvalRate: decided ? Math.round((d.approved / decided) * 100) : null,
+    decided,
+    types: rollingTypesBy[e] || [],
+  }
 }
 
 // Highest organizer tier this user actually holds (capacity-filtered).

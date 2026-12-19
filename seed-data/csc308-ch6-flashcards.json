@@ -1,0 +1,427 @@
+[
+  {
+    "id": "csc308-ch6-01",
+    "section": "Virtual Memory",
+    "question": "What is virtual memory, and what problem does it solve?",
+    "referenceAnswer": "Virtual memory builds on paging with one observation: a process does not need all its pages in physical memory at once to run. It lets a process have a logical address space larger than the physical memory installed — or even available to it — keeping unneeded pages on disk (backing store/swap space) and bringing them in only when referenced.",
+    "mainConcepts": [
+      "virtual memory idea",
+      "address space larger than RAM"
+    ],
+    "keywords": [
+      "virtual memory",
+      "backing store",
+      "swap space"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-02",
+    "section": "Virtual Memory",
+    "question": "What is demand paging?",
+    "referenceAnswer": "Pages are loaded into physical memory only on demand, when actually referenced — not all loaded at process start. Only the pages needed to begin execution load immediately; the rest load later as referenced. Programs start faster, and total memory demand can exceed installed RAM if each process keeps only a modest working set resident.",
+    "mainConcepts": [
+      "demand paging",
+      "load on reference"
+    ],
+    "keywords": [
+      "demand paging",
+      "on demand",
+      "valid bit"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-03",
+    "section": "Virtual Memory",
+    "question": "What is a page fault, and what does the valid bit have to do with it?",
+    "referenceAnswer": "Each page-table entry has a valid bit: whether the page currently maps to a physical frame. Referencing a page whose valid bit says 'not in memory' raises a page fault — the hardware exception that hand​s control to the OS page-fault handler to fetch the page.",
+    "mainConcepts": [
+      "page fault trigger",
+      "valid bit"
+    ],
+    "keywords": [
+      "page fault",
+      "valid bit",
+      "exception"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-04",
+    "section": "Virtual Memory",
+    "question": "List the steps the page-fault handler takes when a fault occurs.",
+    "referenceAnswer": "1) Check the reference is legal (else terminate the process). 2) Find a free frame — or evict one via a replacement algorithm if memory is full. 3) Read the required page from backing store into that frame. 4) Update the page table (present + which frame). 5) Restart the faulting instruction, which now succeeds.",
+    "mainConcepts": [
+      "page fault handling steps"
+    ],
+    "keywords": [
+      "page fault handler",
+      "evict",
+      "restart instruction"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-05",
+    "section": "Virtual Memory",
+    "question": "How does FIFO page replacement work, and what is its weakness?",
+    "referenceAnswer": "FIFO evicts whichever page has been in memory longest, regardless of use. It is trivial to implement, but a long-resident page may still be used constantly, while a just-arrived page may never be touched again — FIFO cannot tell the difference.",
+    "mainConcepts": [
+      "FIFO rule and weakness"
+    ],
+    "keywords": [
+      "FIFO",
+      "evict oldest",
+      "ignores usage"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-06",
+    "section": "Virtual Memory",
+    "question": "What is optimal page replacement, and why is it still useful if it cannot be implemented?",
+    "referenceAnswer": "Optimal replacement evicts the page that will not be needed again for the longest time in the future. It needs future knowledge, so no real system can run it — but as a benchmark it bounds all real algorithms: nothing can beat optimal, so it measures how close a practical algorithm gets to the best possible.",
+    "mainConcepts": [
+      "optimal replacement benchmark"
+    ],
+    "keywords": [
+      "optimal",
+      "future knowledge",
+      "benchmark"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-07",
+    "section": "Virtual Memory",
+    "question": "How does LRU work, and what assumption does it rely on?",
+    "referenceAnswer": "LRU evicts the page not referenced for the longest time in the past, assuming a page unused recently is unlikely to be needed soon. That assumption is the principle of locality of reference: programs repeatedly access a relatively small set of pages over short periods.",
+    "mainConcepts": [
+      "LRU rule",
+      "principle of locality"
+    ],
+    "keywords": [
+      "LRU",
+      "least recently used",
+      "locality of reference"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-08",
+    "section": "Virtual Memory",
+    "question": "Why is exact LRU expensive, and how do reference bits approximate it?",
+    "referenceAnswer": "Exact LRU requires recording the precise last-reference order of every page. Approximation: hardware sets a reference bit on each access; the OS periodically examines and clears the bits, identifying pages untouched recently (bit still clear) without tracking exact ordering.",
+    "mainConcepts": [
+      "reference-bit approximation"
+    ],
+    "keywords": [
+      "reference bit",
+      "approximation",
+      "hardware sets"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-09",
+    "section": "Virtual Memory",
+    "question": "How does the clock (second-chance) algorithm choose a victim?",
+    "referenceAnswer": "Frames sit in a circle with a moving pointer. Examine the page at the pointer: if its reference bit is set, clear it (a 'second chance'), advance; if clear, evict it. This approximates LRU behaviour at far lower cost than tracking exact usage order.",
+    "mainConcepts": [
+      "clock algorithm",
+      "second chance"
+    ],
+    "keywords": [
+      "clock algorithm",
+      "second chance",
+      "reference bit cleared"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-10",
+    "section": "Virtual Memory",
+    "question": "What is frame allocation, and what goes wrong with too few frames per process?",
+    "referenceAnswer": "Frame allocation decides how many physical frames each running process gets (after reserving some for the OS). Too few frames means a very high page-fault rate — needed pages constantly return from disk. Starve many processes at once and the system spends nearly all its time on faults instead of work: thrashing.",
+    "mainConcepts": [
+      "frame allocation",
+      "thrashing definition"
+    ],
+    "keywords": [
+      "frame allocation",
+      "thrashing",
+      "page fault rate"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-11",
+    "section": "Virtual Memory",
+    "question": "Contrast equal, proportional, and working-set frame allocation.",
+    "referenceAnswer": "Equal: every process gets the same share regardless of needs. Proportional: frames roughly proportional to process size — bigger processes get more. Working-set based: estimate each process's actively used pages (its working set, via locality) and ensure at least enough frames to hold it.",
+    "mainConcepts": [
+      "three allocation strategies"
+    ],
+    "keywords": [
+      "equal allocation",
+      "proportional",
+      "working set"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-12",
+    "section": "Virtual Memory",
+    "question": "What is a working set?",
+    "referenceAnswer": "The set of pages a process is actively using at a given time — the pages it references repeatedly over a short period, exploiting locality of reference. Keeping the working set resident is what keeps fault rates low.",
+    "mainConcepts": [
+      "working set definition"
+    ],
+    "keywords": [
+      "working set",
+      "actively used pages"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-13",
+    "section": "Virtual Memory",
+    "question": "Worked example: 3 frames, reference string 1,2,3,4,1,2,5,1,2,3 under LRU — how many page faults, and why do they keep happening?",
+    "referenceAnswer": "8 faults: 1,2,3 load; 4 evicts 1 (LRU); 1 evicts 2; 2 evicts 3; 5 evicts 4; 1 and 2 hit; 3 evicts 5. Even LRU faults whenever the process's active working set (more distinct pages than frames, referenced quickly) exceeds its allocation — no algorithm can avoid that.",
+    "mainConcepts": [
+      "LRU worked example",
+      "working set > frames"
+    ],
+    "keywords": [
+      "LRU example",
+      "8 faults",
+      "working set larger than frames"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-14",
+    "section": "Virtual Memory",
+    "question": "Work through FIFO on the same string (1,2,3,4,1,2,5,1,2,3; 3 frames) — how many faults?",
+    "referenceAnswer": "8 faults: 1,2,3 load; 4 evicts 1; 1 evicts 2; 2 evicts 3; 5 evicts 4; 1,2 hit; 3 evicts 1. Same total as LRU here (8) — FIFO's problem is that it ignores usage frequency, which bites on other strings.",
+    "mainConcepts": [
+      "FIFO worked example"
+    ],
+    "keywords": [
+      "FIFO example",
+      "8 faults"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-15",
+    "section": "Virtual Memory",
+    "question": "What waste does copy-on-write eliminate when creating a child process?",
+    "referenceAnswer": "Traditionally the child is an exact copy of the parent's entire memory, page by page — slow and wasteful, especially since many children immediately replace their memory contents (e.g. exec). Copy-on-write shares the pages instead of copying them.",
+    "mainConcepts": [
+      "process creation cost"
+    ],
+    "keywords": [
+      "copy-on-write",
+      "fork cost",
+      "wasted copy"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-16",
+    "section": "Virtual Memory",
+    "question": "Explain copy-on-write mechanics, including exactly when copying happens.",
+    "referenceAnswer": "Parent and child initially share the same physical pages, marked read-only in both page tables. Reads are free. Only when either process WRITES to a shared page does a fault occur — then the OS makes one private copy of that page for the writer. Pages never written are never copied.",
+    "mainConcepts": [
+      "shared read-only pages",
+      "write fault triggers copy"
+    ],
+    "keywords": [
+      "copy-on-write",
+      "read-only shared",
+      "copy on write fault"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-17",
+    "section": "Virtual Memory",
+    "question": "Why is thrashing counter-intuitive, and how is it prevented?",
+    "referenceAnswer": "Adding a process should add work done — but if total demand exceeds RAM, the new process starves everyone of frames and total useful work DROPS (CPU/disk busy, throughput near zero). Prevention: sound frame allocation plus admission control — limit how many processes run at once.",
+    "mainConcepts": [
+      "thrashing paradox",
+      "admission control"
+    ],
+    "keywords": [
+      "thrashing",
+      "admission control",
+      "more processes less work"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-18",
+    "section": "Virtual Memory",
+    "question": "How does memory-mapping a file differ from ordinary read/write system calls?",
+    "referenceAnswer": "Normally a program copies file data between buffers and the file system via read/write calls. Memory mapping maps the file (or part of it) directly into the process's address space — the file appears as an ordinary byte array in memory, with no explicit read/write calls at all.",
+    "mainConcepts": [
+      "memory-mapped files"
+    ],
+    "keywords": [
+      "memory mapped file",
+      "mmap",
+      "array in memory"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-19",
+    "section": "Virtual Memory",
+    "question": "Behind the scenes, how does a memory-mapped file actually get its pages?",
+    "referenceAnswer": "Via the ordinary demand-paging machinery: first access to a not-yet-resident part faults, and the handler loads that data from the FILE on disk into a frame (instead of backing store). Writes to writable mappings are written back to the file by the same mechanisms that write dirty pages back.",
+    "mainConcepts": [
+      "mmap via demand paging"
+    ],
+    "keywords": [
+      "demand paging",
+      "page fault loads from file",
+      "write back"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-20",
+    "section": "Virtual Memory",
+    "question": "Why are memory-mapped files convenient and efficient, and good for sharing?",
+    "referenceAnswer": "Convenient: file access is just array access. Efficient: the OS reuses its tuned demand-paging/caching machinery instead of separate I/O code. Sharing: two processes mapping the same file share the underlying physical pages, like shared memory.",
+    "mainConcepts": [
+      "mmap benefits"
+    ],
+    "keywords": [
+      "convenient efficient",
+      "shared pages"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-21",
+    "section": "Virtual Memory",
+    "question": "What is Belady's Anomaly?",
+    "referenceAnswer": "For FIFO, there exist reference strings where giving a process MORE frames produces MORE page faults — more memory makes it worse, defying intuition. It is a warning that replacement-algorithm intuitions are not mathematical guarantees and must be studied rigorously.",
+    "mainConcepts": [
+      "Belady's anomaly",
+      "FIFO pathology"
+    ],
+    "keywords": [
+      "Belady anomaly",
+      "more frames more faults",
+      "FIFO"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-22",
+    "section": "Virtual Memory",
+    "question": "What are stack algorithms, and why does LRU qualify?",
+    "referenceAnswer": "Stack algorithms are guaranteed never to suffer Belady's Anomaly: adding frames can never increase faults for any reference string. LRU is a stack algorithm — its frame contents are always a superset when given more frames.",
+    "mainConcepts": [
+      "stack algorithms"
+    ],
+    "keywords": [
+      "stack algorithm",
+      "no anomaly",
+      "LRU"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-23",
+    "section": "Virtual Memory",
+    "question": "Why does LRU generally beat FIFO?",
+    "referenceAnswer": "FIFO evicts purely by age — a hot page that arrived early dies while a cold newcomer survives. LRU evicts by least recent USE, exploiting locality: recently touched pages are likely to be touched again, so LRU approximates the (impossible) optimal policy using only the past.",
+    "mainConcepts": [
+      "LRU vs FIFO",
+      "locality exploitation"
+    ],
+    "keywords": [
+      "LRU beats FIFO",
+      "usage not age",
+      "locality"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-24",
+    "section": "Virtual Memory",
+    "question": "What happens on a page fault when NO frame is free?",
+    "referenceAnswer": "The handler must run a page replacement algorithm: choose a victim page, remove it from memory (writing it back to backing store first if it was modified), load the needed page into its frame, update the page table, and restart the faulting instruction.",
+    "mainConcepts": [
+      "replacement on fault",
+      "dirty page write-back"
+    ],
+    "keywords": [
+      "no free frame",
+      "evict victim",
+      "page replacement"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-25",
+    "section": "Virtual Memory",
+    "question": "How does demand paging let total memory demand exceed installed RAM safely?",
+    "referenceAnswer": "Only pages actively referenced need frames; the rest stay valid-bit-clear on disk. As long as each process's working set fits its allocation, faults stay rare and execution proceeds — the sum of logical address spaces can far exceed physical RAM.",
+    "mainConcepts": [
+      "oversubscription via demand paging"
+    ],
+    "keywords": [
+      "demand paging",
+      "working set fits",
+      "exceeds RAM"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch6-26",
+    "section": "Virtual Memory",
+    "question": "A process faults constantly and throughput collapses while CPU and disk show 100% busy. What is happening and what are the two fixes?",
+    "referenceAnswer": "Thrashing: processes collectively demand more frames than exist, so nearly all CPU/disk time goes to swapping pages instead of executing. Fixes: (1) better frame allocation — give each process at least its working set; (2) admission control — run fewer processes at once until demand fits memory.",
+    "mainConcepts": [
+      "thrashing diagnosis and cures"
+    ],
+    "keywords": [
+      "thrashing",
+      "working set allocation",
+      "admission control"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  }
+]

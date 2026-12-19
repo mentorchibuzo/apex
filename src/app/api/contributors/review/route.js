@@ -3,7 +3,7 @@ import { ObjectId } from 'mongodb'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
 import { notifyUser } from '@/lib/notify'
-import { POINTS_PER_REVIEW } from '@/lib/contributor-tasks'
+import { POINTS_PER_REVIEW, computeTierHolders, getTierSlots, earnedReviewerInfo } from '@/lib/contributor-tasks'
 import { resolveUserAvatar } from '@/lib/dice-avatar'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +23,16 @@ const SNAP_FIELDS = {
 
 function isReviewer(u) {
   return !!u && (!!u.admin || ['official', 'admin'].includes(u.role || ''))
+}
+
+// Role-appointed reviewers, plus contributors who EARNED it
+// (100+ lifetime pts, ≥60% approval over ≥5 decided submissions).
+async function canReview(user) {
+  if (isReviewer(user)) return true
+  try {
+    const { pointsBy, decidedBy } = await computeTierHolders(await getTierSlots())
+    return earnedReviewerInfo(user.email, pointsBy, decidedBy).earned
+  } catch { return false }
 }
 
 function authorOf(d) {
@@ -160,7 +170,7 @@ export async function GET(request) {
   try {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    if (!isReviewer(user)) return NextResponse.json({ error: 'Reviewers only' }, { status: 403 })
+    if (!(await canReview(user))) return NextResponse.json({ error: 'Reviewers only' }, { status: 403 })
     const me = String(user.email).toLowerCase()
 
     const cols = {}
@@ -229,7 +239,7 @@ export async function POST(request) {
   try {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    if (!isReviewer(user)) return NextResponse.json({ error: 'Reviewers only' }, { status: 403 })
+    if (!(await canReview(user))) return NextResponse.json({ error: 'Reviewers only' }, { status: 403 })
     const me = String(user.email).toLowerCase()
 
     const body = await request.json().catch(() => ({}))

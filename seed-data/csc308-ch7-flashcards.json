@@ -1,0 +1,424 @@
+[
+  {
+    "id": "csc308-ch7-01",
+    "section": "Input and Output",
+    "question": "Why is I/O management one of the hardest parts of an OS's job?",
+    "referenceAnswer": "Devices are enormously diverse: each behaves differently, works at a different speed (keyboard char-at-a-time vs disk blocks; fast memory-adjacent devices vs slow mechanical printers), and needs different commands. The OS must serve all of it through reasonably uniform services.",
+    "mainConcepts": [
+      "device diversity",
+      "speed mismatch"
+    ],
+    "keywords": [
+      "I/O challenge",
+      "diverse devices",
+      "uniform interface"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-02",
+    "section": "Input and Output",
+    "question": "What is a device controller, and which three registers does it typically expose?",
+    "referenceAnswer": "A controller is hardware between processor and device handling electrical details, presenting registers to the CPU: a data register (transfer data), a status register (read device condition), and a control register (write commands).",
+    "mainConcepts": [
+      "device controller",
+      "data/status/control registers"
+    ],
+    "keywords": [
+      "controller",
+      "registers",
+      "status register"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-03",
+    "section": "Input and Output",
+    "question": "Why are controller-register accesses privileged instructions?",
+    "referenceAnswer": "These registers control real hardware, so only the OS in privileged mode may access them directly — otherwise an ordinary application could seize a device without the OS's permission or knowledge.",
+    "mainConcepts": [
+      "privileged register access"
+    ],
+    "keywords": [
+      "privileged mode",
+      "registers",
+      "prevent app takeover"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-04",
+    "section": "Input and Output",
+    "question": "What is polling, and what is its cost?",
+    "referenceAnswer": "Polling: the processor loops reading the device's status register until it reports ready. Simple, but it burns enormous processor time waiting on a slow device when the CPU could be doing useful work — the slower the device relative to the CPU, the worse the waste.",
+    "mainConcepts": [
+      "polling waste"
+    ],
+    "keywords": [
+      "polling",
+      "busy waiting",
+      "wasted CPU"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-05",
+    "section": "Input and Output",
+    "question": "How do interrupts work, and why are they far more efficient than polling?",
+    "referenceAnswer": "The device signals the CPU on a hardware interrupt line when it needs attention; the CPU suspends current work, runs the interrupt handler, then resumes. The processor does other useful work while slow devices operate and is only briefly interrupted when attention is genuinely needed.",
+    "mainConcepts": [
+      "interrupt mechanism",
+      "handler + resume"
+    ],
+    "keywords": [
+      "interrupt",
+      "interrupt handler",
+      "efficient"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-06",
+    "section": "Input and Output",
+    "question": "How do modern systems split interrupt handling into two parts, and why?",
+    "referenceAnswer": "A fast low-level part deals with urgent hardware details immediately; a slower per-device part runs later, scheduled like ordinary work. Splitting keeps the processor from being held up too long inside the handler while time-critical hardware actions still happen promptly.",
+    "mainConcepts": [
+      "top/bottom half handling"
+    ],
+    "keywords": [
+      "interrupt split",
+      "urgent vs deferred",
+      "handler latency"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-07",
+    "section": "Input and Output",
+    "question": "What is Direct Memory Access (DMA), and what problem does it solve for disks?",
+    "referenceAnswer": "DMA lets a device controller transfer a whole block directly between device and main memory without the processor copying byte-by-byte. The CPU programs source/destination/length, does other work during the transfer, and gets a single interrupt when it completes.",
+    "mainConcepts": [
+      "DMA block transfer",
+      "single completion interrupt"
+    ],
+    "keywords": [
+      "DMA",
+      "direct memory access",
+      "block transfer"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-08",
+    "section": "Input and Output",
+    "question": "List the four layers of the I/O software stack, bottom to top.",
+    "referenceAnswer": "1) Interrupt handlers — deal directly with hardware interrupts. 2) Device drivers — device-specific: which registers, in what order, how to read status. 3) Device-independent I/O software — uniform interface to apps regardless of device. 4) Application-level I/O — system calls/library functions used by programs.",
+    "mainConcepts": [
+      "I/O software layers"
+    ],
+    "keywords": [
+      "layers",
+      "drivers",
+      "device-independent"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-09",
+    "section": "Input and Output",
+    "question": "What does a device driver do, in one sentence?",
+    "referenceAnswer": "It translates general requests (e.g. 'read this block') into the specific low-level register commands one particular device — or family of similar devices — understands.",
+    "mainConcepts": [
+      "driver role",
+      "request translation"
+    ],
+    "keywords": [
+      "device driver",
+      "translation",
+      "device-specific"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-10",
+    "section": "Input and Output",
+    "question": "Why does device-independent I/O matter to applications?",
+    "referenceAnswer": "It gives apps one uniform interface: 'read data from a file' works the same whether the file sits on a hard disk or an SSD. Applications stay ignorant of which physical device and driver are underneath.",
+    "mainConcepts": [
+      "uniform interface benefit"
+    ],
+    "keywords": [
+      "device-independent",
+      "uniform interface",
+      "hides hardware"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-11",
+    "section": "Input and Output",
+    "question": "Why can't device interfaces be made completely uniform?",
+    "referenceAnswer": "Some devices have genuinely unique features that a completely general interface cannot capture. OSes homogenize as far as practical — same-category devices (e.g. printer brands) behave similarly from the app's view — but total uniformity isn't always possible.",
+    "mainConcepts": [
+      "limits of homogenization"
+    ],
+    "keywords": [
+      "uniform limits",
+      "unique features"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-12",
+    "section": "Input and Output",
+    "question": "Buffering vs caching: what is the difference?",
+    "referenceAnswer": "Buffering temporarily holds data in memory while it moves between fast and slow components, smoothing speed differences so a fast producer needn't wait item-by-item for a slow consumer. Caching keeps a copy of data that ALSO exists on a slow device, so re-requests are served instantly from fast memory.",
+    "mainConcepts": [
+      "buffering vs caching",
+      "speed smoothing vs copy retention"
+    ],
+    "keywords": [
+      "buffering",
+      "caching",
+      "difference"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-13",
+    "section": "Input and Output",
+    "question": "Why does caching work well in practice? Which earlier principle does it rely on?",
+    "referenceAnswer": "Locality of reference: programs tend to request the same or nearby data repeatedly over short periods, so cached copies get hit often. Without locality, a cache would mostly hold data nobody asks for again.",
+    "mainConcepts": [
+      "locality enables caching"
+    ],
+    "keywords": [
+      "locality of reference",
+      "cache hits"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-14",
+    "section": "Input and Output",
+    "question": "What is disk scheduling, and why does request order matter?",
+    "referenceAnswer": "Disk scheduling chooses the order pending requests are serviced. Hard-disk heads move mechanically — servicing scattered requests in the wrong order wastes huge time in head movement, while a good order can dramatically cut total seek time.",
+    "mainConcepts": [
+      "disk scheduling",
+      "head movement cost"
+    ],
+    "keywords": [
+      "disk scheduling",
+      "head movement",
+      "seek time"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-15",
+    "section": "Input and Output",
+    "question": "Compare FCFS, SSTF and SCAN disk scheduling.",
+    "referenceAnswer": "FCFS: arrival order — simple/fair, but wild head swings on scattered requests. SSTF: nearest request to current head position next — less average movement, but far requests can starve. SCAN (elevator): sweep one direction servicing everything passed, reverse at the end — orderly like a lift stopping at floors.",
+    "mainConcepts": [
+      "FCFS SSTF SCAN comparison"
+    ],
+    "keywords": [
+      "FCFS",
+      "SSTF",
+      "SCAN elevator"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-16",
+    "section": "Input and Output",
+    "question": "What does SSTF risk, and how does SCAN avoid that failure mode?",
+    "referenceAnswer": "SSTF can starve far-away requests indefinitely while the head works one busy area. SCAN guarantees every request is eventually passed on each sweep — bounded waiting, at the cost of sometimes passing a request that just missed the head.",
+    "mainConcepts": [
+      "SSTF starvation",
+      "SCAN fairness bound"
+    ],
+    "keywords": [
+      "starvation",
+      "SCAN guarantee"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-17",
+    "section": "Input and Output",
+    "question": "What does spooling stand for, and how does print spooling work?",
+    "referenceAnswer": "'Simultaneous peripheral operations on-line'. The app's output goes to a disk spool area; the app continues immediately believing printing is handled. A spooler later feeds complete documents one at a time to the single-job-at-a-time printer — no jumbled output, no app waiting on slow hardware.",
+    "mainConcepts": [
+      "spooling mechanism",
+      "printer queue"
+    ],
+    "keywords": [
+      "spooling",
+      "spooler",
+      "printer queue"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-18",
+    "section": "Input and Output",
+    "question": "What problem does RAID solve, and what two goals can it trade off?",
+    "referenceAnswer": "Individual disks fail and are performance bottlenecks vs CPU/memory. RAID combines multiple disks controlled as one group to gain performance, reliability, or both — the arrangement choice trades those goals against cost in extra disks.",
+    "mainConcepts": [
+      "RAID purpose",
+      "performance vs reliability tradeoff"
+    ],
+    "keywords": [
+      "RAID",
+      "performance reliability",
+      "disk failure"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-19",
+    "section": "Input and Output",
+    "question": "Contrast striping, mirroring, and striping with parity.",
+    "referenceAnswer": "Striping: split data across disks in parallel — performance only, no failure protection. Mirroring: full copies on 2+ disks — strong reliability, costs duplicate disks. Striping with parity: striped data plus parity info reconstructs any single failed disk — performance + single-failure protection for less extra space than mirroring.",
+    "mainConcepts": [
+      "RAID levels compared"
+    ],
+    "keywords": [
+      "striping",
+      "mirroring",
+      "parity"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-20",
+    "section": "Input and Output",
+    "question": "Character device vs block device: the defining differences, with examples.",
+    "referenceAnswer": "Character devices transfer one small unit at a time with no natural random access (keyboard, mouse, most printers — 'the fifth keystroke' is meaningless before the first four). Block devices transfer fixed-size blocks with random access (hard disk/SSD — request any block directly).",
+    "mainConcepts": [
+      "character vs block devices"
+    ],
+    "keywords": [
+      "character device",
+      "block device",
+      "random access"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-21",
+    "section": "Input and Output",
+    "question": "Why do character and block devices get different device-independent software?",
+    "referenceAnswer": "Their natures differ — streaming/sequential vs block-oriented/randomly accessible — so the layers above drivers are tailored to each: one set for character streams, another for block devices, with each driver fitting the category matching its hardware.",
+    "mainConcepts": [
+      "two device-independent stacks"
+    ],
+    "keywords": [
+      "device-independent",
+      "streaming vs blocks"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-22",
+    "section": "Input and Output",
+    "question": "Why isolate device-specific knowledge in drivers instead of the OS core?",
+    "referenceAnswer": "There are too many devices, from too many makers, and new ones appear after the OS is written. If all device knowledge lives behind drivers presenting one standard upward interface, the OS core never changes when hardware does — install a new printer by installing its driver, no reinstall/restart of the OS.",
+    "mainConcepts": [
+      "driver isolation and portability"
+    ],
+    "keywords": [
+      "portability",
+      "standard interface upward",
+      "manufacturer drivers"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-23",
+    "section": "Input and Output",
+    "question": "A disk transfer is running via DMA. What is the CPU doing, and how does it learn the transfer finished?",
+    "referenceAnswer": "Other useful work — the DMA controller moves the block directly between device and memory. At completion the device raises a single interrupt; the CPU does not poll or copy bytes.",
+    "mainConcepts": [
+      "DMA CPU freedom",
+      "completion interrupt"
+    ],
+    "keywords": [
+      "DMA",
+      "single interrupt",
+      "CPU free"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-24",
+    "section": "Input and Output",
+    "question": "Give one buffering example and one caching example.",
+    "referenceAnswer": "Buffering: keyboard input buffered so fast typing isn't lost while the program processes earlier keystrokes — the buffer absorbs the speed gap. Caching: recently read disk blocks kept in RAM cache, so re-reading the same file data skips the slow disk entirely while it remains cached.",
+    "mainConcepts": [
+      "buffer/caching examples"
+    ],
+    "keywords": [
+      "buffering example",
+      "caching example"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-25",
+    "section": "Input and Output",
+    "question": "Two users print at once through a spooler. Why doesn't their output interleave?",
+    "referenceAnswer": "Each document is written whole to the disk spool first; the spooler then feeds complete documents one at a time to the printer. The printer only ever sees one intact job at a time, so pages never jumble — and both apps continue immediately.",
+    "mainConcepts": [
+      "spooling atomic jobs"
+    ],
+    "keywords": [
+      "spooling",
+      "whole documents",
+      "no jumbling"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch7-26",
+    "section": "Input and Output",
+    "question": "Why do manufacturers, not the OS team, usually write device drivers?",
+    "referenceAnswer": "Manufacturers know their hardware's low-level register details best. Because drivers only need to present the standard upward interface, they can supply drivers without understanding the OS's internal design — and the OS core stays unchanged as devices come and go.",
+    "mainConcepts": [
+      "vendor-written drivers"
+    ],
+    "keywords": [
+      "manufacturer drivers",
+      "interface upward",
+      "core unaware"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  }
+]

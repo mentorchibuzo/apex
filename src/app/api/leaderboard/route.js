@@ -11,12 +11,13 @@ export async function GET(request) {
     // uses the capped set; raise limit explicitly if full stats are needed.
     const limit = Math.min(parseInt(searchParams.get('limit') || '100'), 500)
 
-    const [scoresCol, qCol, rCol, mCol, vCol] = await Promise.all([
+    const [scoresCol, qCol, rCol, mCol, vCol, tCol] = await Promise.all([
       getCollection('scores'),
       getCollection('questions').catch(() => null),
       getCollection('readings').catch(() => null),
       getCollection('user_materials').catch(() => null),
       getCollection('videos').catch(() => null),
+      getCollection('theory_references').catch(() => null),
     ])
 
     const match = {}
@@ -36,6 +37,19 @@ export async function GET(request) {
     ]
     for (const rows of await Promise.all(contribAggs)) {
       for (const r of rows || []) addContrib(r._id, r.n)
+    }
+    // Authored flashcards count toward the contribution share at the
+    // same 2 pts/card as everywhere else (previously invisible here).
+    const cardCounts = new Map()
+    if (tCol) {
+      const cardRows = await tCol.aggregate([
+        { $match: { ...contribMatch, authorEmail: { $exists: true, $ne: null } } },
+        { $group: { _id: '$authorEmail', n: { $sum: 1 } } },
+      ]).toArray().catch(() => [])
+      for (const r of cardRows) {
+        const k = String(r._id || '').toLowerCase()
+        if (k) cardCounts.set(k, (cardCounts.get(k) || 0) + r.n)
+      }
     }
     // (No max-normalization: see the blend below.)
 
@@ -71,12 +85,14 @@ export async function GET(request) {
     const withScores = aggregated.map((s) => {
       const em = String(s.email || '').toLowerCase()
       const contribCount = contribCounts.get(em) || 0
-      const contribPoints = Math.min(50, contribCount * 10)
-      const contribScore = Math.min(100, contribCount * 10)
+      const cardCount = cardCounts.get(em) || 0
+      const contribPoints = Math.min(50, contribCount * 10 + cardCount * 2)
+      const contribScore = Math.min(100, contribCount * 10 + cardCount * 2)
       const academicScore = s.avgPct || 0
       return {
         ...s,
         contribCount,
+        cardCount,
         contribPoints,
         contribScore,
         academicScore,
@@ -95,6 +111,7 @@ export async function GET(request) {
       avgPct: s.avgPct,
       academicScore: s.academicScore,
       contribCount: s.contribCount,
+      cardCount: s.cardCount,
       contribPoints: s.contribPoints,
       contribScore: s.contribScore,
       finalScore: s.finalScore,

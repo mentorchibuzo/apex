@@ -1,0 +1,424 @@
+[
+  {
+    "id": "csc308-ch9-01",
+    "section": "File Systems",
+    "question": "What is a file, from an application program's point of view?",
+    "referenceAnswer": "A named collection of related data stored persistently on a long-term device (disk/SSD). To the program it's simply a sequence of bytes — interpretation (text, document, image) is entirely the application's choice. The file system organizes, stores and retrieves these files.",
+    "mainConcepts": [
+      "file definition",
+      "bytes abstraction"
+    ],
+    "keywords": [
+      "file",
+      "named collection",
+      "sequence of bytes"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-02",
+    "section": "File Systems",
+    "question": "List the typical metadata the OS keeps about every file.",
+    "referenceAnswer": "Name; size in bytes; creation and last-modified times; owner identity; permissions (who may read/write/execute); and physical location — exactly which disk blocks hold its data. The last is what makes reconstruction possible when blocks are scattered.",
+    "mainConcepts": [
+      "six metadata items"
+    ],
+    "keywords": [
+      "metadata",
+      "name size times owner permissions location"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-03",
+    "section": "File Systems",
+    "question": "What is a file control block / metadata table, and why is it stored separately from file data?",
+    "referenceAnswer": "A per-file structure (often in a metadata table on disk) holding the file's type, block locations, size, timestamps and permissions. Separating it from data lets the OS locate, check and manage files without reading their contents.",
+    "mainConcepts": [
+      "file control block",
+      "metadata separation"
+    ],
+    "keywords": [
+      "file control block",
+      "metadata table",
+      "separate from data"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-04",
+    "section": "File Systems",
+    "question": "What is a directory, and why hierarchical rather than one flat list?",
+    "referenceAnswer": "A directory (folder) is a special file holding lists of other files and directories. Hierarchical trees let users group related files (subject folders, mail/sent...) to any depth — matching how people naturally organize — instead of one enormous flat namespace where finding anything is a linear search.",
+    "mainConcepts": [
+      "directory definition",
+      "tree organization"
+    ],
+    "keywords": [
+      "directory",
+      "hierarchical",
+      "tree"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-05",
+    "section": "File Systems",
+    "question": "Absolute vs relative path names: the difference, and what makes relative possible?",
+    "referenceAnswer": "Absolute path names the full route from the root directory; relative names the route from the process's current (working) directory. The current-directory pointer is what allows the shorter relative form.",
+    "mainConcepts": [
+      "absolute vs relative paths",
+      "current directory"
+    ],
+    "keywords": [
+      "path name",
+      "root",
+      "current directory"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-06",
+    "section": "File Systems",
+    "question": "Name the six typical filesystem-interface operations.",
+    "referenceAnswer": "Create (file/directory); open; read/write; close; delete; rename/move. These system calls are the filesystem interface applications program against, regardless of the underlying device or file system type.",
+    "mainConcepts": [
+      "filesystem interface operations"
+    ],
+    "keywords": [
+      "create open read write close delete rename"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-07",
+    "section": "File Systems",
+    "question": "What is a file descriptor, and why return one at open?",
+    "referenceAnswer": "A small identifying number (handle) the OS returns when a file is opened. Programs then refer to the open file by descriptor in later calls instead of repeating (and the OS re-resolving) the full path every time — faster and tied to the open-file record.",
+    "mainConcepts": [
+      "file descriptor purpose"
+    ],
+    "keywords": [
+      "file descriptor",
+      "handle",
+      "open file record"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-08",
+    "section": "File Systems",
+    "question": "What is the file pointer, and what is seeking?",
+    "referenceAnswer": "The current position within an open file where the next read/write occurs; reads/writes advance it automatically. Seeking moves it directly — jumping to mid-file without reading everything before it.",
+    "mainConcepts": [
+      "file pointer",
+      "seeking"
+    ],
+    "keywords": [
+      "file pointer",
+      "seek",
+      "current position"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-09",
+    "section": "File Systems",
+    "question": "Sequential vs direct (random) access: contrast with an application for each.",
+    "referenceAnswer": "Sequential: strictly start-to-finish in order — e.g. reading a text file through. Direct/random: jump to any position — essential for databases retrieving one record among millions without scanning all before it.",
+    "mainConcepts": [
+      "access methods compared"
+    ],
+    "keywords": [
+      "sequential access",
+      "direct access",
+      "database example"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-10",
+    "section": "File Systems",
+    "question": "Why aren't a file's disk blocks necessarily contiguous, and how does the FS track them?",
+    "referenceAnswer": "Files vary in size and grow/shrink over time, so blocks end up scattered. The FS tracks ownership via lists/indexes of block numbers recorded in the file's metadata — enough to reconstruct the byte sequence regardless of physical scatter.",
+    "mainConcepts": [
+      "non-contiguous allocation",
+      "block indexes in metadata"
+    ],
+    "keywords": [
+      "file allocation",
+      "block lists",
+      "scattered blocks"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-11",
+    "section": "File Systems",
+    "question": "FAT, NTFS, ext4: one defining trait and typical home for each.",
+    "referenceAnswer": "FAT: simple, old, table-based — USB/removable media everywhere for compatibility. NTFS: Windows' advanced FS — ACLs, huge files/disks, journaling. ext4: Linux family — journaling, access control, very many files efficiently.",
+    "mainConcepts": [
+      "three file systems compared"
+    ],
+    "keywords": [
+      "FAT",
+      "NTFS",
+      "ext4"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-12",
+    "section": "File Systems",
+    "question": "What danger does journaling protect against, and how?",
+    "referenceAnswer": "A crash/power loss mid-update (e.g. creating a file touches directory + blocks + metadata) can leave structures inconsistent. Journaling first writes a description of intended changes to a dedicated log area; after a crash the OS replays (finishes) or undoes them — always landing in a consistent state.",
+    "mainConcepts": [
+      "journaling mechanism",
+      "crash consistency"
+    ],
+    "keywords": [
+      "journaling",
+      "log before apply",
+      "replay or undo"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-13",
+    "section": "File Systems",
+    "question": "What is mounting, and what is a mount point?",
+    "referenceAnswer": "Mounting attaches one file system's root directory onto a chosen directory (the mount point) inside an existing hierarchy, so separate devices/partitions appear as one unified tree — the data may live on a totally different device.",
+    "mainConcepts": [
+      "mounting",
+      "mount point"
+    ],
+    "keywords": [
+      "mounting",
+      "mount point",
+      "unified hierarchy"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-14",
+    "section": "File Systems",
+    "question": "How are free-space bitmap and linked-list schemes different?",
+    "referenceAnswer": "Bitmap: one bit per block (1=used, 0=free); scan for zeros; compact (a bit per block) but finding long contiguous runs takes scanning. Linked list: free blocks chain via next-pointers stored in the free blocks themselves; only the head must be remembered, but assembling many contiguous blocks is awkward.",
+    "mainConcepts": [
+      "bitmap vs linked list free space"
+    ],
+    "keywords": [
+      "bitmap",
+      "free list",
+      "one bit per block"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-15",
+    "section": "File Systems",
+    "question": "Why must free-space metadata be perfectly accurate (and journaled)?",
+    "referenceAnswer": "If the OS wrongly thinks an owned block is free, a new file gets allocated over it — silently corrupting the existing file's data. Free-space info is critical metadata, so it's journal-protected like the rest.",
+    "mainConcepts": [
+      "double allocation corruption risk"
+    ],
+    "keywords": [
+      "free space accuracy",
+      "corruption",
+      "journaled metadata"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-16",
+    "section": "File Systems",
+    "question": "Journaling vs backups: what does each protect against?",
+    "referenceAnswer": "Journaling protects consistency after crashes/power loss mid-update. It cannot survive a dead disk, accidental deletion, fire or theft — those need backups: independent copies stored elsewhere. Different failure classes, different tools.",
+    "mainConcepts": [
+      "journaling scope vs backups"
+    ],
+    "keywords": [
+      "journaling limits",
+      "backups",
+      "disk failure"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-17",
+    "section": "File Systems",
+    "question": "State the three good-backup principles from the chapter.",
+    "referenceAnswer": "(1) Take backups regularly — stale ones miss recent data. (2) Store them in a physically different location — same-site copies die together in one disaster. (3) Test restores occasionally — an unreadable backup discovered at disaster time is no protection at all.",
+    "mainConcepts": [
+      "backup principles"
+    ],
+    "keywords": [
+      "regular",
+      "different location",
+      "test restore"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-18",
+    "section": "File Systems",
+    "question": "Snapshots vs backups: mechanism and best use.",
+    "referenceAnswer": "A snapshot instantly records a point-in-time state, usually copy-on-write (copy a block only when it's about to be modified after the snapshot) instead of copying everything now. Best for quickly returning to a known-good state (bad update, accidental delete); backups remain the independent off-site safety net.",
+    "mainConcepts": [
+      "snapshots via copy-on-write"
+    ],
+    "keywords": [
+      "snapshot",
+      "copy-on-write",
+      "point in time"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-19",
+    "section": "File Systems",
+    "question": "Worked example: opening 'assignments/notes.txt' then reading 100 bytes — the five steps.",
+    "referenceAnswer": "1) From root, look up 'assignments' directory entry. 2) Inside it, find notes.txt's metadata (owner, permissions, size, blocks). 3) Permission-check the requester (Ch 8 mechanisms). 4) Create open record, return descriptor with position at start. 5) Read consults block info (+cache), returns 100 bytes, advances position by 100.",
+    "mainConcepts": [
+      "open+read walkthrough"
+    ],
+    "keywords": [
+      "worked example",
+      "descriptor",
+      "position advance"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-20",
+    "section": "File Systems",
+    "question": "How does access control on files connect to Chapter Eight?",
+    "referenceAnswer": "The owner/creator controls who else may read/modify/delete a file, implemented with the same ACL or capability mechanisms from Chapter Eight, applied to files and directories specifically.",
+    "mainConcepts": [
+      "file access control",
+      "ACL/capability reuse"
+    ],
+    "keywords": [
+      "access control",
+      "owner controls",
+      "ACL capabilities"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-21",
+    "section": "File Systems",
+    "question": "Why can file data be reconstructed correctly even when blocks are scattered across the disk?",
+    "referenceAnswer": "Because the file's metadata (control block) records exactly which blocks belong to it, in order, via lists/indexes of block numbers. The FS follows that map — physical scatter is invisible to the program reading a clean byte sequence.",
+    "mainConcepts": [
+      "block mapping in metadata"
+    ],
+    "keywords": [
+      "reconstruct scattered file",
+      "block indexes",
+      "metadata"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-22",
+    "section": "File Systems",
+    "question": "A crash happens while creating a file in a journaling FS. What does recovery do?",
+    "referenceAnswer": "At startup the OS examines the journal: the intended changes were logged BEFORE being applied, so it can either complete (replay) the recorded changes or undo them — landing in a consistent state instead of half-created directory/block/metadata updates.",
+    "mainConcepts": [
+      "journal recovery"
+    ],
+    "keywords": [
+      "journal recovery",
+      "replay undo",
+      "consistent state"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-23",
+    "section": "File Systems",
+    "question": "Seeking vs sequential reading: when does each win?",
+    "referenceAnswer": "Sequential wins for whole-file consumption (text files, streaming) — simple and cache-friendly. Seeking/direct access wins when only a slice is needed (database record retrieval, jumping to a chapter) — skipping the rest via the file pointer instead of reading through it.",
+    "mainConcepts": [
+      "seeking use cases"
+    ],
+    "keywords": [
+      "seeking",
+      "random access",
+      "skip ahead"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-24",
+    "section": "File Systems",
+    "question": "Different file systems underneath, same abstractions on top — what guarantees that?",
+    "referenceAnswer": "Every FS here (FAT, NTFS, ext4...) exposes the same concepts — files, directories, metadata, and the standard create/read/write/delete interface. Programs use that interface without knowing which FS or physical device is underneath.",
+    "mainConcepts": [
+      "common abstraction layer"
+    ],
+    "keywords": [
+      "same abstractions",
+      "interface",
+      "implementation hidden"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-25",
+    "section": "File Systems",
+    "question": "Two devices, one tree: how does mounting present a second disk to the user?",
+    "referenceAnswer": "Mount the second file system's root onto a directory (mount point) in the existing hierarchy. From then on, browsing into that mount point shows the second disk's contents as if they were just another folder — one unified namespace over separate hardware.",
+    "mainConcepts": [
+      "mounting unified tree"
+    ],
+    "keywords": [
+      "mounting",
+      "mount point",
+      "unified hierarchy"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch9-26",
+    "section": "File Systems",
+    "question": "Why test backup restores instead of just trusting the backups exist?",
+    "referenceAnswer": "A backup that turns out unreadable/corrupt when finally needed provides zero protection — you'd only learn at the worst moment. Periodic test restores prove the copies actually work, before you depend on them.",
+    "mainConcepts": [
+      "tested restores"
+    ],
+    "keywords": [
+      "test restore",
+      "unreadable backup",
+      "false safety net"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  }
+]
