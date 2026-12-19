@@ -82,32 +82,46 @@ async function dailySeries(colName, match, dateExpr, since) {
   return out
 }
 
-async function schoolStats() {
+const statsCache = new Map()
+
+// Organizer analytics for a scope: school = everything, faculty/dept =
+// only their course prefixes (plus, for a department, signups carrying
+// that department name). Includes a content-type breakdown and the
+// top contributors in the window.
+async function organizerStats({ prefixes = null, deptName = null } = {}) {
   const dayMs = 86400000
   const now = Date.now()
   const since = new Date(now - 60 * dayMs)
+  const courseMatch = prefixes && prefixes.length
+    ? { courseCode: { $regex: `^(${prefixes.map(p => String(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\s`, $options: 'i' } }
+    : {}
+  const reviewed = { reviewedBy: { $exists: true, $ne: null }, ...courseMatch }
   const [mats, reads, qs, cards, revM, revR, revQ, members] = await Promise.all([
-    dailySeries('user_materials', {}, '$createdAt', since),
-    dailySeries('readings', {}, '$createdAt', since),
-    dailySeries('questions', {}, '$createdAt', since),
-    dailySeries('theory_references', { authorEmail: { $exists: true, $ne: null } }, '$createdAt', since),
-    dailySeries('user_materials', { reviewedBy: { $exists: true, $ne: null } }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
-    dailySeries('readings', { reviewedBy: { $exists: true, $ne: null } }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
-    dailySeries('questions', { reviewedBy: { $exists: true, $ne: null } }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
-    dailySeries('users', {}, '$createdAt', since),
+    dailySeries('user_materials', { ...courseMatch }, '$createdAt', since),
+    dailySeries('readings', { ...courseMatch }, '$createdAt', since),
+    dailySeries('questions', { ...courseMatch }, '$createdAt', since),
+    dailySeries('theory_references', { authorEmail: { $exists: true, $ne: null }, ...courseMatch }, '$createdAt', since),
+    dailySeries('user_materials', { ...reviewed }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
+    dailySeries('readings', { ...reviewed }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
+    dailySeries('questions', { ...reviewed }, { $ifNull: ['$reviewedAt', '$updatedAt'] }, since),
+    dailySeries('users', deptName ? { department: deptName } : {}, '$createdAt', since),
   ])
-  // Distinct contributors active (created something) in the last 30 days.
+  // Contributors active (created something) in the last 30 days, ranked.
   const since30 = new Date(now - 30 * dayMs)
-  const active = new Set()
+  const counts = new Map()
   const authorAgg = async (colName, expr) => {
     const col = await getCollection(colName).catch(() => null)
     if (!col) return
     const rows = await col.aggregate([
       { $addFields: { _d: { $toDate: '$createdAt' } } },
-      { $match: { _d: { $gte: since30 } } },
-      { $group: { _id: expr } },
+      { $match: { _d: { $gte: since30 }, ...courseMatch } },
+      { $group: { _id: expr, n: { $sum: 1 } } },
     ]).toArray().catch(() => [])
-    for (const r of rows) if (r._id) active.add(String(r._id).toLowerCase())
+    for (const r of rows) {
+      if (!r._id) continue
+      const k = String(r._id).toLowerCase()
+      counts.set(k, (counts.get(k) || 0) + r.n)
+    }
   }
   await Promise.all([
     authorAgg('user_materials', ownerExpr()),
@@ -115,6 +129,15 @@ async function schoolStats() {
     authorAgg('questions', '$authorEmail'),
     authorAgg('theory_references', '$authorEmail'),
   ])
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  let topContributors = top.map(([email, count]) => ({ email, name: '', count }))
+  if (top.length) {
+    const uCol = await getCollection('users').catch(() => null)
+    const docs = uCol ? await uCol.find({ email: { $in: top.map(([e]) => e) } }).project({ email: 1, name: 1 }).toArray().catch(() => []) : []
+    const nameBy = {}
+    for (const u of docs) nameBy[String(u.email || '').toLowerCase()] = u.name || ''
+    topContributors = topContributors.map(t => ({ ...t, name: nameBy[t.email] || '' }))
+  }
   const fmt = d => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
   const days = []
   for (let i = 59; i >= 0; i--) {
@@ -127,11 +150,31 @@ async function schoolStats() {
     })
   }
   const sumLast = (arr, k) => arr.reduce((a, d) => a + d[k], 0)
+  const cutoff30 = new Date(now - 30 * dayMs).toISOString().slice(0, 10)
+  const sumMap30 = (m) => Object.entries(m).reduce((a, [d, n]) => a + (d >= cutoff30 ? n : 0), 0)
   return {
     days: days.slice(30),
     totals: { contributions: sumLast(days.slice(30), 'contributions'), reviews: sumLast(days.slice(30), 'reviews'), members: sumLast(days.slice(30), 'members') },
     prev: { contributions: sumLast(days.slice(0, 30), 'contributions'), reviews: sumLast(days.slice(0, 30), 'reviews'), members: sumLast(days.slice(0, 30), 'members') },
-    activeContributors: active.size,
+    byType: { materials: sumMap30(mats), readings: sumMap30(reads), questions: sumMap30(qs), flashcards: sumMap30(cards) },
+    activeContributors: counts.size,
+    topContributors,
+  }
+}
+
+async function loadDepartmentProfile(code) {
+  if (!code) return null
+  const col = await getCollection('apex_config').catch(() => null)
+  const doc = col ? await col.findOne({ _id: `department_profile:${code}` }).catch(() => null) : null
+  if (!doc) return null
+  return {
+    code: doc.code || code,
+    name: doc.name || '',
+    tagline: doc.tagline || '',
+    bio: doc.bio || '',
+    logoUrl: doc.logoUrl || '',
+    bannerUrl: doc.bannerUrl || '',
+    updatedAt: doc.updatedAt || null,
   }
 }
 
@@ -188,6 +231,27 @@ export async function GET(request) {
   try {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+    // Stats-only request (organizer graphs): computed lazily by the
+    // client so the console itself never waits on the aggregations.
+    // Cached 60s per scope in-process.
+    if (new URL(request.url).searchParams.get('stats') === '1') {
+      const [pts, sl] = await Promise.all([pointsOf(user.email), getTierSlots()])
+      const { holders } = await computeTierHolders(sl)
+      const sc = organizerScope(user, pts, tierOfUser(user, pts, holders))
+      if (!sc || !['dept', 'faculty', 'school'].includes(sc.tier)) return NextResponse.json({ error: 'Department, Faculty and School organizers only' }, { status: 403 })
+      const key = sc.tier === 'school' ? 'all' : `${sc.tier}:${(sc.prefixes || []).join(',')}`
+      const hit = statsCache.get(key)
+      if (!hit || Date.now() - hit.at > 60000) {
+        const data = await organizerStats({
+          prefixes: sc.tier === 'school' ? null : sc.prefixes,
+          deptName: sc.tier === 'dept' ? String(user.department || '').trim() || null : null,
+        }).catch(() => null)
+        statsCache.set(key, { at: Date.now(), data })
+      }
+      return NextResponse.json({ stats: statsCache.get(key)?.data || null })
+    }
+
     const [points, slots, schoolProfile] = await Promise.all([
       pointsOf(user.email),
       getTierSlots(),
@@ -351,15 +415,35 @@ export async function GET(request) {
 
     const pendingEdits = courses.reduce((n, c) => n + c.topics.filter(t => t.pendingOnly || t.pendingTitle || t.pendingDeleted).length, 0)
 
-    // School organizer workspace: every faculty with its departments,
-    // plus the 30-day activity series/trends.
+    // Department front profile (logo etc.) for this organizer's own
+    // department, plus organizer-assigned tasks visible in scope.
+    const deptCode = programmeCodeOf(user.department) || null
+    const departmentProfile = deptCode ? await loadDepartmentProfile(deptCode).catch(() => null) : null
+    let organizerTasks = null
+    if (['dept', 'faculty', 'school'].includes(scope.tier)) {
+      const tCol = await getCollection('organizer_tasks').catch(() => null)
+      if (tCol) {
+        const meLower = String(user.email || '').toLowerCase()
+        const match = scope.tier === 'school'
+          ? {}
+          : { $or: [{ prefixes: { $in: scope.prefixes || [] } }, { createdBy: meLower }, { assigneeEmail: meLower }] }
+        const docs = await tCol.find(match).sort({ createdAt: -1 }).limit(60).toArray().catch(() => [])
+        organizerTasks = docs.map(t => ({
+          id: String(t._id), title: t.title, details: t.details || '', courseCode: t.courseCode || null,
+          assigneeEmail: t.assigneeEmail || null, assigneeName: t.assigneeName || '',
+          createdBy: t.createdBy, createdByName: t.createdByName || '', status: t.status,
+          dueAt: t.dueAt || null, createdAt: t.createdAt, completedBy: t.completedBy || null,
+        }))
+      }
+    }
+
+    // School organizer workspace: every faculty with its departments.
+    // (Activity stats are served separately via ?stats=1 — computing
+    // them here made the whole console wait ~10s before first paint.)
     let allFaculties = null
-    let stats = null
+    const stats = null
     if (scope.tier === 'school') {
-      const [fd, st] = await Promise.all([
-        loadFacultyDepartments().catch(() => ({ faculties: {}, names: {} })),
-        schoolStats().catch(() => null),
-      ])
+      const fd = await loadFacultyDepartments().catch(() => ({ faculties: {}, names: {} }))
       const names = fd.names || {}
       const facultiesMap = { ...(fd.faculties || {}) }
       // Before anyone customises it, the built-in Sciences faculty
@@ -375,8 +459,7 @@ export async function GET(request) {
         name: names[key] || (key === 'sciences' ? 'Sciences' : key),
         departments: Array.isArray(facultiesMap[key]) ? facultiesMap[key] : [],
       }))
-      stats = st
-    }
+{}    }
     return NextResponse.json({
       tier: scope.tier,
       tierLabel: TIER_LABEL[scope.tier],
@@ -390,9 +473,13 @@ export async function GET(request) {
       allFaculties,
       stats,
       schoolProfile,
+      departmentProfile,
+      departmentCode: deptCode,
+      organizerTasks,
       manageable: manageableFor(scope.tier),
       slots: ORGANIZER_ORDER.map(t => ({ tier: t, slots: slots[t], holders: holders[t]?.size || 0, min: STANDARD_MIN_SLOTS[t] })),
       myPoints: points,
+      email: String(user.email || '').toLowerCase(),
       courses,
       people: people.map(p => {
         const email = String(p.email || '').toLowerCase()
@@ -419,14 +506,34 @@ export async function POST(request) {
   try {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const body = await request.json().catch(() => ({}))
+    const { action } = body || {}
+    const me = String(user.email).toLowerCase()
+    const now = new Date().toISOString()
+
+    // Completing an assigned task is open to the assignee (a plain
+    // contributor) — handled before the organizer-scope gate below.
+    if (action === 'complete-task') {
+      let oid
+      try { oid = new ObjectId(String(body.id || '')) } catch { return NextResponse.json({ error: 'Invalid id' }, { status: 400 }) }
+      const tCol = await getCollection('organizer_tasks')
+      const task = await tCol.findOne({ _id: oid })
+      if (!task) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+      if (task.status !== 'open') return NextResponse.json({ error: 'This task is already closed' }, { status: 409 })
+      if (String(task.assigneeEmail || '').toLowerCase() !== me && String(task.createdBy || '').toLowerCase() !== me && !user.admin) {
+        return NextResponse.json({ error: 'Only the assigned person (or the organizer who set it) can complete this task' }, { status: 403 })
+      }
+      await tCol.updateOne({ _id: oid }, { $set: { status: 'done', completedBy: me, completedAt: now, updatedAt: now } })
+      if (String(task.createdBy || '').toLowerCase() !== me) {
+        notifyUser(task.createdBy, { type: 'contribute', title: 'Task done ✓', message: `${task.title} — marked complete`, link: '/contributors' }).catch(() => {})
+      }
+      return NextResponse.json({ success: true })
+    }
+
     const [points, slotsNow] = await Promise.all([pointsOf(user.email), getTierSlots()])
     const { holders } = await computeTierHolders(slotsNow)
     const scope = organizerScope(user, points, tierOfUser(user, points, holders))
     if (!scope) return NextResponse.json({ error: 'Organizers only' }, { status: 403 })
-    const me = String(user.email).toLowerCase()
-    const now = new Date().toISOString()
-    const body = await request.json().catch(() => ({}))
-    const { action } = body || {}
 
     // Slots: a tier may only make more room for tiers BELOW it (floors = standard minimums).
     if (action === 'set-slots') {
@@ -518,6 +625,86 @@ export async function POST(request) {
       }
       await col.updateOne({ _id: 'faculty_departments' }, { $set: { faculties, facultyNames: names, updatedBy: me, updatedAt: now } }, { upsert: true })
       return NextResponse.json({ success: true, facultyKey: slug })
+    }
+
+    // Department front profile (logo, tagline, bio): the Department
+    // organizer owns their own department's; faculty/school organizers
+    // may set any department in their scope.
+    if (action === 'set-department-profile') {
+      if (!['dept', 'faculty', 'school'].includes(scope.tier)) return NextResponse.json({ error: 'Department, Faculty and School organizers manage department profiles' }, { status: 403 })
+      const ownCode = programmeCodeOf(user.department) || null
+      const code = String(body.code || ownCode || '').toUpperCase().trim().replace(/\s+/g, '')
+      if (!/^[A-Z]{2,5}$/.test(code)) return NextResponse.json({ error: 'Pick a department code first (e.g. CSC)' }, { status: 400 })
+      if (scope.tier === 'dept' && code !== ownCode) return NextResponse.json({ error: 'You can only edit your own department profile' }, { status: 403 })
+      if (scope.tier === 'faculty') {
+        const pfx = prefixesForProgramme(code) || [code]
+        if (!pfx.some(p => (scope.prefixes || []).includes(p))) return NextResponse.json({ error: 'That department is outside your faculty' }, { status: 403 })
+      }
+      const patch = {}
+      for (const [field, limit] of [['name', 120], ['tagline', 160], ['bio', 600], ['logoUrl', 1000], ['bannerUrl', 1000]]) {
+        if (body[field] !== undefined) patch[field] = String(body[field] || '').trim().slice(0, limit)
+      }
+      for (const f of ['logoUrl', 'bannerUrl']) {
+        if (patch[f] && !/^https?:\/\//.test(patch[f])) return NextResponse.json({ error: 'Image link must start with http(s)://' }, { status: 400 })
+      }
+      if (!Object.keys(patch).length) return NextResponse.json({ error: 'Nothing to save' }, { status: 400 })
+      const col = await getCollection('apex_config')
+      await col.updateOne({ _id: `department_profile:${code}` }, { $set: { ...patch, code, updatedBy: me, updatedAt: now } }, { upsert: true })
+      return NextResponse.json({ success: true })
+    }
+
+    // Organizer-assigned tasks: dish out work to the department —
+    // optionally pinned to a course and/or a specific person.
+    if (action === 'create-task' || action === 'cancel-task') {
+      if (!['dept', 'faculty', 'school'].includes(scope.tier)) return NextResponse.json({ error: 'Department, Faculty and School organizers assign tasks' }, { status: 403 })
+      const tCol = await getCollection('organizer_tasks')
+      if (action === 'cancel-task') {
+        let oid
+        try { oid = new ObjectId(String(body.id || '')) } catch { return NextResponse.json({ error: 'Invalid id' }, { status: 400 }) }
+        const task = await tCol.findOne({ _id: oid })
+        if (!task) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+        if (String(task.createdBy || '').toLowerCase() !== me && scope.tier !== 'school' && !user.admin) {
+          return NextResponse.json({ error: 'Only the organizer who set this task can close it' }, { status: 403 })
+        }
+        await tCol.updateOne({ _id: oid }, { $set: { status: 'cancelled', updatedAt: now } })
+        return NextResponse.json({ success: true })
+      }
+      const title = String(body.title || '').trim().slice(0, 140)
+      if (title.length < 5) return NextResponse.json({ error: 'Give the task a clear title (at least 5 characters)' }, { status: 400 })
+      const details = String(body.details || '').trim().slice(0, 600)
+      let courseCode = null
+      if (body.courseCode) {
+        courseCode = normCourse(body.courseCode)
+        if (!courseCode || !courseInScope(courseCode, scope)) return NextResponse.json({ error: 'That course is outside your scope' }, { status: 403 })
+      }
+      const assigneeEmail = body.assigneeEmail ? String(body.assigneeEmail).trim().toLowerCase().slice(0, 120) : null
+      if (assigneeEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(assigneeEmail)) return NextResponse.json({ error: 'Assignee email looks wrong' }, { status: 400 })
+      let assigneeName = ''
+      if (assigneeEmail) {
+        const uCol = await getCollection('users').catch(() => null)
+        const u = uCol ? await uCol.findOne({ email: assigneeEmail }).catch(() => null) : null
+        assigneeName = u?.name || ''
+      }
+      let dueAt = null
+      if (body.dueAt) {
+        const d = new Date(body.dueAt)
+        if (isNaN(d.getTime())) return NextResponse.json({ error: 'Due date looks wrong' }, { status: 400 })
+        dueAt = d.toISOString()
+      }
+      const programmeCode = programmeCodeOf(user.department) || (courseCode ? deptOf(courseCode) : null) || 'GENERAL'
+      const prefixes = prefixesForProgramme(programmeCode) || (courseCode ? [courseCode.split(' ')[0]] : [])
+      const doc = {
+        title, details, courseCode, programmeCode, prefixes,
+        assigneeEmail, assigneeName,
+        createdBy: me, createdByName: user.name || '',
+        status: 'open', dueAt, createdAt: now, updatedAt: now,
+        completedBy: null, completedAt: null,
+      }
+      const ins = await tCol.insertOne(doc)
+      if (assigneeEmail) {
+        notifyUser(assigneeEmail, { type: 'contribute', title: 'New task assigned to you', message: `${title}${courseCode ? ` · ${courseCode}` : ''}`, link: '/contributors' }).catch(() => {})
+      }
+      return NextResponse.json({ success: true, id: String(ins.insertedId) })
     }
 
     const coursesCol = await getCollection('courses')

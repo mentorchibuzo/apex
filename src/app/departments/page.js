@@ -10,21 +10,18 @@ const FALLBACK_COLORS = { GSS: '#130f40', COS: '#1a5276', CSC: '#0e6655', MTH: '
 export default function DepartmentsPage() {
   const [departments, setDepartments] = useState([]);
   const [courseMap, setCourseMap] = useState({});
-  const [curriculum, setCurriculum] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.all([
       fetch('/api/departments').then(r => r.json()).catch(() => ({ docs: [] })),
       fetch('/api/courses?limit=50').then(r => r.json()).catch(() => ({ docs: [] })),
-      fetch('/api/curriculum').then(r => r.json()).catch(() => ({ docs: [] })),
     ])
-      .then(([deptData, coursesData, currData]) => {
+      .then(([deptData, coursesData]) => {
         setDepartments(deptData.docs || []);
         const cmap = {};
         for (const c of (coursesData.docs || [])) cmap[c.code] = c;
         setCourseMap(cmap);
-        setCurriculum(currData.docs || []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -43,16 +40,8 @@ export default function DepartmentsPage() {
     );
   }
 
-  const counts = {};
-  for (const entry of curriculum) {
-    if (!counts[entry.department_code]) counts[entry.department_code] = new Set();
-    for (const cc of entry.course_codes) {
-      if (courseMap[cc]) counts[entry.department_code].add(cc);
-    }
-  }
-
   const withCourses = (departments || [])
-    .map(d => ({ ...d, count: (counts[d.code] || new Set()).size || d.count || 0 }))
+    .map(d => ({ ...d, count: d.count || 0 }))
     .filter(d => d.count > 0)
     .sort((a, b) => a.title.localeCompare(b.title));
 

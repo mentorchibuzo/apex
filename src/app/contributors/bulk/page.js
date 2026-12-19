@@ -113,6 +113,7 @@ function BulkInner() {
   const [user, setUserState] = useState(null)
   const [ready, setReady] = useState(false)
   const [applyBusy, setApplyBusy] = useState(false)
+  const [requestSent, setRequestSent] = useState(false)
   const [stage, setStage] = useState('paste') // paste|processing|preview|done
   const [error, setError] = useState('')
   const [courseVal, setCourseVal] = useState(presetCourse)
@@ -182,12 +183,14 @@ function BulkInner() {
     setApplyBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/contributors/apply', { method: 'POST', headers: authHeaders() })
+      const res = await fetch('/api/contribute/requests', { method: 'POST', headers: authHeaders() })
       const d = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(d.error || `Failed (${res.status})`)
-      const fresh = { ...user, role: d.role || 'editor' }
-      setUser(fresh)
-      setUserState(fresh)
+      if (!res.ok) {
+        if (res.status === 400) { window.location.reload(); return }
+        throw new Error(d.error || `Failed (${res.status})`)
+      }
+      // Pending admin approval — editor UI stays locked until approved.
+      setRequestSent(true)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -285,11 +288,11 @@ function BulkInner() {
           <section className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-5">
             <div className="min-w-0 flex-1">
               <p className="text-base font-extrabold">Apply as a contributor first</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Auto-accepted for now — one tap unlocks editor access.</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">An admin reviews every application — once approved, editor access unlocks.</p>
             </div>
-            <button onClick={apply} disabled={applyBusy} style={ctaStyle}
+            <button onClick={apply} disabled={applyBusy || requestSent} style={ctaStyle}
               className="flex shrink-0 items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-extrabold transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60">
-              {applyBusy ? <Loader2 className="size-4 animate-spin" /> : <>Apply to contribute <ArrowRight className="size-4" /></>}
+              {applyBusy ? <Loader2 className="size-4 animate-spin" /> : requestSent ? <>Request sent — awaiting admin approval</> : <>Apply to contribute <ArrowRight className="size-4" /></>}
             </button>
             {!!error && <p className="w-full text-xs font-semibold text-red-500">{error}</p>}
           </section>

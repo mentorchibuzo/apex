@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
 import { sendToUser } from '@/lib/push'
+import { dayKeyOf, streakFromDayKeys } from '@/lib/streak'
 
 function normalizeCourse(code) {
   return (code || '').trim().toUpperCase().replace(/\s+/g, ' ').replace(/^([A-Z]+)(\d+)$/, '$1 $2')
@@ -92,18 +93,11 @@ export async function POST(request) {
         const userDoc = await users.findOne({ email: email.toLowerCase().trim() })
         if (userDoc) {
           const today = new Date().toISOString().slice(0, 10)
-          const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
-          const lastQuizDate = userDoc.lastQuizDate || ''
-          const currentStreak = userDoc.streak || 0
-
-          let streak
-          if (lastQuizDate === today) {
-            streak = currentStreak
-          } else if (lastQuizDate === yesterday) {
-            streak = currentStreak + 1
-          } else {
-            streak = 1
-          }
+          // Unified streak (shared lib): recompute from this user's
+          // actual quiz days instead of incrementing a stored counter.
+          const myDays = await scoresCol.find({ email: email.toLowerCase().trim() }).project({ createdAt: 1 }).toArray().catch(() => [])
+          const daySet = new Set(myDays.map(s => dayKeyOf(s.createdAt)).filter(Boolean))
+          const streak = streakFromDayKeys(daySet) || 1
 
           let pointsEarned = 0
           const bonuses = []

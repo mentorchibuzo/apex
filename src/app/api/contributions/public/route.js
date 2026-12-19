@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
+import { streakFromDayKeys } from '@/lib/streak'
+import { computeTierHolders, getTierSlots } from '@/lib/contributor-tasks'
 
 function dayKey(d) {
   try {
@@ -18,27 +20,25 @@ function dayKey(d) {
 // streak, rank, medals } for ranking boards. Approved-only, no strangers'
 // pending, no item lists.
 function streakOf(byDay) {
-  const today = new Date()
-  const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  let streak = 0
-  const probe = new Date(today)
-  if (!byDay[keyOf(probe)]) probe.setDate(probe.getDate() - 1)
-  while (byDay[keyOf(probe)]) { streak += 1; probe.setDate(probe.getDate() - 1) }
-  return streak
+  return streakFromDayKeys(byDay)
 }
 
 function medalsFor({ total, approved, courseCount, streak, bestDayCount }) {
-  const has = (cond, id, label, icon) => (cond ? { id, label, icon } : null)
+  // Always return the full badge set with an explicit earned flag — the
+  // profile UI renders earned badges in solid colour (green check) and
+  // unearned ones greyed with a lock. Returning only earned badges
+  // without the flag made every badge look locked.
+  const medal = (cond, id, label, icon, desc) => ({ id, label, icon, desc, earned: !!cond })
   return [
-    has(total >= 1, 'first', 'First Contribution', '🌱'),
-    has(approved >= 1, 'approved-1', 'Approved', '✅'),
-    has(approved >= 10, 'ten', 'Ten Club', '🔟'),
-    has(approved >= 25, 'scholar', 'Scholar', '🎓'),
-    has(courseCount >= 3, 'polyglot', 'Multi-course', '🗺️'),
-    has(streak >= 7, 'streak-7', 'Week Streak', '🔥'),
-    has(streak >= 30, 'streak-30', 'Month Streak', '⚡'),
-    has(bestDayCount >= 5, 'prolific', 'Busiest Day', '🚀'),
-  ].filter(Boolean)
+    medal(total >= 1, 'first', 'First Contribution', '🌱', 'Submit your first item'),
+    medal(approved >= 1, 'approved-1', 'Approved', '✅', 'Get one item approved'),
+    medal(approved >= 10, 'ten', 'Ten Club', '🔟', '10 approved contributions'),
+    medal(approved >= 25, 'scholar', 'Scholar', '🎓', '25 approved contributions'),
+    medal(courseCount >= 3, 'polyglot', 'Multi-course', '🗺️', 'Contribute to 3+ courses'),
+    medal(streak >= 7, 'streak-7', 'Week Streak', '🔥', 'Contribute 7 days in a row'),
+    medal(streak >= 30, 'streak-30', 'Month Streak', '⚡', 'Contribute 30 days in a row'),
+    medal(bestDayCount >= 5, 'prolific', 'Busiest Day', '🚀', '5+ items in one day'),
+  ]
 }
 export async function GET(request) {
   try {
@@ -96,16 +96,12 @@ export async function GET(request) {
         feedAgg(vCol, 'ownerEmail'),
       ])
 
-      // Contributor rank ladder (approved counts) for rank context.
+      // Rank ladder: shared contributor points (same definition as the
+      // leaderboard + tiers, via computeTierHolders' cached pointsBy).
       let order = []
       try {
-        const counts = new Map()
-        const add = (e, n) => { const k = String(e || '').toLowerCase(); if (k) counts.set(k, (counts.get(k) || 0) + n) }
-        if (qCol) (await qCol.aggregate([{ $match: approvedMatch }, { $group: { _id: '$authorEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])).forEach(r => add(r._id, r.n))
-        if (rCol) (await rCol.aggregate([{ $match: approvedMatch }, { $group: { _id: '$authorEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])).forEach(r => add(r._id, r.n))
-        if (mCol) (await mCol.aggregate([{ $match: approvedMatch }, { $group: { _id: '$ownerEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])).forEach(r => add(r._id, r.n))
-        if (vCol) (await vCol.aggregate([{ $match: approvedMatch }, { $group: { _id: '$ownerEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])).forEach(r => add(r._id, r.n))
-        order = [...counts.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([e]) => e)
+        const { pointsBy } = await computeTierHolders(await getTierSlots())
+        order = Object.entries(pointsBy || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([e]) => e)
       } catch {}
 
       const users = {}
@@ -172,37 +168,17 @@ export async function GET(request) {
       }
     }
 
-    // Streak: consecutive active days ending today or yesterday.
+    // Streak: consecutive active days ending today or yesterday (shared lib).
     const today = new Date()
-    const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    let streak = 0
-    const probe = new Date(today)
-    if (!byDay[keyOf(probe)]) probe.setDate(probe.getDate() - 1)
-    while (byDay[keyOf(probe)]) { streak += 1; probe.setDate(probe.getDate() - 1) }
+    const streak = streakFromDayKeys(byDay)
 
-    // Rank: approved contributions per author across all four stores.
+    // Rank: shared contributor points ladder (same definition as the
+    // leaderboard + tiers).
     let rank = null
     let totalContributors = 0
     try {
-      const counts = new Map()
-      const add = (e, n) => { const k = String(e || '').toLowerCase(); if (k) counts.set(k, (counts.get(k) || 0) + n) }
-      if (qCol) {
-        const rows = await qCol.aggregate([{ $match: approvedMatch }, { $group: { _id: '$authorEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])
-        rows.forEach(r => add(r._id, r.n))
-      }
-      if (rCol) {
-        const rows = await rCol.aggregate([{ $match: approvedMatch }, { $group: { _id: '$authorEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])
-        rows.forEach(r => add(r._id, r.n))
-      }
-      if (mCol) {
-        const rows = await mCol.aggregate([{ $match: approvedMatch }, { $group: { _id: '$ownerEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])
-        rows.forEach(r => add(r._id, r.n))
-      }
-      if (vCol) {
-        const rows = await vCol.aggregate([{ $match: approvedMatch }, { $group: { _id: '$ownerEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])
-        rows.forEach(r => add(r._id, r.n))
-      }
-      const ordered = [...counts.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+      const { pointsBy } = await computeTierHolders(await getTierSlots())
+      const ordered = Object.entries(pointsBy || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       totalContributors = ordered.length
       const idx = ordered.findIndex(([e]) => e === email)
       if (idx >= 0) rank = idx + 1
@@ -232,7 +208,7 @@ export async function GET(request) {
       totals: { total: approved + (isSelf ? pending : 0), approved, pending: isSelf ? pending : 0, courses: courseCount },
       streak,
       weeks,
-      medals: medalsFor({ total: approved, approved, courseCount, streak, bestDayCount }),
+      medals: medalsFor({ total: qTotal + rTotal + mTotal + vTotal, approved, courseCount, streak, bestDayCount }),
       courses: [...courses].sort(),
       rank,
       totalContributors,

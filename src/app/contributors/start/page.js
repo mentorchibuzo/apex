@@ -85,6 +85,7 @@ function StartInner() {
   const [user, setUserState] = useState(null)
   const [ready, setReady] = useState(false)
   const [applyBusy, setApplyBusy] = useState(false)
+  const [requestSent, setRequestSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [fileBusy, setFileBusy] = useState(false)
   const [error, setError] = useState('')
@@ -129,12 +130,14 @@ function StartInner() {
     setApplyBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/contributors/apply', { method: 'POST', headers: authHeaders() })
+      const res = await fetch('/api/contribute/requests', { method: 'POST', headers: authHeaders() })
       const d = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(d.error || `Failed (${res.status})`)
-      const fresh = { ...user, role: d.role || 'editor' }
-      setUser(fresh)
-      setUserState(fresh)
+      if (!res.ok) {
+        if (res.status === 400) { window.location.reload(); return }
+        throw new Error(d.error || `Failed (${res.status})`)
+      }
+      // Pending admin approval — editor UI stays locked until approved.
+      setRequestSent(true)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -313,12 +316,12 @@ function StartInner() {
             <div className="min-w-0 flex-1">
               <p className="text-base font-extrabold">Apply as a contributor first</p>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                Applications are auto-accepted for now — one tap unlocks editor access, then you can submit right here.
+                An admin reviews every application — once approved, editor access unlocks and you can submit right here.
               </p>
             </div>
-            <button onClick={apply} disabled={applyBusy}
+            <button onClick={apply} disabled={applyBusy || requestSent}
               className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60">
-              {applyBusy ? <Loader2 className="size-4 animate-spin" /> : <>Apply to contribute <ArrowRight className="size-4" /></>}
+              {applyBusy ? <Loader2 className="size-4 animate-spin" /> : requestSent ? <>Request sent — awaiting admin approval</> : <>Apply to contribute <ArrowRight className="size-4" /></>}
             </button>
             {!!error && <p className="w-full text-xs font-semibold text-red-500">{error}</p>}
           </section>

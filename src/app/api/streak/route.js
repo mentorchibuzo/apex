@@ -1,9 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
-
-function toDateKey(iso) {
-  return (iso || '').slice(0, 10)
-}
+import { dayKeyOf, streakFromDayKeys } from '@/lib/streak'
 
 export async function GET(request) {
   try {
@@ -25,25 +22,20 @@ export async function GET(request) {
       const completions = await getCollection('completions')
       const rows = await completions.find({ email: email.toLowerCase().trim() }).toArray()
       for (const r of rows) {
-        if (r.kind === 'prove' && (r.percentage || 0) >= 80) activeDays[toDateKey(r.createdAt)] = true
+        const k = dayKeyOf(r.createdAt)
+        if (k && r.kind === 'prove' && (r.percentage || 0) >= 80) activeDays[k] = true
       }
     } catch {}
     const gated = Object.keys(activeDays).length > 0
     if (!gated) {
       for (const d of docs) {
-        const key = toDateKey(d.createdAt)
+        const key = dayKeyOf(d.createdAt)
         if (key) activeDays[key] = true
       }
     }
 
-    const todayKey = new Date().toISOString().slice(0, 10)
-    let currentStreak = 0
-    const cursor = new Date()
-    cursor.setHours(0, 0, 0, 0)
-    while (activeDays[toDateKey(cursor.toISOString())]) {
-      currentStreak += 1
-      cursor.setDate(cursor.getDate() - 1)
-    }
+    const todayKey = dayKeyOf(new Date())
+    const currentStreak = streakFromDayKeys(activeDays)
 
     return NextResponse.json({
       email: user.email,

@@ -17,6 +17,7 @@ import {
 import { getToken } from '@/lib/auth'
 import { AuthorAvatar } from '@/components/AuthorChip'
 import { SchoolOrganizerWorkspace } from '@/components/SchoolOrganizerWorkspace'
+import { DepartmentOrganizerWorkspace } from '@/components/DepartmentOrganizerWorkspace'
 
 const TIER_COLORS = { level: '#4f46e5', dept: '#7c3aed', faculty: '#e11d48', school: '#d97706' }
 const TIER_LABELS = { level: 'Level Organizer', dept: 'Department Organizer', faculty: 'Faculty Organizer', school: 'School Organizer' }
@@ -252,6 +253,17 @@ export function OrganizerConsole({ embedded = false }) {
       {data?.tier === 'school' && (
         <SchoolOrganizerWorkspace
           key={data.schoolProfile?.updatedAt || 'school-profile'}
+          data={data}
+          onChanged={load}
+        />
+      )}
+
+      {/* Department/Faculty organizers get their department workspace
+          up front: logo/profile, department activity, assigned tasks.
+          Courses/topics/people management stays below. */}
+      {(data?.tier === 'dept' || data?.tier === 'faculty') && (
+        <DepartmentOrganizerWorkspace
+          key={data.departmentProfile?.updatedAt || 'department-profile'}
           data={data}
           onChanged={load}
         />

@@ -84,7 +84,17 @@ export async function GET(request) {
       ]
     } catch {}
 
+    // Organizer-assigned tasks waiting on this contributor.
+    const assignedTasks = await getCollection('organizer_tasks')
+      .then(c => c.find({ assigneeEmail: email, status: 'open' }).sort({ createdAt: -1 }).limit(20).toArray())
+      .then(docs => docs.map(t => ({
+        id: String(t._id), title: t.title, details: t.details || '', courseCode: t.courseCode || null,
+        createdByName: t.createdByName || '', dueAt: t.dueAt || null, createdAt: t.createdAt || null,
+      })))
+      .catch(() => [])
+
     return NextResponse.json({
+      assignedTasks,
       applied,
       isContributor: applied,
       // Reviewer tier sits above contributors: officials + admins.

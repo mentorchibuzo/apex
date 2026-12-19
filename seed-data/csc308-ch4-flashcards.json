@@ -1,0 +1,444 @@
+[
+  {
+    "id": "csc308-ch4-01",
+    "section": "CPU Scheduling",
+    "question": "What is the scheduler, and what is a scheduling algorithm?",
+    "referenceAnswer": "In a multiprogramming system many processes sit in memory but a single processor executes one instruction at a time. The scheduler is the part of the OS that decides which ready process gets the processor next. The rules it uses for that decision are called a scheduling algorithm, or scheduling policy.",
+    "mainConcepts": [
+      "scheduler definition",
+      "scheduling algorithm/policy"
+    ],
+    "keywords": [
+      "scheduler",
+      "ready process",
+      "policy"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-02",
+    "section": "CPU Scheduling",
+    "question": "What happens when there is no ready process at all?",
+    "referenceAnswer": "If every process is waiting for input/output, the processor genuinely has nothing useful to do. Some systems run a special very low-priority idle task; others let the processor enter a low-power state until a new task becomes ready.",
+    "mainConcepts": [
+      "idle task",
+      "low-power state"
+    ],
+    "keywords": [
+      "idle",
+      "no ready process",
+      "waiting for I/O"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-03",
+    "section": "CPU Scheduling",
+    "question": "List the criteria used to judge a scheduling algorithm.",
+    "referenceAnswer": "CPU utilization (keep the processor busy), throughput (processes completed per period), turnaround time (arrival to completion), waiting time (time in the ready queue), response time (request to first response, for interactive systems), and fairness (every process gets a reasonable share; none starved). No algorithm is best on all criteria at once.",
+    "mainConcepts": [
+      "utilization",
+      "throughput",
+      "turnaround",
+      "waiting time",
+      "response time",
+      "fairness"
+    ],
+    "keywords": [
+      "criteria",
+      "turnaround",
+      "waiting",
+      "fairness"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-04",
+    "section": "CPU Scheduling",
+    "question": "Define turnaround time, waiting time, and response time — and say which one interactive systems care about most.",
+    "referenceAnswer": "Turnaround time is from a process arriving in the system to it finishing. Waiting time is the total time spent sitting in the ready queue. Response time is from a user request to the system starting to respond. Interactive systems care most about response time, because the user feels the delay even if the whole task is not finished.",
+    "mainConcepts": [
+      "turnaround vs waiting vs response",
+      "interactive systems"
+    ],
+    "keywords": [
+      "turnaround time",
+      "waiting time",
+      "response time"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-05",
+    "section": "CPU Scheduling",
+    "question": "What is starvation in scheduling?",
+    "referenceAnswer": "Starvation means a process is left waiting forever — perpetually denied the processor — while other processes are repeatedly chosen ahead of it. Fairness criteria and fixes like aging exist specifically to prevent it.",
+    "mainConcepts": [
+      "starvation definition"
+    ],
+    "keywords": [
+      "starvation",
+      "waiting forever",
+      "fairness"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-06",
+    "section": "CPU Scheduling",
+    "question": "How does First-Come, First-Served (FCFS) work, and what is its strength?",
+    "referenceAnswer": "Processes join the ready queue in arrival order and the scheduler always picks the one waiting longest. FCFS is extremely simple to implement and completely fair in the sense that no process can be overtaken by a later arrival.",
+    "mainConcepts": [
+      "FCFS rule",
+      "arrival order"
+    ],
+    "keywords": [
+      "FCFS",
+      "first-come",
+      "simple",
+      "fair"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-07",
+    "section": "CPU Scheduling",
+    "question": "What is the convoy effect, and why is it bad?",
+    "referenceAnswer": "Under FCFS, if a process needing a very long burst arrives just before several short processes, all the short ones must wait behind it — like cars stuck behind a slow truck. This convoy effect can make average waiting time much worse than necessary.",
+    "mainConcepts": [
+      "convoy effect"
+    ],
+    "keywords": [
+      "convoy effect",
+      "long burst first",
+      "short processes wait"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-08",
+    "section": "CPU Scheduling",
+    "question": "Worked example: bursts P1=25, P2=4, P3=7 ms. Compute average waiting time under FCFS for arrival order P1,P2,P3 and for P3,P2,P1. What does the difference show?",
+    "referenceAnswer": "Order P1,P2,P3: waiting times 0, 25, 29 → average (0+25+29)/3 = 18 ms. Order P3,P2,P1: waiting times P3=0, P2=7, P1=11 → average (0+7+11)/3 = 6 ms. The same workload is three times better just by reordering — FCFS performance depends heavily on arrival order (convoy effect when the long job is first).",
+    "mainConcepts": [
+      "FCFS calculation",
+      "convoy effect example"
+    ],
+    "keywords": [
+      "average waiting time",
+      "18 ms",
+      "arrival order"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-09",
+    "section": "CPU Scheduling",
+    "question": "What is Shortest Job First (SJF), and what theorem backs it?",
+    "referenceAnswer": "SJF always runs the ready process needing the least processor time to finish. It can be shown mathematically to give the smallest possible average waiting time among all non-preemptive algorithms (non-preemptive = once started, a process keeps the processor until it finishes or gives it up).",
+    "mainConcepts": [
+      "SJF rule",
+      "optimal average waiting",
+      "non-preemptive"
+    ],
+    "keywords": [
+      "SJF",
+      "shortest burst",
+      "optimal",
+      "non-preemptive"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-10",
+    "section": "CPU Scheduling",
+    "question": "Why can't a real OS simply use perfect SJF?",
+    "referenceAnswer": "SJF needs to know in advance how long each process will need, which the OS cannot know for certain. In practice it must estimate the length of each process's next CPU burst, often from how long its previous bursts took — estimates can be wrong.",
+    "mainConcepts": [
+      "burst-length prediction problem"
+    ],
+    "keywords": [
+      "estimate",
+      "previous bursts",
+      "cannot know in advance"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-11",
+    "section": "CPU Scheduling",
+    "question": "What is SRTF, and how does it differ from SJF?",
+    "referenceAnswer": "Shortest Remaining-Time First is the preemptive version of SJF: if a newly arrived process's burst is shorter than the currently running process's remaining time, the scheduler switches the processor to the new process immediately. It can achieve even lower average waiting time than SJF, but risks starving long processes when short ones keep arriving.",
+    "mainConcepts": [
+      "SRTF preemptive",
+      "starvation risk"
+    ],
+    "keywords": [
+      "SRTF",
+      "preemptive",
+      "remaining time"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-12",
+    "section": "CPU Scheduling",
+    "question": "How does Round Robin scheduling work?",
+    "referenceAnswer": "The OS defines a quantum (time-slice), typically 10–100 ms. Each ready process gets the processor for at most one quantum. If it has not finished, it is preempted and placed at the back of the ready queue for its next turn. Every process gets a regular, predictable turn, keeping response times low.",
+    "mainConcepts": [
+      "Round Robin",
+      "quantum",
+      "preemption to back of queue"
+    ],
+    "keywords": [
+      "Round Robin",
+      "quantum",
+      "time-slice"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-13",
+    "section": "CPU Scheduling",
+    "question": "Why does Round Robin quantum size matter? What goes wrong at both extremes?",
+    "referenceAnswer": "Too large a quantum: Robin degenerates into FCFS — a process may hold the processor a long time and interactive processes wait too long. Too small a quantum: the system spends too much time on context switches instead of useful work. The quantum must balance responsiveness against switching overhead.",
+    "mainConcepts": [
+      "quantum too large",
+      "quantum too small"
+    ],
+    "keywords": [
+      "quantum size",
+      "context-switch overhead",
+      "behaves like FCFS"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-14",
+    "section": "CPU Scheduling",
+    "question": "Why was Round Robin designed — which weakness of FCFS/SJF does it fix?",
+    "referenceAnswer": "FCFS and SJF can be unfair to processes that interact with a user regularly, because a small interactive process may wait a long time behind big jobs. Round Robin guarantees every ready process a regular turn within one queue cycle, so interactive response stays low and predictable.",
+    "mainConcepts": [
+      "interactive fairness",
+      "response time"
+    ],
+    "keywords": [
+      "interactive",
+      "regular turn",
+      "fairness"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-15",
+    "section": "CPU Scheduling",
+    "question": "How does priority scheduling work, and what is its major danger?",
+    "referenceAnswer": "Each process gets an integer priority; the scheduler always runs the ready process with the highest priority. The major danger is starvation: low-priority processes may be repeatedly overtaken by higher-priority ones and never run.",
+    "mainConcepts": [
+      "priority rule",
+      "starvation danger"
+    ],
+    "keywords": [
+      "priority scheduling",
+      "starvation"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-16",
+    "section": "CPU Scheduling",
+    "question": "What is aging, and how does it fix priority starvation?",
+    "referenceAnswer": "Aging gradually increases a waiting process's priority the longer it sits in the ready queue. Eventually it becomes the highest-priority process and is guaranteed to run, so no low-priority process can starve forever.",
+    "mainConcepts": [
+      "aging mechanism"
+    ],
+    "keywords": [
+      "aging",
+      "priority increases while waiting"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-17",
+    "section": "CPU Scheduling",
+    "question": "In what sense is SJF a special case of priority scheduling?",
+    "referenceAnswer": "Priority is the inverse of predicted next burst length: the shorter the predicted burst, the higher the priority. Choosing the highest priority then always means choosing the shortest job — exactly SJF.",
+    "mainConcepts": [
+      "SJF as priority scheduling"
+    ],
+    "keywords": [
+      "inverse burst length",
+      "special case"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-18",
+    "section": "CPU Scheduling",
+    "question": "What is a multilevel queue scheduler?",
+    "referenceAnswer": "It splits the ready queue into several separate queues for different kinds of processes — e.g. one for interactive processes, another for background/batch work. Each queue can have its own scheduling algorithm and its own share of the processor.",
+    "mainConcepts": [
+      "separate queues per process type"
+    ],
+    "keywords": [
+      "multilevel queue",
+      "interactive vs background"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-19",
+    "section": "CPU Scheduling",
+    "question": "How does a multilevel feedback queue differ, and how does it tell interactive from CPU-bound processes?",
+    "referenceAnswer": "Processes may move between queues based on observed behavior. One that uses little CPU before waiting for I/O (typical interactive) is promoted to a higher-priority queue; one that repeatedly uses its whole quantum without pausing (CPU-intensive) drifts down. The scheduler adapts automatically without knowing process types in advance.",
+    "mainConcepts": [
+      "feedback queue movement",
+      "interactive vs CPU-bound behavior"
+    ],
+    "keywords": [
+      "multilevel feedback queue",
+      "moves between queues",
+      "observed behavior"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-20",
+    "section": "CPU Scheduling",
+    "question": "Worked example (A=6, B=2, C=8, D=3 ms, all arrive at 0): give FCFS and SJF orders, completion times, and average waiting times.",
+    "referenceAnswer": "FCFS order A,B,C,D finishes at 6, 8, 16, 19 ms; waits 0,6,8,16 → average 7.5 ms. SJF order B,D,A,C finishes at 2, 5, 11, 19 ms; waits 0,2,5,11 → average 4.5 ms. Same total completion time (19 ms) either way — scheduling changes waiting, not total work.",
+    "mainConcepts": [
+      "worked example calculation"
+    ],
+    "keywords": [
+      "7.5 ms",
+      "4.5 ms",
+      "FCFS vs SJF"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-21",
+    "section": "CPU Scheduling",
+    "question": "In that worked example, why might Round Robin still be preferred over SJF despite a worse average waiting time?",
+    "referenceAnswer": "With quantum 2 ms, Round Robin gives every process an early, short turn, cycling through the queue. No process waits long before first running — fairer, more predictable early attention and response, which matters greatly for interactive systems. No single algorithm is best on every criterion.",
+    "mainConcepts": [
+      "RR fairness vs SJF optimality"
+    ],
+    "keywords": [
+      "Round Robin",
+      "early turn",
+      "no single best"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-22",
+    "section": "CPU Scheduling",
+    "question": "Contrast symmetric and asymmetric multiprocessor scheduling.",
+    "referenceAnswer": "Symmetric: every processor is equal, any processor can run any ready process, using a shared ready queue (or coordinated queues). Asymmetric: one master processor makes all scheduling decisions and handles most OS activity; the rest just execute assigned work.",
+    "mainConcepts": [
+      "symmetric vs asymmetric multiprocessing"
+    ],
+    "keywords": [
+      "symmetric",
+      "asymmetric",
+      "master processor"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-23",
+    "section": "CPU Scheduling",
+    "question": "What is processor affinity, and why do schedulers try to preserve it?",
+    "referenceAnswer": "Affinity is keeping a process on the same processor it has been running on. Its data may already be in that processor's small, fast cache; moving processors loses the cached data and forces a costly reload, so schedulers avoid unnecessary migrations.",
+    "mainConcepts": [
+      "processor affinity",
+      "cache locality"
+    ],
+    "keywords": [
+      "processor affinity",
+      "cache",
+      "migration cost"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-24",
+    "section": "CPU Scheduling",
+    "question": "Why do real-time systems need special algorithms (EDF, rate-monotonic) instead of plain Round Robin or priority?",
+    "referenceAnswer": "Round Robin and ordinary priority only aim to be fair/responsive on average — they cannot guarantee a deadline. Earliest-deadline-first always runs the task with the closest deadline next; rate-monotonic gives highest priority to the most frequently repeating tasks. With advance workload analysis, designers can mathematically verify every deadline is meetable before deployment.",
+    "mainConcepts": [
+      "EDF",
+      "rate-monotonic",
+      "deadline guarantees"
+    ],
+    "keywords": [
+      "real-time",
+      "earliest deadline first",
+      "rate-monotonic"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-25",
+    "section": "CPU Scheduling",
+    "question": "How does lottery scheduling work, and why can't a process starve forever under it?",
+    "referenceAnswer": "Each ready process holds lottery tickets; to pick the next process the scheduler draws a random winning ticket and that process gets the next quantum. More tickets = proportionally more frequent wins on average (e.g. twice the tickets ≈ twice the share), with no history tracking needed. Even a process with very few tickets has a non-zero chance every draw, so it eventually wins — no permanent starvation.",
+    "mainConcepts": [
+      "lottery tickets",
+      "random drawing",
+      "statistical fairness"
+    ],
+    "keywords": [
+      "lottery scheduling",
+      "tickets",
+      "random"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch4-26",
+    "section": "CPU Scheduling",
+    "question": "Name and contrast the three approaches for evaluating scheduling algorithms.",
+    "referenceAnswer": "Deterministic modelling: hand-calculate on one fixed workload (e.g. Section 4.8) — simple and exact, but results may not generalize. Queueing models: use queueing theory with statistical arrival/burst patterns to predict averages for a whole class of workloads. Simulation: run a program simulating the algorithm over long, realistic/random arrival sequences or real traces — most realistic, but needs careful, trustworthy modelling. Practice combines all three.",
+    "mainConcepts": [
+      "deterministic modelling",
+      "queueing models",
+      "simulation"
+    ],
+    "keywords": [
+      "evaluate algorithms",
+      "deterministic",
+      "queueing",
+      "simulation"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  }
+]

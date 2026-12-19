@@ -7,12 +7,12 @@
 // sections, one column, lots of air. All mutations go through the
 // organizer API (scope-checked server-side) and refresh the parent.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import {
-  Check, ImagePlus, Loader2, Minus, Pencil, Plus, Trash2, TrendingDown, TrendingUp,
+  Building2, Check, GraduationCap, ImagePlus, Loader2, Minus, Pencil, Plus, Trash2, TrendingDown, TrendingUp,
 } from 'lucide-react'
 import { getToken } from '@/lib/auth'
 
@@ -64,6 +64,7 @@ export function SchoolOrganizerWorkspace({ data, onChanged }) {
   const [bio, setBio] = useState(sp.bio || '')
   const [bannerUrl, setBannerUrl] = useState(sp.bannerUrl || '')
   const [imageUrl, setImageUrl] = useState(sp.imageUrl || '')
+  const [tab, setTab] = useState('profile')
   const [metric, setMetric] = useState('overview')
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState('')
@@ -75,7 +76,26 @@ export function SchoolOrganizerWorkspace({ data, onChanged }) {
   const bannerRef = useRef(null)
   const logoRef = useRef(null)
 
-  const stats = data?.stats || null
+  // Activity stats load separately (server aggregation is slow) so the
+  // workspace itself renders instantly; the graph fills in behind a
+  // skeleton. Server caches the result for 60s.
+  const [stats, setStats] = useState(null)
+  const [statsLoading, setStatsLoading] = useState(true)
+  useEffect(() => {
+    if (tab !== 'activity' || stats || !statsLoading) return
+    let alive = true
+    ;(async () => {
+      try {
+        const t = getToken()
+        const res = await fetch('/api/contributors/organize?stats=1', { headers: t ? { Authorization: `Bearer ${t}` } : {} })
+        const d = await res.json().catch(() => ({}))
+        if (alive && res.ok) setStats(d.stats || null)
+      } catch {}
+      if (alive) setStatsLoading(false)
+    })()
+    return () => { alive = false }
+  }, [tab, stats, statsLoading])
+
   const faculties = data?.allFaculties || []
 
   async function run(key, fn, okMsg) {
@@ -126,7 +146,23 @@ export function SchoolOrganizerWorkspace({ data, onChanged }) {
       {!!notice && <p className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">{notice}</p>}
       {!!error && <p className="text-xs font-semibold text-red-500">{error}</p>}
 
+      {/* ── Tabs ─────────────────────────────────────────────────── */}
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="School organizer sections">
+        {[
+          ['profile', 'Profile', Building2],
+          ['activity', 'Activity', TrendingUp],
+          ['faculties', 'Faculties & departments', GraduationCap],
+        ].map(([key, label, Icon]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={'inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-extrabold transition-colors ' + (tab === key ? 'bg-foreground text-background' : 'border bg-card text-muted-foreground hover:text-foreground')}>
+            <Icon className="size-3.5" />{label}
+            {key === 'faculties' && <span className={'rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ' + (tab === key ? 'bg-background/20 text-background' : 'bg-muted text-muted-foreground')}>{faculties.length}</span>}
+          </button>
+        ))}
+      </div>
+
       {/* ── School front profile ─────────────────────────────────── */}
+      {tab === 'profile' && (
       <section>
         <p className={sectionLabel}>School front profile</p>
         <div className="mt-2 overflow-hidden rounded-3xl border bg-card">
@@ -193,11 +229,21 @@ export function SchoolOrganizerWorkspace({ data, onChanged }) {
           </div>
         </div>
       </section>
+      )}
 
       {/* ── Activity graph ───────────────────────────────────────── */}
+      {tab === 'activity' && (
       <section>
         <p className={sectionLabel}>Activity · last 30 days</p>
-        {stats ? (
+        {statsLoading && !stats ? (
+          <div className="mt-2 space-y-2.5" aria-busy="true">
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              {[0, 1, 2, 3].map(i => <div key={i} className="h-24 rounded-3xl border bg-muted/50 animate-pulse" />)}
+            </div>
+            <div className="h-72 rounded-3xl border bg-muted/50 animate-pulse" />
+            <p className="px-1 text-[11px] text-muted-foreground">Crunching the last 60 days of contributions &amp; reviews…</p>
+          </div>
+        ) : stats ? (
           <>
             <div className="mt-2 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
               {[
@@ -261,8 +307,10 @@ export function SchoolOrganizerWorkspace({ data, onChanged }) {
           <p className="mt-2 rounded-3xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">Not enough activity data yet — check back after some contributions.</p>
         )}
       </section>
+      )}
 
       {/* ── Faculties & departments ──────────────────────────────── */}
+      {tab === 'faculties' && (
       <section>
         <p className={sectionLabel}>Faculties &amp; departments</p>
         <div className="mt-2 space-y-2.5">
@@ -353,6 +401,7 @@ export function SchoolOrganizerWorkspace({ data, onChanged }) {
           </p>
         </div>
       </section>
+      )}
     </div>
   )
 }

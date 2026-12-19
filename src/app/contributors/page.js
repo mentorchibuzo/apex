@@ -1,6 +1,6 @@
 'use client'
 
-// Apex Contributors workspace: apply (auto-accepted during the pilot),
+// Apex Contributors workspace: apply (admin-approved),
 // gap-generated tasks with claim/start/submit, an activity graph from
 // real uploads, and the points leaderboard. Tasks come from
 // /api/contributors/tasks; submissions flow through the existing
@@ -266,6 +266,7 @@ function ContributorsContent() {
   const [claims, setClaims] = useState({})
   const [busyKey, setBusyKey] = useState('')
   const [applyBusy, setApplyBusy] = useState(false)
+  const [requestSent, setRequestSent] = useState(false)
   const [err, setErr] = useState('')
   const [scope, setScope] = useState('all') // 'department' | 'all'
   const [rangeMonths, setRangeMonths] = useState(6)
@@ -371,6 +372,7 @@ function ContributorsContent() {
     ...(me.admin || me.role === 'school_organizer' || (me.points || 0) >= 2500 ? ['school'] : []),
   ])
   const [activeTier, setActiveTier] = useState('')
+  const [tierPopOpen, setTierPopOpen] = useState(false)
   useEffect(() => {
     if (me && attainedTiers.length && !activeTier) {
       // Shared links carry ?tier=level etc — honor it when attained so the
@@ -450,14 +452,16 @@ function ContributorsContent() {
     setApplyBusy(true)
     setErr('')
     try {
-      const res = await fetch('/api/contributors/apply', { method: 'POST', headers: authHeaders() })
+      const res = await fetch('/api/contribute/requests', { method: 'POST', headers: authHeaders() })
       const d = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(d.error || `Failed (${res.status})`)
-      const fresh = { ...user, role: d.role || 'editor' }
-      setUser(fresh)
-      setUserState(fresh)
-      await loadMe()
-      return true
+      if (!res.ok) {
+        // Already a contributor (role changed elsewhere) — just refresh.
+        if (res.status === 400) { await loadMe(); return true }
+        throw new Error(d.error || `Failed (${res.status})`)
+      }
+      // Pending admin approval — editor UI stays locked until approved.
+      setRequestSent(true)
+      return false
     } catch (e) {
       setErr(e.message)
       return false
@@ -539,7 +543,55 @@ function ContributorsContent() {
   if (!booted) return <ContributorsSkeleton />
 
   return (
-    <div style={activeTier ? { background: `color-mix(in srgb, ${TIER_META[activeTier].color} 5%, transparent)` } : undefined} className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-5 px-3 pb-24 pt-5 transition-colors duration-500 sm:gap-7 sm:px-4 sm:pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-5 px-3 pb-24 pt-5 sm:gap-7 sm:px-4 sm:pt-6 sm:pl-28 sm:pr-6 lg:max-w-none lg:pl-32 lg:pr-8 lg:pt-8">
+      {/* Level dot: one coloured circle, top-right. Tap → popup with
+          the circle, your level name, and the level switcher. */}
+      {isContributor && attainedTiers.length > 0 && activeTier && TIER_META[activeTier] && (
+        <div className="relative flex justify-end">
+          <button type="button" onClick={() => setTierPopOpen(v => !v)} aria-label={`Current level: ${TIER_META[activeTier].label} — tap for details`} aria-expanded={tierPopOpen}
+            className="flex size-10 items-center justify-center rounded-full text-white shadow-sm transition hover:scale-105 active:scale-95"
+            style={{ background: TIER_META[activeTier].color }}>
+            {(() => { const I = TIER_META[activeTier].Icon; return <I className="size-5" /> })()}
+          </button>
+          {tierPopOpen && (
+            <>
+              <button aria-label="Close level popup" className="fixed inset-0 z-40 cursor-default" onClick={() => setTierPopOpen(false)} />
+              <div className="absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-3xl border bg-card p-4 shadow-xl" role="dialog" aria-label="Your Apex Go level">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-full text-white" style={{ background: TIER_META[activeTier].color }}>
+                    {(() => { const I = TIER_META[activeTier].Icon; return <I className="size-6" /> })()}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-extrabold">{TIER_META[activeTier].label}</span>
+                    <span className="block text-[11px] font-semibold text-muted-foreground">Your current level</span>
+                  </span>
+                </div>
+                {!!TIER_META[activeTier].line && <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{TIER_META[activeTier].line}</p>}
+                <div className="mt-3 divide-y divide-border/60 border-t pt-1">
+                  {TIER_ORDER.map(k => {
+                    const T = TIER_META[k]; const I = T.Icon
+                    const attained = attainedTiers.includes(k); const on = activeTier === k
+                    return attained ? (
+                      <button key={k} type="button" onClick={() => { selectTier(k); setTierPopOpen(false) }} className="flex w-full items-center gap-2.5 rounded-xl py-2 text-left transition hover:bg-muted/60">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-white" style={{ background: T.color }}><I className="size-3.5" /></span>
+                        <span className="flex-1 text-sm font-bold">{T.label}</span>
+                        {on && <Check className="size-4 shrink-0 text-emerald-600" />}
+                      </button>
+                    ) : (
+                      <div key={k} className="flex items-center gap-2.5 py-2 opacity-50">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><I className="size-3.5" /></span>
+                        <span className="flex-1 text-sm font-semibold">{T.label}</span>
+                        <span className="text-[10px] font-bold text-muted-foreground">not yet</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Hero — compact, one row */}
       {/* In-page hero is desktop-only; mobile gets the top bar title + apply panel */}
       <header className="hidden sm:block">
@@ -564,25 +616,9 @@ function ContributorsContent() {
         {!!err && <p className="mt-2 text-xs font-semibold text-red-500">{err}</p>}
       </header>
 
-      {/* Apex Go level rail: segments fill to your highest level; the page accent follows the active level. */}
+      {/* Level switching lives in the top-right dot popup above. */}
       {isContributor && attainedTiers.length > 0 && (
         <section aria-label="Your Apex Go level">
-          <div className="flex items-center gap-3">
-            <div className="flex flex-1 gap-1" role="tablist" aria-label="Switch level">
-              {TIER_ORDER.map(k => {
-                const T = TIER_META[k]
-                const attained = attainedTiers.includes(k)
-                const on = activeTier === k
-                if (!attained) return <span key={k} aria-hidden="true" title={`${T.label} — not yet`} className="h-2.5 flex-1 rounded-full bg-muted" />
-                return (
-                  <button key={k} role="tab" aria-selected={on} aria-label={T.label} title={T.label} onClick={() => selectTier(k)}
-                    style={{ background: on ? T.color : `color-mix(in srgb, ${T.color} 45%, transparent)` }}
-                    className="h-2.5 flex-1 rounded-full transition-all hover:opacity-80 active:scale-y-150" />
-                )
-              })}
-            </div>
-            <span className="shrink-0 text-xs font-extrabold" style={{ color: TIER_META[activeTier]?.color }}>{TIER_META[activeTier]?.label}</span>
-          </div>
           {/* Reviewer tier = the queue, and nothing but the queue.
               The queue card stands on its own — NOT nested inside a
               “Review queue · N waiting” panel div. */}
@@ -631,21 +667,21 @@ function ContributorsContent() {
         </section>
       )}
 
-      {/* First-time visitors: apply first — auto-accepted, you're in. */}
+      {/* First-time visitors: apply first — an admin approves your request. */}
       {!isContributor && (
         <section className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4 sm:p-5">
           <div className="min-w-0 flex-1">
             <p className="text-base font-extrabold">Apply as a contributor</p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
               {user
-                ? 'Auto-accepted for now — one tap unlocks editor access so you can start submitting right away.'
-                : 'Sign in first, then apply — auto-accepted for now, editor access unlocks instantly.'}
+                ? 'An admin reviews every request — once approved, editor access unlocks and you will be notified.'
+                : 'Sign in first, then apply — an admin approves your request before editor access unlocks.'}
             </p>
           </div>
           {user ? (
-            <button onClick={apply} disabled={applyBusy}
+            <button onClick={apply} disabled={applyBusy || requestSent}
               className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60">
-              {applyBusy ? <Loader2 className="size-4 animate-spin" /> : <>Apply to contribute <ArrowRight className="size-4" /></>}
+              {applyBusy ? <Loader2 className="size-4 animate-spin" /> : requestSent ? <>Request sent — awaiting admin approval</> : <>Apply to contribute <ArrowRight className="size-4" /></>}
             </button>
           ) : (
             <Link href="/auth?next=/contributors"
@@ -697,6 +733,40 @@ function ContributorsContent() {
           </div>
           <OrganizerConsole embedded />
         </div>
+      )}
+
+      {/* Tasks an organizer assigned directly to me */}
+      {Array.isArray(me?.assignedTasks) && me.assignedTasks.length > 0 && (
+        <section className="mb-6">
+          <h2 className="text-base font-extrabold tracking-tight">Assigned to you</h2>
+          <div className="mt-3 divide-y divide-border overflow-hidden rounded-3xl border bg-card">
+            {me.assignedTasks.map(t => (
+              <div key={t.id} className="flex items-start gap-3 px-4 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold">{t.title}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">
+                    {[t.courseCode, t.createdByName ? `from ${t.createdByName}` : null, t.dueAt ? `due ${new Date(t.dueAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : null].filter(Boolean).join(' · ')}
+                  </span>
+                  {!!t.details && <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{t.details}</span>}
+                </span>
+                <button type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch('/api/contributors/organize', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+                        body: JSON.stringify({ action: 'complete-task', id: t.id }),
+                      })
+                      if (res.ok) setMe(prev => prev ? { ...prev, assignedTasks: (prev.assignedTasks || []).filter(x => x.id !== t.id) } : prev)
+                    } catch {}
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 py-1.5 text-[11px] font-extrabold text-primary-foreground transition hover:opacity-90">
+                  <Check className="size-3.5" /> Mark done
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Tasks */}

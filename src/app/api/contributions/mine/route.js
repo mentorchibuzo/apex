@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
+import { streakFromDayKeys } from '@/lib/streak'
+import { computeTierHolders, getTierSlots } from '@/lib/contributor-tasks'
 
 function dayKey(d) {
   try {
@@ -102,13 +104,9 @@ export async function GET(request) {
     }
     const courses = Object.values(byCourse).sort((a, b) => b.total - a.total)
 
-    // Streak: consecutive active days ending today or yesterday.
+    // Streak: consecutive active days ending today or yesterday (shared lib).
     const today = new Date()
-    const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    let streak = 0
-    const probe = new Date(today)
-    if (!byDay[keyOf(probe)]) probe.setDate(probe.getDate() - 1)
-    while (byDay[keyOf(probe)]) { streak += 1; probe.setDate(probe.getDate() - 1) }
+    const streak = streakFromDayKeys(byDay)
 
     // Heatmap: last 18 weeks (Mon-first columns), counts per day.
     const weeks = []
@@ -124,29 +122,13 @@ export async function GET(request) {
       weeks.push(days)
     }
 
-    // Rank: approved contributions per author across all four stores (videos count too).
+    // Rank: shared contributor points ladder (same definition as the
+    // leaderboard + tiers).
     let rank = null
     let totalContributors = 0
     try {
-      const counts = new Map()
-      const add = (email, n) => { const k = String(email || '').toLowerCase(); if (k) counts.set(k, (counts.get(k) || 0) + n) }
-      if (qCol) {
-        const rows = await qCol.aggregate([{ $match: { status: { $nin: ['pending', 'rejected', 'revoked'] } } }, { $group: { _id: '$authorEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])
-        rows.forEach(r => add(r._id, r.n))
-      }
-      if (rCol) {
-        const rows = await rCol.aggregate([{ $match: { status: { $nin: ['pending', 'rejected', 'revoked'] } } }, { $group: { _id: '$authorEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])
-        rows.forEach(r => add(r._id, r.n))
-      }
-      if (mCol) {
-        const rows = await mCol.aggregate([{ $match: { status: { $nin: ['pending', 'rejected', 'revoked'] } } }, { $group: { _id: '$ownerEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])
-        rows.forEach(r => add(r._id, r.n))
-      }
-      if (vCol) {
-        const rows = await vCol.aggregate([{ $match: { status: { $nin: ['pending', 'rejected', 'revoked'] } } }, { $group: { _id: '$ownerEmail', n: { $sum: 1 } } }]).toArray().catch(() => [])
-        rows.forEach(r => add(r._id, r.n))
-      }
-      const ordered = [...counts.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+      const { pointsBy } = await computeTierHolders(await getTierSlots())
+      const ordered = Object.entries(pointsBy || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       totalContributors = ordered.length
       const idx = ordered.findIndex(([e]) => e === me)
       if (idx >= 0) rank = idx + 1
