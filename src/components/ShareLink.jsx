@@ -1,0 +1,122 @@
+'use client'
+
+import { useState } from 'react'
+import { Share2, BookOpen, Check } from 'lucide-react'
+import { toast } from 'sonner'
+import TikTokSheet from '@/components/TikTokSheet'
+
+// Reading ids arrive in several shapes: bare ObjectId, `r-<id>` (course
+// "all" lists), `<id>:<sectionIdx>` (topic sections). The share link
+// (/b/<id>) only ever needs the bare reading id.
+export function cleanReadingId(id) {
+  return String(id || '').replace(/^[rvatmpq]-/, '').split(':')[0] || null
+}
+
+// Shareable path for a reading item: /b/<id> (OG cover preview + redirect
+// to the reader). Uploads (m-/p- ids) fall back to their direct URL.
+export function sharePathFor(item) {
+  if (!item) return null
+  const rawId = String(item.id || '')
+  const isUpload = /^(m|p)-/.test(rawId)
+  const id = !isUpload ? cleanReadingId(rawId) : null
+  if (id && ['book', 'notes', 'text', 'pdf', undefined].includes(item.kind || undefined)) {
+    return `/b/${id}`
+  }
+  return item.url || item.href || null
+}
+
+const DESTS = [
+  { id: 'copy', icon: '🔗', label: 'Copy link', tint: 'bg-muted' },
+  { id: 'whatsapp', icon: '💬', label: 'WhatsApp', tint: 'bg-green-500/10' },
+  { id: 'telegram', icon: '✈️', label: 'Telegram', tint: 'bg-blue-500/10' },
+  { id: 'twitter', icon: '🐦', label: 'X', tint: 'bg-sky-500/10' },
+  { id: 'facebook', icon: '📘', label: 'Facebook', tint: 'bg-blue-600/10' },
+  { id: 'email', icon: '✉️', label: 'Email', tint: 'bg-orange-500/10' },
+]
+
+// Share button for the reader: opens a sheet whose link (/b/<id>) unfurls
+// with the book cover in chat apps, and lands in the reader when tapped.
+export default function ShareButton({ title, subtitle, path, coverUrl, className = '' }) {
+  const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+  if (!path) return null
+
+  const absUrl = () => {
+    try {
+      return /^https?:\/\//i.test(path) ? path : `${window.location.origin}${path}`
+    } catch {
+      return path
+    }
+  }
+
+  const text = () => `${title || 'Apex book'}\n\n${absUrl()}`
+
+  async function act(id) {
+    if (id === 'copy') {
+      try {
+        await navigator.clipboard.writeText(absUrl())
+        setCopied(true)
+        setTimeout(() => { setCopied(false); setOpen(false) }, 700)
+        toast.success('Link copied!')
+      } catch { toast.error('Copy failed') }
+      return
+    }
+    const t = encodeURIComponent(text())
+    const urls = {
+      whatsapp: `https://wa.me/?text=${t}`,
+      twitter: `https://twitter.com/intent/tweet?text=${t}`,
+      telegram: `https://t.me/share/url?url=${encodeURIComponent(absUrl())}&text=${encodeURIComponent(title || '')}`,
+      facebook: `https://www.facebook.com/sharer/sharer.php?quote=${t}`,
+      email: `mailto:?subject=${encodeURIComponent(title || 'Shared from Apex')}&body=${t}`,
+    }
+    if (urls[id]) window.open(urls[id], '_blank', 'noopener,noreferrer,width=600,height=500')
+    setOpen(false)
+  }
+
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        aria-label="Share this book"
+        title="Share"
+        className={`flex size-8 shrink-0 items-center justify-center rounded-lg hover:bg-muted ${className}`}
+      >
+        <Share2 className="size-4" />
+      </button>
+      <TikTokSheet open={open} onOpenChange={setOpen} title="Share" subtitle={subtitle || title}>
+        <div className="space-y-3">
+          <div className="flex items-center gap-3 rounded-xl border bg-muted/40 p-3">
+            {coverUrl ? (
+              <span className="block aspect-[2/3] w-10 shrink-0 overflow-hidden rounded-md shadow">
+                <img src={coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+              </span>
+            ) : (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <BookOpen className="size-5" />
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-bold">{title}</span>
+              <span className="block truncate text-[11px] text-muted-foreground">{absUrl()}</span>
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {DESTS.map(d => (
+              <button
+                key={d.id}
+                onClick={() => act(d.id)}
+                className="flex flex-col items-center gap-1 rounded-2xl border p-2.5 transition hover:bg-muted"
+              >
+                <span className={`flex size-10 items-center justify-center rounded-full text-base ${d.tint}`}>
+                  {d.id === 'copy' && copied ? <Check className="size-4" /> : d.icon}
+                </span>
+                <span className="text-[10px] font-semibold">{copied && d.id === 'copy' ? 'Copied!' : d.label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-center text-[11px] text-muted-foreground">The link shows this book&apos;s cover when shared.</p>
+        </div>
+      </TikTokSheet>
+    </>
+  )
+}

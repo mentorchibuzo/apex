@@ -12,6 +12,7 @@ import { FullscreenReader, useSpeech, stripHtml } from '@/components/Reader'
 import { mockTopicContent } from '@/lib/demo-content'
 import { renderMath } from '@/lib/math'
 import SuggestEdit from '@/components/SuggestEdit'
+import ShareButton, { sharePathFor } from '@/components/ShareLink'
 import { markTopicViewed } from '@/lib/progress'
 
 const TABS = [
@@ -80,6 +81,7 @@ export default function TopicContent({ course, topic, titleHint = '' }) {
   const speech = useSpeech()
 
   const canSuggest = reader && (reader.kind === 'text' || reader.kind === 'pdf') && reader.item?.source !== 'theory'
+  const readerSharePath = reader && ['reading', 'book'].includes(reader.item?.source) ? sharePathFor(reader.item) : null
 
   const displayCode = String(course || '').replace(/^([a-z]+)(\d+)$/i, (_, a, b) => `${a.toUpperCase()} ${b}`)
 
@@ -323,6 +325,9 @@ export default function TopicContent({ course, topic, titleHint = '' }) {
                   ✏️ Suggest edit
                 </button>
               )}
+              {readerSharePath && (
+                <ShareButton title={reader.item.title} subtitle={reader.item.readingTitle || reader.item.courseCode || null} path={readerSharePath} coverUrl={reader.item.coverUrl || null} />
+              )}
               {reader.kind === 'text' && (
                 <button
                   onClick={() => speech.toggle(itemSpeechText(reader.item))}
@@ -349,6 +354,9 @@ export default function TopicContent({ course, topic, titleHint = '' }) {
             </div>
           ) : (
             <div className="mx-auto w-full max-w-2xl px-5 py-5">
+              {reader.item?.source === 'book' && reader.item?.coverUrl && (
+                <img src={reader.item.coverUrl} alt={`Cover of ${reader.item.title}`} className="mx-auto mb-5 aspect-[2/3] w-44 rounded-lg border object-cover shadow-md" />
+              )}
               <h2 className="text-lg font-extrabold">{reader.item.title}</h2>
               {reader.item.content ? (
                 <div className="reading-content mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: renderMath(reader.item.content) }} />

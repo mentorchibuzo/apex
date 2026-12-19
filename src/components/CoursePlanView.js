@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, Check, Film, Music, FileText, BookOpen, Square, Volume2, ExternalLink, Plus, X, ChevronRight, Share2 } from 'lucide-react'
 import UserAvatar from '@/components/UserAvatar'
 import CourseShareCard from '@/components/CourseShareCard'
+import ShareButton, { sharePathFor } from '@/components/ShareLink'
 import { Skeleton } from '@/components/ui/skeleton'
 import TikTokTabs from '@/components/TikTokTabs'
 import MediaCard from '@/components/MediaCard'
@@ -330,8 +331,14 @@ export default function CoursePlanView({ slug, backHref = '/', headerSuffix = ''
           title={deepReader.title}
           subtitle={deepReader.source === 'book' ? 'Book' : deepReader.source === 'theory' ? 'Theory' : 'Note'}
           onClose={() => setDeepReader(null)}
+          actions={['reading', 'book'].includes(deepReader.source) ? (
+            <ShareButton title={deepReader.title} subtitle={code} path={sharePathFor(deepReader)} coverUrl={deepReader.coverUrl || null} />
+          ) : null}
         >
           <div className="mx-auto w-full max-w-2xl px-5 py-5">
+            {deepReader.source === 'book' && deepReader.coverUrl && (
+              <img src={deepReader.coverUrl} alt={`Cover of ${deepReader.title}`} className="mx-auto mb-5 aspect-[2/3] w-44 rounded-lg border object-cover shadow-md" />
+            )}
             <h2 className="text-lg font-extrabold">{deepReader.title}</h2>
             <div className="reading-content mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: deepReader.content || '' }} />
           </div>
@@ -405,6 +412,7 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
   const [extraPeople, setExtraPeople] = useState({})
   const speech = useSpeech()
   const canSuggest = reader && (reader.kind === 'text' || reader.kind === 'pdf') && reader.item?.source !== 'theory'
+  const readerSharePath = reader && ['reading', 'book'].includes(reader.item?.source) ? sharePathFor(reader.item) : null
 
   const items = content.tabs?.[tab] || []
   const rows = planTopic.items || []
@@ -708,6 +716,9 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
                   ✏️ Suggest edit
                 </button>
               )}
+              {readerSharePath && (
+                <ShareButton title={reader.item.title} subtitle={content.title} path={readerSharePath} coverUrl={reader.item.coverUrl || null} />
+              )}
               {reader.kind === 'text' && (
                 <button
                   onClick={() => speech.toggle(itemSpeechText(reader.item))}
@@ -732,6 +743,9 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
             </div>
           ) : (
             <div className="mx-auto w-full max-w-2xl px-5 py-5">
+              {reader.item?.source === 'book' && reader.item?.coverUrl && (
+                <img src={reader.item.coverUrl} alt={`Cover of ${reader.item.title}`} className="mx-auto mb-5 aspect-[2/3] w-44 rounded-lg border object-cover shadow-md" />
+              )}
               <h2 className="text-lg font-extrabold">{reader.item.title}</h2>
               {reader.item.content ? (
                 <div className="reading-content mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: reader.item.content }} />

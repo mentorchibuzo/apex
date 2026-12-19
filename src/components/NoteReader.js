@@ -6,6 +6,7 @@ import { FullscreenReader, useSpeech } from './Reader'
 import { renderMath } from '@/lib/math'
 import { templateBgStyle } from '@/lib/note-template'
 import SaveToFolder from './SaveToFolder'
+import ShareButton from '@/components/ShareLink'
 
 // Split note HTML into vertical pages (~6 blocks each) so long notes read
 // page by page instead of one endless column.
@@ -27,7 +28,7 @@ function paginate(html, perPage = 6) {
 // Shared fullscreen note reader — the same reading experience everywhere:
 // course theory, folder notes, search hits. Prose + math + listen-aloud.
 // Props: { title, subtitle, html, template?, savePayload?, extraActions?, onClose }
-export default function NoteReader({ title, subtitle, html, template, savePayload, extraActions, onClose }) {
+export default function NoteReader({ title, subtitle, html, template, savePayload, extraActions, sharePath, coverUrl, onClose }) {
   const speech = useSpeech()
   const pages = useMemo(() => paginate(renderMath(html || '')), [html])
 
@@ -52,10 +53,14 @@ export default function NoteReader({ title, subtitle, html, template, savePayloa
             </button>
           )}
           {savePayload && <SaveToFolder payload={savePayload} />}
+          {sharePath && <ShareButton title={title || 'Note'} subtitle={subtitle} path={sharePath} coverUrl={coverUrl || null} />}
           {extraActions}
         </div>
       }>
       <div className="mx-auto w-full max-w-2xl space-y-3 px-5 py-5">
+        {coverUrl && (
+          <img src={coverUrl} alt={`Cover of ${title || 'Note'}`} className="mx-auto aspect-[2/3] w-44 rounded-lg border object-cover shadow-md" />
+        )}
         <h2 className="text-lg font-extrabold">{title || 'Note'}</h2>
         {speech.speaking && (
           <div className="h-1 overflow-hidden rounded-full bg-muted">

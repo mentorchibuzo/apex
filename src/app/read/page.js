@@ -21,7 +21,7 @@ function ReadContent() {
       </div>
     )
   }
-  return <PdfReader url={url} title={title} />
+  return <PdfReader url={url} title={title} sharePath={`/read?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`} />
 }
 
 export default function ReadPage() {

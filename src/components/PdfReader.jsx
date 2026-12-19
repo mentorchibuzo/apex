@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Moon, Sun, Crop, ZoomIn, ZoomOut, ExternalLink, ArrowLeftRight } from 'lucide-react'
+import ShareButton from '@/components/ShareLink'
 
 let pdfjsPromise = null
 function loadPdfjs() {
@@ -78,7 +79,7 @@ async function detectCrop(pdf, pages = 3) {
 
 // ReadEra-style PDF reading: real pages (images, headers, colors intact),
 // fit-to-width, margin crop, continuous scroll, night mode, position memory.
-export default function PdfReader({ url, title, backHref = '/folders', bare = false }) {
+export default function PdfReader({ url, title, backHref = '/folders', bare = false, sharePath = null }) {
   const router = useRouter()
   const scrollRef = useRef(null)
   const slotsRef = useRef({})
@@ -333,6 +334,7 @@ export default function PdfReader({ url, title, backHref = '/folders', bare = fa
             <p className="truncate text-sm font-bold">{title || 'Reading'}</p>
             <p className="text-[11px] tabular-nums text-muted-foreground">{numPages ? `${page} / ${numPages}` : '…'}</p>
           </div>
+          {sharePath && <ShareButton title={title || 'Reading'} path={sharePath} className="size-9" />}
           <button onClick={() => setCropOn(v => !v)} aria-label="Toggle margin crop" title="Crop margins"
             className={`flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-muted ${cropOn && crop ? 'text-primary' : 'text-muted-foreground'}`}>
             <Crop className="size-4" />
@@ -355,6 +357,7 @@ export default function PdfReader({ url, title, backHref = '/folders', bare = fa
       )}
       {bare && (
         <div className="sticky top-0 z-10 flex justify-end gap-1 bg-gradient-to-b from-background via-background/85 to-transparent px-2 pb-3 pt-2">
+          {sharePath && <ShareButton title={title || 'Reading'} path={sharePath} className="bg-background/80 shadow-sm backdrop-blur" />}
           <button onClick={() => setCropOn(v => !v)} aria-label="Toggle margin crop" title="Crop margins"
             className={`flex size-8 items-center justify-center rounded-lg bg-background/80 shadow-sm backdrop-blur hover:bg-muted ${cropOn && crop ? 'text-primary' : 'text-muted-foreground'}`}>
             <Crop className="size-4" />

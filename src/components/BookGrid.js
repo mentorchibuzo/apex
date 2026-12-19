@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { BookOpen, NotebookPen, ChevronRight } from 'lucide-react'
 import SaveToFolder from '@/components/SaveToFolder'
 import { PdfCover } from '@/components/MediaCard'
+import ShareButton, { sharePathFor } from '@/components/ShareLink'
 
 // Shared book display language: 2-col cover grid — title / author / year
 // under each cover. Used by the search library and the My Files PDF aisle.
@@ -123,6 +124,9 @@ export function NoteRow({ item }) {
       ) : (
         <span className={`${cls} min-w-0 flex-1`}>{body}</span>
       )}
+      {['reading', 'book'].includes(item.source) && sharePathFor(item) && (
+        <ShareButton title={item.title} subtitle={sub} path={sharePathFor(item)} coverUrl={item.coverUrl || null} />
+      )}
       <SaveToFolder payload={savePayload(item, 'notes')} />
     </div>
   )
@@ -148,8 +152,15 @@ export default function BookGrid({ items }) {
               ) : (
                 <span className="block h-full w-full"><BookCover item={item} /></span>
               )}
-              <span className="absolute right-1.5 top-1.5 rounded-lg bg-background/90">
-                <SaveToFolder payload={savePayload(item, item.kind)} />
+              <span className="absolute right-1.5 top-1.5 flex items-center gap-1">
+                {['reading', 'book'].includes(item.source) && sharePathFor(item) && (
+                  <span className="rounded-lg bg-background/90">
+                    <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={item.coverUrl || null} />
+                  </span>
+                )}
+                <span className="rounded-lg bg-background/90">
+                  <SaveToFolder payload={savePayload(item, item.kind)} />
+                </span>
               </span>
             </div>
             <div className="mt-4">
