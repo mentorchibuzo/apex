@@ -638,6 +638,43 @@ function sanitizePracticeSet(b) {
   };
 }
 
+function sanitizeExplainCard(b) {
+  const title = bstr(b?.title, 200);
+  const body = bstr(b?.body, 1000);
+  const points = (Array.isArray(b?.points) ? b.points : [])
+    .filter(p => typeof p === 'string' && p.trim())
+    .map(p => p.slice(0, 180))
+    .slice(0, 6);
+  if (!title || (!body && !points.length)) return null;
+  return {
+    type: 'explain_card',
+    title,
+    ...(body ? { body } : {}),
+    ...(points.length ? { points } : {}),
+    ...(b.courseCode ? { courseCode: bstr(b.courseCode, 32) } : {}),
+    source: b.source === 'reading' ? 'reading' : 'bank',
+  };
+}
+
+function sanitizeCoursesGrid(b) {
+  const courses = (Array.isArray(b?.courses) ? b.courses : []).slice(0, 36).map(c => {
+    const code = bstr(c?.code, 32);
+    return code ? { code, title: bstr(c?.title, 120) } : null;
+  }).filter(Boolean);
+  if (!courses.length) return null;
+  return { type: 'courses_grid', title: bstr(b.title, 120) || 'Available courses', courses };
+}
+
+function sanitizeTodosCard(b) {
+  const items = (Array.isArray(b?.items) ? b.items : []).slice(0, 12).map(t => {
+    const id = bstr(t?.id, 64);
+    const text = bstr(t?.text, 200);
+    return id && text ? { id, text, done: !!t.done } : null;
+  }).filter(Boolean);
+  if (!items.length) return null;
+  return { type: 'todos_card', title: bstr(b.title, 120) || 'My todos', items };
+}
+
 function sanitizeBlocks(arr) {
   if (!Array.isArray(arr)) return [];
   const out = [];
@@ -665,6 +702,18 @@ function sanitizeBlocks(arr) {
     }
     if (b.type === 'practice_set') {
       try { const r = sanitizePracticeSet(b); if (r) out.push(r); } catch {}
+      continue;
+    }
+    if (b.type === 'explain_card') {
+      try { const r = sanitizeExplainCard(b); if (r) out.push(r); } catch {}
+      continue;
+    }
+    if (b.type === 'courses_grid') {
+      try { const r = sanitizeCoursesGrid(b); if (r) out.push(r); } catch {}
+      continue;
+    }
+    if (b.type === 'todos_card') {
+      try { const r = sanitizeTodosCard(b); if (r) out.push(r); } catch {}
       continue;
     }
     if (b.type !== 'guided_step') continue;
@@ -1407,30 +1456,48 @@ export async function POST(request) {
     // canned help menu: chip taps like "Explain a topic" + "ok", typed
     // "todos", "what courses...", "what do we have today" all got the
     // same menu. Handle them from the bank directly, key or no key.
-    const done = async (reply) => {
-      if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
-      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+    // done(reply, block?, savedReply?) — the UI shows `reply` (short)
+    // plus an interactive component, while history keeps the full text
+    // so follow-up conversation still has the substance.
+    const done = async (reply, block = null, savedReply = null) => {
+      if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', savedReply || reply, sessionId) }
+      return NextResponse.json({ messages: [{ role: 'assistant', text: reply, ...(block ? { blocks: [block] } : {}) }] })
     }
+    const todosCardBlock = async () => {
+      if (!user?.email) return null;
+      const docs = await getCollection('todos').then(c => c.find({ userEmail: email }).sort({ createdAt: -1 }).limit(12).toArray()).catch(() => []);
+      return sanitizeTodosCard({
+        type: 'todos_card',
+        title: 'My todos',
+        items: docs.map(d => ({ id: String(d._id), text: d.text, done: !!d.done })),
+      });
+    };
 
     // Todos: "add X to my todo" / "todos" / "show my todos"
     const todoAddMatch = message.match(/\badd\s+(.+?)\s+to\s+(?:my\s+)?(?:todos?|to-do)\b/i)
     if (todoAddMatch && user) {
       const r = await handleTodoAction('add:' + todoAddMatch[1].trim(), user)
-      if (r) return await done(r)
+      if (r) return await done(r, await todosCardBlock())
     }
     if (/\b(show|list|view|open|see)\b[^.]{0,24}\b(todos?|to-do)\b/i.test(message)
       || /^\s*(my\s+)?(todos?|to-do)\s*[!.?]*\s*$/i.test(message)) {
       if (!user) return await done('Sign in first — your todos are saved to your account. Then tap the Todos button or ask me to add one.')
-      const r = await handleTodoAction('list', user)
-      return await done(!r || r.startsWith("You don't have")
-        ? "You don't have any pending todos yet. Say *\"add revision notes to my todo\"* and I'll keep it here."
-        : `Your todos:\n${r}`)
+      const block = await todosCardBlock()
+      if (!block) return await done("You don't have any todos yet. Say *\"add revision notes to my todo\"* and I'll keep it here — tap items below to check or delete them.")
+      return await done('Here\'s your list — tap an item to check it off or remove it.', block)
     }
 
-    // Course list
+    // Course list → tappable grid component (tap a course → its outline)
     if (/\b(what courses|which courses|list courses|courses (are )?available|course list)\b/i.test(message)) {
-      const r = await toolCourses()
-      return await done(`Here are the courses in Apex right now:\n\n${r.text}\n\nSay *"Quiz me on <code>"* or *"Explain <topic> in <code>"* to dive in.`)
+      const all = await getCollection('courses').then(c => c.find({}).sort({ code: 1 }).toArray()).catch(() => [])
+      const block = sanitizeCoursesGrid({
+        type: 'courses_grid',
+        title: 'Available courses',
+        courses: all.map(c => ({ code: c.code, title: c.title || '' })),
+      })
+      const short = 'Tap any course and I\'ll break it into topics you can learn step by step.';
+      const full = `Available courses in Apex:\n${all.map(c => `${c.code} — ${c.title || ''}`).join('\n')}`
+      return await done(short, block, full)
     }
 
     // "What should I study / do today?"
@@ -1482,16 +1549,38 @@ export async function POST(request) {
       if (ref) {
         const answer = String(ref.referenceAnswer || '').replace(/\s+/g, ' ').trim().slice(0, 900)
         const concepts = [...new Set((ref.mainConcepts || []).flatMap(c => String(c).split(/[,;]/).map(s => s.trim()).filter(Boolean)))].slice(0, 6)
-        const bits = [`**${(ref.question || topic).replace(/\?+$/, '')}**${ref.courseCode ? ` · ${ref.courseCode}` : ''} — from the Apex bank:`]
+        const title = String(ref.question || topic).replace(/\?+$/, '').trim()
+        const bits = [`**${title}**${ref.courseCode ? ` · ${ref.courseCode}` : ''} — from the Apex bank:`]
         if (answer) bits.push(answer)
         if (concepts.length) bits.push(`Key points:\n${concepts.map(c => `• ${c}`).join('\n')}`)
         bits.push(ref.courseCode ? `Want to test it? Say *"Quiz me on ${ref.courseCode}"*.` : `Want a past question on this? Tell me the course code.`)
-        return await done(bits.join('\n\n'))
+        const short = `Here's the breakdown on **${title}**${ref.courseCode ? ` · ${ref.courseCode}` : ''} — from the Apex bank. Use the buttons below to test yourself.`
+        const block = sanitizeExplainCard({
+          type: 'explain_card',
+          title,
+          body: answer,
+          points: concepts,
+          courseCode: ref.courseCode || eCourse || '',
+          source: 'bank',
+        })
+        return await done(short, block, bits.join('\n\n'))
       }
       const reading = readings[0]
       if (reading) {
         const excerpt = String(reading.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 800)
-        return await done(`**${reading.title}**${reading.courseCode ? ` · ${reading.courseCode}` : ''} — here's what the bank says:\n\n${excerpt}\n\nWant the full chapter? Open ${reading.courseCode || 'the course'} → Text tab.`)
+        const block = sanitizeExplainCard({
+          type: 'explain_card',
+          title: String(reading.title || topic),
+          body: excerpt,
+          points: [],
+          courseCode: reading.courseCode || eCourse || '',
+          source: 'reading',
+        })
+        return await done(
+          `Here's what the bank says on **${reading.title}**${reading.courseCode ? ` · ${reading.courseCode}` : ''}.`,
+          block,
+          `**${reading.title}**${reading.courseCode ? ` · ${reading.courseCode}` : ''} — here's what the bank says:\n\n${excerpt}\n\nWant the full chapter? Open ${reading.courseCode || 'the course'} → Text tab.`
+        )
       }
       return await done(`I couldn't find "${topic}" in the Apex bank yet${eCourse ? ` for ${eCourse}` : ''}. Try a course + topic — *"Explain <topic> in <code>"* — or say *"quiz me"* and we'll practice with past questions.`)
     }
@@ -1529,6 +1618,8 @@ export async function POST(request) {
 **LESSON OUTLINE COMPONENT:** when the student asks to be taught a whole course/subject ("teach me anatomy", "teach me COS 101"), append one fenced block: \`\`\`apex [{"type":"lesson_outline","title":"ANA 201 outline","courseCode":"ANA 201","courseTitle":"...","topics":[{"title":"...","subtopics":["..."],"state":"todo"}]}] \`\`\` — every real topic from your tools in order, subtopics where the bank has them, state "next" on the one you'd recommend starting with. Tapping a topic sends the student back to you to teach it deep, so keep titles exact.
 
 **FLASHCARDS / PRACTICE SET COMPONENTS:** when the student wants to revise with cards or a batch of questions, append \`\`\`apex [{"type":"flashcards","title":"...","courseCode":"...","cards":[{"front":"...","back":"..."}]}] \`\`\` or \`\`\`apex [{"type":"practice_set","title":"...","courseCode":"...","items":[{"question":"...","options":["...","..."],"answer":0,"explanation":"..."}]}] \`\`\` — build them ONLY from real bank content your tools returned (reference answers / past questions), never invented questions. The app renders flip-cards and one-by-one practice with instant feedback.
+
+**EXPLAIN CARD / COURSES GRID / TODOS CARD:** prefer components over walls of text. When you explain something grounded in bank content, wrap it: \`\`\`apex [{"type":"explain_card","title":"...","body":"...","points":["..."],"courseCode":"GSS 112","source":"bank"}] \`\`\` and keep your chat text to one short intro line — the card carries the teaching, with Quiz/Flashcards buttons. Course lists: \`\`\`apex [{"type":"courses_grid","courses":[{"code":"GSS 112","title":"..."}]}] \`\`\`. Todo lists: \`\`\`apex [{"type":"todos_card","items":[{"id":"...","text":"...","done":false}]}] \`\`\` (ids from manage_todos/list results when available; otherwise skip the component and use text).
 
 **KEY DATES COMPONENT:** when the student asks when exams start / key dates / timetable, append one fenced block: \`\`\`apex [{"type":"key_dates","title":"Semester key dates","summary":"...","note":"Exact exam dates aren't in Apex yet...","items":[{"label":"Semester begins","when":"Week 1","badge":"W1","kind":"start"},{"label":"COS 201 exam","when":"After Week 12","badge":"Exam","kind":"exam","courseCode":"COS 201","color":"#1a5276"}]}] \`\`\` — relative week rhythm only, never invent calendar dates.
 

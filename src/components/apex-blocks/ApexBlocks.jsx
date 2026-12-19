@@ -11,8 +11,11 @@ import Predictions from './Predictions';
 import LessonOutline from './LessonOutline';
 import Flashcards from './Flashcards';
 import PracticeSet from './PracticeSet';
+import ExplainCard from './ExplainCard';
+import CoursesGrid from './CoursesGrid';
+import TodosCard from './TodosCard';
 
-const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap, key_dates: KeyDates, predictions: Predictions, lesson_outline: LessonOutline, flashcards: Flashcards, practice_set: PracticeSet };
+const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap, key_dates: KeyDates, predictions: Predictions, lesson_outline: LessonOutline, flashcards: Flashcards, practice_set: PracticeSet, explain_card: ExplainCard, courses_grid: CoursesGrid, todos_card: TodosCard };
 
 export default function ApexBlocks({ blocks, onSend }) {
   const list = useMemo(
