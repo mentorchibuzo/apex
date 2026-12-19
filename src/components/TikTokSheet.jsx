@@ -4,12 +4,13 @@ import { Drawer } from 'vaul'
 
 // Standard TikTok-style bottom sheet used by every popup in the app:
 // dimmed overlay, grab handle, rounded top, scrollable body.
-export default function TikTokSheet({ open, onOpenChange, title, subtitle, children, footer, wide = false, tall = false }) {
+export default function TikTokSheet({ open, onOpenChange, title, subtitle, children, footer, wide = false, tall = false, zIndex = 70 }) {
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/50" />
+        <Drawer.Overlay style={{ zIndex }} className="fixed inset-0 z-[70] bg-black/50" />
         <Drawer.Content
+          style={{ zIndex }}
           className={`fixed inset-x-0 bottom-0 z-[70] mx-auto flex ${tall ? 'max-h-[94dvh]' : 'max-h-[88dvh]'} w-full ${wide ? 'max-w-lg' : 'max-w-md'} flex-col rounded-t-3xl bg-background outline-none`}
         >
           <div className="mx-auto mb-1 mt-3 h-1 w-10 shrink-0 rounded-full bg-muted" />

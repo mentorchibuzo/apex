@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Share2, BookOpen, Check } from 'lucide-react'
 import { toast } from 'sonner'
 import TikTokSheet from '@/components/TikTokSheet'
@@ -36,9 +36,35 @@ const DESTS = [
 
 // Share button for the reader: opens a sheet whose link (/b/<id>) unfurls
 // with the book cover in chat apps, and lands in the reader when tapped.
+async function copyText(s) {
+  try {
+    await navigator.clipboard.writeText(s)
+    return true
+  } catch {}
+  // Fallback for contexts without the async clipboard API (insecure
+  // origins, some webviews): hidden textarea + execCommand.
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = s
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    ta.remove()
+    return ok
+  } catch {
+    return false
+  }
+}
+
 export default function ShareButton({ title, subtitle, path, coverUrl, className = '' }) {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [nativeShare, setNativeShare] = useState(false)
+  useEffect(() => {
+    try { setNativeShare(typeof navigator !== 'undefined' && !!navigator.share) } catch {}
+  }, [])
   if (!path) return null
 
   const absUrl = () => {
@@ -52,13 +78,19 @@ export default function ShareButton({ title, subtitle, path, coverUrl, className
   const text = () => `${title || 'Apex book'}\n\n${absUrl()}`
 
   async function act(id) {
+    if (id === 'native') {
+      try { await navigator.share({ title: title || 'Apex book', text: title || '', url: absUrl() }) } catch {}
+      setOpen(false)
+      return
+    }
     if (id === 'copy') {
-      try {
-        await navigator.clipboard.writeText(absUrl())
+      if (await copyText(absUrl())) {
         setCopied(true)
         setTimeout(() => { setCopied(false); setOpen(false) }, 700)
         toast.success('Link copied!')
-      } catch { toast.error('Copy failed') }
+      } else {
+        toast.error('Copy failed — long-press the link to copy it')
+      }
       return
     }
     const t = encodeURIComponent(text())
@@ -69,21 +101,27 @@ export default function ShareButton({ title, subtitle, path, coverUrl, className
       facebook: `https://www.facebook.com/sharer/sharer.php?quote=${t}`,
       email: `mailto:?subject=${encodeURIComponent(title || 'Shared from Apex')}&body=${t}`,
     }
-    if (urls[id]) window.open(urls[id], '_blank', 'noopener,noreferrer,width=600,height=500')
+    if (urls[id]) {
+      const win = window.open(urls[id], '_blank', 'noopener,noreferrer,width=600,height=500')
+      // Popup blocked (some webviews): navigate this tab to the intent.
+      if (!win) window.location.href = urls[id]
+    }
     setOpen(false)
   }
 
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
+        onClick={(e) => { e.stopPropagation(); setOpen(true) }}
         aria-label="Share this book"
         title="Share"
         className={`flex size-8 shrink-0 items-center justify-center rounded-lg hover:bg-muted ${className}`}
       >
         <Share2 className="size-4" />
       </button>
-      <TikTokSheet open={open} onOpenChange={setOpen} title="Share" subtitle={subtitle || title}>
+      {/* zIndex 90: the fullscreen reader sits at z-80, so a default
+          z-70 sheet would open BEHIND it and look completely broken. */}
+      <TikTokSheet open={open} onOpenChange={setOpen} title="Share" subtitle={subtitle || title} zIndex={90}>
         <div className="space-y-3">
           <div className="flex items-center gap-3 rounded-xl border bg-muted/40 p-3">
             {coverUrl ? (
@@ -101,6 +139,17 @@ export default function ShareButton({ title, subtitle, path, coverUrl, className
             </span>
           </div>
           <div className="grid grid-cols-3 gap-2">
+            {nativeShare && (
+              <button
+                onClick={() => act('native')}
+                className="flex flex-col items-center gap-1 rounded-2xl border p-2.5 transition hover:bg-muted"
+              >
+                <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Share2 className="size-4" />
+                </span>
+                <span className="text-[10px] font-semibold">More options</span>
+              </button>
+            )}
             {DESTS.map(d => (
               <button
                 key={d.id}
