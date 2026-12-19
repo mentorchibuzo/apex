@@ -59,15 +59,109 @@ const NAME_TO_CODE = {
   'physics': 'PHY',
   'chemistry': 'CHM',
   'insurance': 'INS',
+  // Full department list (mirrors the plans read-path mapping). Anything
+  // missing here used to resolve to null, which silently widened
+  // "My department" task scope to EVERY course in the catalogue.
+  biology: 'BIO',
+  anatomy: 'ANA',
+  'human anatomy': 'ANA',
+  biochemistry: 'BCH',
+  microbiology: 'MCB',
+  'medical laboratory science': 'MLS',
+  'medical laboratory technology': 'MLS',
+  'science laboratory technology': 'SLT',
+  physiology: 'PIO',
+  medicine: 'MBBS',
+  'medicine and surgery': 'MBBS',
+  'medicine and surgery (mbbs/mbchb)': 'MBBS',
+  mbbs: 'MBBS',
+  nursing: 'NSC',
+  'nursing science': 'NSC',
+  pharmacy: 'PHB',
+  pharmacology: 'PST',
+  physiotherapy: 'PHS',
+  'public health': 'PHS',
+  'public health science': 'PHS',
+  radiography: 'RAD',
+  'radiography and radiological science': 'RAD',
+  philosophy: 'PHL',
+  'engineering (electrical)': 'EEE',
+  'engineering (mechanical)': 'MEE',
+  'engineering (civil)': 'CEE',
+  'engineering (chemical)': 'TCH',
+  'electrical engineering': 'EEE',
+  'electrical and electronic engineering': 'EEE',
+  'mechanical engineering': 'MEE',
+  'civil engineering': 'CEE',
+  'chemical engineering': 'TCH',
+  economics: 'ECO',
+  'mass communication': 'MCM',
+  'political science': 'POL',
+  law: 'LAW',
+  'english language': 'ENG',
+  history: 'HIS',
+  psychology: 'PSY',
+  sociology: 'SOC',
+  architecture: 'ARC',
+  'estate management': 'ESM',
+  geography: 'GEO',
+  geology: 'GEY',
+  'marine science': 'MSE',
+  'environmental science': 'ENS',
+  'fine arts': 'FAA',
+  'fine and applied arts': 'FAA',
+  'performing arts': 'THA',
+  'theatre arts': 'THA',
+  'library science': 'LIS',
+  'library and information science': 'LIS',
+  'international relations': 'IRS',
+  criminology: 'CSS',
+  'criminology and security studies': 'CSS',
+  'forensic science': 'FRS',
+  'food science & technology': 'FST',
+  'food science and technology': 'FST',
+  'human kinetics': 'HKE',
+  'human kinetics/physical education': 'HKE',
+  'social work': 'SWK',
+  agriculture: 'AGR',
+  'agricultural science': 'AGR',
 }
 
-// Accepts either a plain department name ("Computer Science") or the
-// catalogued form ("Computer Science (COS)").
+// Accepts either a plain department name ("Computer Science"), the
+// catalogued form ("Computer Science (COS)"), or loose legacy variants.
 export function programmeCodeOf(department) {
   const raw = String(department || '')
-  const parens = raw.match(/\(([A-Za-z]{2,5})\)\s*$/)
+  // Uppercase-only so "Engineering (Electrical)" doesn't parse as a code.
+  const parens = raw.match(/\(([A-Z]{2,5})\b[^)]*\)\s*$/)
   if (parens) return parens[1].toUpperCase()
-  return NAME_TO_CODE[raw.trim().toLowerCase()] || null
+  const lower = raw.trim().toLowerCase().replace(/\s+/g, ' ')
+  if (NAME_TO_CODE[lower]) return NAME_TO_CODE[lower]
+  if (lower.includes('anatom')) return 'ANA'
+  if (lower.includes('biochem')) return 'BCH'
+  if (lower.includes('microbio')) return 'MCB'
+  if (lower.includes('medical lab') || lower === 'mls') return 'MLS'
+  if (lower.includes('physiolog') && !lower.includes('physiother')) return 'PIO'
+  if (lower.includes('nurs')) return 'NSC'
+  if (lower.includes('mbbs') || lower.includes('medicine')) return 'MBBS'
+  if (lower.includes('pharmacolog')) return 'PST'
+  if (lower.includes('pharm')) return 'PHB'
+  if (lower.includes('physiother')) return 'PHS'
+  if (lower.includes('radiograph')) return 'RAD'
+  if (lower.includes('public health')) return 'PHS'
+  if (lower.includes('human kinetics') || lower === 'hke') return 'HKE'
+  if (lower.includes('forensic')) return 'FRS'
+  if (lower.includes('criminology')) return 'CSS'
+  if (lower.includes('food science')) return 'FST'
+  if (lower.includes('social work')) return 'SWK'
+  if (lower.includes('international relations')) return 'IRS'
+  if (lower.includes('mass communication')) return 'MCM'
+  if (lower.includes('estate management')) return 'ESM'
+  if (lower.includes('marine science')) return 'MSE'
+  if (/\belectrical\b/.test(lower) && lower.includes('engineer')) return 'EEE'
+  if (/\bmechanical\b/.test(lower) && lower.includes('engineer')) return 'MEE'
+  if (/\bcivil\b/.test(lower) && lower.includes('engineer')) return 'CEE'
+  if (/\bchemical\b/.test(lower) && lower.includes('engineer')) return 'TCH'
+  return null
 }
 
 export function prefixesForProgramme(code) {

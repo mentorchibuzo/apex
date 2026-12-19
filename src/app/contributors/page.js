@@ -6,11 +6,11 @@
 // /api/contributors/tasks; submissions flow through the existing
 // /contribute review pipeline.
 
-import { Suspense, useState, useEffect, useMemo } from 'react'
+import { Suspense, useState, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  ArrowRight, Building2, CheckCircle2, ClipboardList, GraduationCap, Layers, PenLine, PlayCircle, Headphones,
+  ArrowRight, Building2, Check, CheckCircle2, ClipboardList, GraduationCap, Layers, PenLine, PlayCircle, Headphones,
   NotebookPen, ShieldCheck, FileText, Trophy, Search, Loader2, ChevronDown, ChevronRight, Users, Sparkles,
 } from 'lucide-react'
 import { getUser, getToken, setUser } from '@/lib/auth'
@@ -260,6 +260,9 @@ function ContributorsContent() {
   const [typeFilter, setTypeFilter] = useState('all')
   const [courseFilter, setCourseFilter] = useState('all')
   const [courseOptions, setCourseOptions] = useState([])
+  const [courseOpen, setCourseOpen] = useState(false)
+  const [courseQ, setCourseQ] = useState('')
+  const coursePopRef = useRef(null)
   const [claims, setClaims] = useState({})
   const [busyKey, setBusyKey] = useState('')
   const [applyBusy, setApplyBusy] = useState(false)
@@ -300,7 +303,10 @@ function ContributorsContent() {
       const url = qs ? `/api/contributors/tasks?${qs}` : '/api/contributors/tasks'
       const d = await fetchTimeout(url, { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
       if (Array.isArray(d?.tasks)) setTasks(d.tasks)
-      if (Array.isArray(d?.courses)) setCourseOptions(d.courses)
+      // Always replace (even with [] on a failed load) — stale options
+      // from the previous scope were showing every course under
+      // "My department".
+      setCourseOptions(Array.isArray(d?.courses) ? d.courses : [])
       if (Number.isFinite(d?.total)) setTotalTasks(d.total)
       if (d?.scope === 'organize') setScope('organize')
       else if (d?.scope === 'department') { setScope('department'); setHasDept(true) }
@@ -310,6 +316,26 @@ function ContributorsContent() {
     } finally {
       setTasksBusy(false)
     }
+  }
+
+  // Course popover closes on outside click / Escape.
+  useEffect(() => {
+    if (!courseOpen) return
+    const onDown = (e) => { if (coursePopRef.current && !coursePopRef.current.contains(e.target)) setCourseOpen(false) }
+    const onKey = (e) => { if (e.key === 'Escape') setCourseOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [courseOpen])
+
+  function pickCourse(code) {
+    setCourseFilter(code)
+    setCourseOpen(false)
+    setCourseQ('')
+    loadTasks(scope, code)
   }
 
   useEffect(() => {
@@ -492,6 +518,12 @@ function ContributorsContent() {
       (!needle || `${t.courseCode} ${t.courseTitle} ${t.label} ${t.detail}`.toLowerCase().includes(needle))
     )
   }, [tasks, q, typeFilter])
+
+  const popoverCourses = useMemo(() => {
+    const needle = courseQ.trim().toLowerCase()
+    if (!needle) return courseOptions
+    return courseOptions.filter(c => `${c.code} ${c.title || ''}`.toLowerCase().includes(needle))
+  }, [courseOptions, courseQ])
 
   const ctaHref = (task) => {
     if (task.type === 'new_topic') return `/contribute/${slugOf(task.courseCode)}`
@@ -678,12 +710,12 @@ function ContributorsContent() {
           </label>
         </div>
 
-        {/* One compact toolbar: scope + type as pill selects (no chip rows) */}
+        {/* One compact toolbar: scope + type pill selects, course popover (no chip rows) */}
         <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:items-center">
           {(hasDept || scope === 'department' || scope === 'organize') && (
             <label className="relative block sm:w-44">
               <span className="sr-only">Task scope</span>
-              <select value={scope} disabled={tasksBusy} onChange={e => { setCourseFilter('all'); loadTasks(e.target.value, 'all') }}
+              <select value={scope} disabled={tasksBusy} onChange={e => { setCourseFilter('all'); setCourseOptions([]); setCourseOpen(false); loadTasks(e.target.value, 'all') }}
                 className="w-full appearance-none rounded-full border bg-card py-2 pl-3.5 pr-8 text-xs font-bold outline-none transition-colors focus:border-primary/50 disabled:opacity-50">
                 {organizerActive && <option value="organize">My organizer scope</option>}
                 <option value="department">My department</option>
@@ -703,17 +735,47 @@ function ContributorsContent() {
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           </label>
           {courseOptions.length > 1 && (
-            <label className="relative col-span-2 block sm:col-span-1 sm:w-44">
-              <span className="sr-only">Course</span>
-              <select value={courseFilter} disabled={tasksBusy} onChange={e => { setCourseFilter(e.target.value); loadTasks(scope, e.target.value) }}
-                className="w-full appearance-none rounded-full border bg-card py-2 pl-3.5 pr-8 text-xs font-bold outline-none transition-colors focus:border-primary/50 disabled:opacity-50">
-                <option value="all">All courses</option>
-                {courseOptions.map(c => (
-                  <option key={c.code} value={c.code}>{c.title && c.title !== c.code ? `${c.code} · ${c.title}` : c.code}</option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            </label>
+            <div ref={coursePopRef} className="relative col-span-2 block sm:col-span-1 sm:w-44">
+              <button type="button" disabled={tasksBusy} aria-expanded={courseOpen} aria-label="Filter by course"
+                onClick={() => { setCourseOpen(v => !v); setCourseQ('') }}
+                className="relative w-full rounded-full border bg-card py-2 pl-3.5 pr-8 text-left text-xs font-bold outline-none transition-colors hover:bg-muted/60 focus:border-primary/50 disabled:opacity-50">
+                <span className="block truncate">{courseFilter === 'all' ? 'All courses' : courseFilter}</span>
+                <ChevronDown className={`absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground transition-transform ${courseOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {courseOpen && (
+                <div className="absolute left-0 top-full z-40 mt-2 w-72 max-w-[85vw] overflow-hidden rounded-2xl border bg-card shadow-xl">
+                  <div className="border-b p-2">
+                    <label className="relative block">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <input autoFocus value={courseQ} onChange={e => setCourseQ(e.target.value)} placeholder="Search courses…"
+                        className="w-full rounded-full border bg-muted/60 py-1.5 pl-8 pr-3 text-xs font-medium outline-none placeholder:text-muted-foreground/60 focus:border-primary/40" />
+                    </label>
+                  </div>
+                  <ul className="max-h-64 overflow-y-auto p-1.5">
+                    <li>
+                      <button type="button" onClick={() => pickCourse('all')}
+                        className={'flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted ' + (courseFilter === 'all' ? 'bg-muted/60 font-bold' : 'font-medium')}>
+                        <span className="min-w-0 flex-1 truncate">All courses</span>
+                        {courseFilter === 'all' && <Check className="size-4 shrink-0 text-emerald-600" />}
+                      </button>
+                    </li>
+                    {popoverCourses.map(c => (
+                      <li key={c.code}>
+                        <button type="button" onClick={() => pickCourse(c.code)}
+                          className={'flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted ' + (courseFilter === c.code ? 'bg-muted/60' : '')}>
+                          <span className="shrink-0 font-extrabold">{c.code}</span>
+                          {c.title && c.title !== c.code && <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.title}</span>}
+                          {courseFilter === c.code && <Check className="size-4 shrink-0 text-emerald-600" />}
+                        </button>
+                      </li>
+                    ))}
+                    {!popoverCourses.length && (
+                      <li className="px-3 py-4 text-center text-xs text-muted-foreground">No courses match</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+            </div>
           )}
         </div>
 
