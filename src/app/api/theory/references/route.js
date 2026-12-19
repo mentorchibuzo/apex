@@ -110,6 +110,9 @@ export async function POST(request) {
       referenceAnswer: referenceAnswer.trim(),
       difficulty: difficulty || 'medium',
       maxPoints: maxPoints || 10,
+      // Optional creator attribution: authored cards earn their creator
+      // the small per-card credit in contributor points.
+      ...(body.authorEmail ? { authorEmail: String(body.authorEmail).toLowerCase().trim() } : {}),
       updatedAt: new Date().toISOString(),
     }
 

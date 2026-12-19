@@ -1,0 +1,242 @@
+[
+  {
+    "id": "csc308-ch2-01",
+    "section": "Operating System Structures",
+    "question": "What is the difference between privileged and unprivileged mode?",
+    "referenceAnswer": "In privileged (kernel/supervisor) mode the processor can execute any instruction, including sensitive ones controlling devices, memory protection or halting. In unprivileged (user) mode sensitive instructions are forbidden — attempting one raises an exception and passes control to the OS.",
+    "mainConcepts": ["privileged mode", "unprivileged mode", "sensitive instructions"],
+    "keywords": ["privileged mode", "kernel mode", "user mode", "exception"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-02",
+    "section": "Operating System Structures",
+    "question": "Why does separating privileged and unprivileged mode protect the computer?",
+    "referenceAnswer": "Only the kernel runs privileged; every application runs unprivileged. So a buggy or malicious application cannot execute sensitive instructions directly (e.g. seize a device) — it must ask the OS through a controlled entry point, and the hardware enforces this.",
+    "mainConcepts": ["protection by modes", "kernel only privileged"],
+    "keywords": ["protection", "privileged instructions", "devices"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-03",
+    "section": "System Calls",
+    "question": "What is a system call?",
+    "referenceAnswer": "A system call is the controlled mechanism by which an application asks the OS to do things on its behalf (open a file, create a process, send network data) that it cannot do with privileged instructions directly.",
+    "mainConcepts": ["system call definition", "controlled doorway"],
+    "keywords": ["system call", "trap", "kernel services"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-04",
+    "section": "System Calls",
+    "question": "Describe the basic steps of a system call.",
+    "referenceAnswer": "1) Application puts the requested service and arguments in agreed locations (registers). 2) It executes a trap instruction, switching to privileged mode at a fixed kernel entry point. 3) Kernel checks the request, does the work, switches back to unprivileged mode and returns results.",
+    "mainConcepts": ["registers", "trap instruction", "kernel entry", "return"],
+    "keywords": ["system call steps", "trap", "privileged mode switch"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-05",
+    "section": "System Calls",
+    "question": "Why does the trap instruction transfer control to one fixed entry point?",
+    "referenceAnswer": "It switches to privileged mode in a safe, controlled way at a single fixed kernel entry point, rather than letting the application jump to an arbitrary location inside kernel code — so only the intended system-call handler can be entered.",
+    "mainConcepts": ["single fixed entry point", "controlled entry"],
+    "keywords": ["trap instruction", "entry point", "protection"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-06",
+    "section": "Operating System Structures",
+    "question": "What is a monolithic operating system?",
+    "referenceAnswer": "The entire OS — process manager, memory manager, file system, device drivers — is compiled into one single large program running entirely in privileged mode, where any part can call any other part directly. Early UNIX was built this way.",
+    "mainConcepts": ["monolithic kernel", "single privileged program"],
+    "keywords": ["monolithic", "kernel", "UNIX"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-07",
+    "section": "Operating System Structures",
+    "question": "State one advantage and one disadvantage of monolithic systems.",
+    "referenceAnswer": "Advantage: fast — very little overhead between kernel parts that call each other directly. Disadvantage: as it grows there is no clear internal separation, so it becomes hard to understand, maintain and extend — a bug in one driver can crash the whole OS.",
+    "mainConcepts": ["monolithic speed", "monolithic fragility"],
+    "keywords": ["monolithic", "advantages", "disadvantages", "crash"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-08",
+    "section": "Operating System Structures",
+    "question": "How is a layered operating system organized?",
+    "referenceAnswer": "The OS is divided into a stack of layers. Each layer is built using only the services of the layer directly below it, and offers its own services to the layer directly above it — applications sit on top, hardware at the bottom.",
+    "mainConcepts": ["layered structure", "services only from below"],
+    "keywords": ["layered system", "layers", "stack"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-09",
+    "section": "Operating System Structures",
+    "question": "What is the main benefit of layering, and its main cost?",
+    "referenceAnswer": "Benefit: each layer only needs to be checked against the one beneath it, making the system much easier to understand and verify. Cost: choosing a sensible layer ordering is hard, and strict layering can be slower because requests may pass through several layers.",
+    "mainConcepts": ["verification per layer", "layering overhead"],
+    "keywords": ["layered", "verification", "performance cost"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-10",
+    "section": "Operating System Structures",
+    "question": "What is a microkernel?",
+    "referenceAnswer": "A microkernel keeps the kernel as small as possible — only essential services: basic process/thread scheduling, low-level memory management and inter-process communication. Everything else (file systems, most device drivers) runs as separate processes in user mode.",
+    "mainConcepts": ["minimal kernel", "user-mode servers"],
+    "keywords": ["microkernel", "minimal kernel", "IPC"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-11",
+    "section": "Operating System Structures",
+    "question": "Why are microkernels considered more reliable and flexible?",
+    "referenceAnswer": "Reliability: if a file-system or driver process crashes, it is just another user-mode process — it does not bring down the privileged kernel. Flexibility: new services can be added as user-mode processes without modifying the kernel itself.",
+    "mainConcepts": ["fault isolation", "extensibility"],
+    "keywords": ["microkernel reliability", "flexibility", "fault isolation"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-12",
+    "section": "Operating System Structures",
+    "question": "What is the main disadvantage of microkernels?",
+    "referenceAnswer": "Performance. A single direct function call inside a monolithic kernel becomes message passing between separate processes (IPC), which is slower. That is why few systems are 'pure' microkernels.",
+    "mainConcepts": ["IPC overhead", "performance cost"],
+    "keywords": ["microkernel", "performance", "IPC overhead"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-13",
+    "section": "Operating System Structures",
+    "question": "What is a hybrid kernel design? Give an example.",
+    "referenceAnswer": "A hybrid keeps some performance-critical services inside the kernel while moving others out to user-mode processes. Example: Windows NT began microkernel-like, but from version 4.0 services such as graphics handling were moved back into the kernel for speed.",
+    "mainConcepts": ["hybrid design", "Windows NT"],
+    "keywords": ["hybrid kernel", "Windows NT", "performance-critical services"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-14",
+    "section": "Operating System Structures",
+    "question": "Summarize the monolithic vs microkernel trade-off.",
+    "referenceAnswer": "Monolithic: faster (direct calls, no message passing) and simpler to build (no efficient IPC mechanism needed), but faults spread through the whole kernel. Microkernel: more reliable and easier to extend (faults isolated in user-mode processes), but slower due to IPC. The right choice depends on the system's goals.",
+    "mainConcepts": ["speed vs reliability trade-off"],
+    "keywords": ["trade-off", "monolithic", "microkernel", "reliability"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-15",
+    "section": "System Calls",
+    "question": "Trace a file-read system call from trap to return.",
+    "referenceAnswer": "1) App (user mode) puts read-call number, file id, buffer address and byte count in registers. 2) Trap instruction enters kernel at the fixed entry point. 3) Handler dispatches to the read routine. 4) Kernel validates the request. 5) Kernel reads data (cache or disk via driver) and copies it to the buffer. 6) Kernel returns to user mode with the byte count.",
+    "mainConcepts": ["read system call trace", "validation", "copy to buffer"],
+    "keywords": ["system call trace", "read", "trap", "kernel checks"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-16",
+    "section": "System Calls",
+    "question": "Why must the kernel check every system call request?",
+    "referenceAnswer": "It must never blindly trust an unprivileged application: e.g. it verifies the file id really belongs to a file this process has open, and the buffer address really is in this process's own memory. Otherwise applications could read others' files or memory.",
+    "mainConcepts": ["never trust user mode", "validation"],
+    "keywords": ["validation", "protection", "system call checks"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-17",
+    "section": "Virtual Machines",
+    "question": "What is a hypervisor, and what is a virtual machine?",
+    "referenceAnswer": "A hypervisor (virtual machine monitor) runs directly on the hardware and creates virtual machines — each looks to its guest operating system inside like a real, separate computer. The hypervisor shares the real hardware safely among all the virtual machines.",
+    "mainConcepts": ["hypervisor", "guest OS", "virtual machine"],
+    "keywords": ["hypervisor", "virtual machine", "virtualization", "guest operating system"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-18",
+    "section": "Virtual Machines",
+    "question": "Give two practical benefits of virtualization.",
+    "referenceAnswer": "1) Several different operating systems can run safely on one physical computer — heavily used in data centers to use server hardware efficiently. 2) An OS can be tested inside an isolated virtual machine without any risk of damaging the real computer if something goes wrong.",
+    "mainConcepts": ["multiple OS one machine", "safe testing"],
+    "keywords": ["virtualization benefits", "data centers", "testing"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-19",
+    "section": "Operating System Structures",
+    "question": "What is the exokernel philosophy?",
+    "referenceAnswer": "Even a microkernel makes too many decisions for applications (e.g. how memory is organized, how files are represented). An exokernel strips the kernel to the absolute minimum: it securely multiplexes raw hardware (memory pages, processor time) with protection, but imposes as few fixed policies as possible.",
+    "mainConcepts": ["minimal kernel", "multiplex hardware only", "no fixed policy"],
+    "keywords": ["exokernel", "multiplexing", "policy"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-20",
+    "section": "Operating System Structures",
+    "question": "What is a library operating system in an exokernel system?",
+    "referenceAnswer": "Familiar OS services (a memory manager, a file system) are implemented inside a library linked directly into each application. Different applications can link against entirely different library OSes, each matching that application's needs instead of one fixed kernel policy for all.",
+    "mainConcepts": ["library OS", "per-application policy"],
+    "keywords": ["library operating system", "exokernel", "linked into application"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-21",
+    "section": "Operating System Structures",
+    "question": "Why are exokernels not mainstream operating systems?",
+    "referenceAnswer": "Claimed advantage: performance and flexibility — applications implement exactly the policies that suit them. Main disadvantage: complexity — application/library authors must now handle responsibilities a conventional kernel handles once, centrally. So they remain mostly a research idea that has influenced specialized systems.",
+    "mainConcepts": ["exokernel complexity", "performance vs complexity"],
+    "keywords": ["exokernel", "complexity", "research"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-22",
+    "section": "Operating System Structures",
+    "question": "List the five core functions every general-purpose operating system provides.",
+    "referenceAnswer": "1) Process management — creating, scheduling, terminating programs. 2) Memory management — sharing main memory safely/efficiently. 3) Input/output management — controlling devices. 4) Protection — preventing unauthorized interference. 5) File management — organizing data in files/directories on long-term storage.",
+    "mainConcepts": ["core functions", "process memory IO protection files"],
+    "keywords": ["core functions", "process management", "memory management", "protection", "file management"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-23",
+    "section": "Operating System Structures",
+    "question": "What is interrupt-driven kernel design, and why is it efficient?",
+    "referenceAnswer": "Instead of polling, the kernel mostly sits idle (or runs a user process) until an interrupt/trap/exception occurs; then the matching handler runs briefly and control returns to the interrupted or a newly scheduled process. Efficient because the processor never wastes time checking for events that have not happened.",
+    "mainConcepts": ["interrupt-driven", "idle until event", "handlers"],
+    "keywords": ["interrupt-driven", "polling", "interrupt handler", "trap"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch2-24",
+    "section": "Operating System Structures",
+    "question": "Why must interrupt handlers be kept short and fast?",
+    "referenceAnswer": "A long-running handler delays handling of other, possibly more urgent, interrupts; and the kernel must protect its internal data structures from corruption if an interrupt strikes mid-update (e.g. halfway through modifying the ready-process list), so handlers do minimal work quickly.",
+    "mainConcepts": ["short handlers", "protect kernel data"],
+    "keywords": ["interrupt handler", "urgent interrupts", "data structures"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  }
+]

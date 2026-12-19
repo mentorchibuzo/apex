@@ -5,7 +5,7 @@ import { getUserFromToken } from '@/lib/auth-server'
 import { notifyUser } from '@/lib/notify'
 import { colorFor } from '@/lib/plan-colors'
 import {
-  POINTS_PER_MATERIAL, POINTS_PER_REVIEW, organizerScope, courseInScope, programmeCodeOf,
+  POINTS_PER_MATERIAL, POINTS_PER_REVIEW, POINTS_PER_FLASHCARD, organizerScope, courseInScope, programmeCodeOf,
   prefixesForProgramme, deptOf, ownerExpr, getTierSlots, computeTierHolders, tierOfUser,
   ORGANIZER_ORDER, STANDARD_MIN_SLOTS,
 } from '@/lib/contributor-tasks'
@@ -73,12 +73,13 @@ async function pointsOf(email) {
   ])
   const reviews = ownReviews + otherReviews.reduce((a, b) => a + b, 0)
   // Approved notes/questions earn the same 10 pts (revCols[0]=questions,
-  // revCols[1]=readings) — see /me.
-  const [questionsLive, readingsLive] = await Promise.all([
+  // revCols[1]=readings) — see /me. Authored flashcards: 2 pts each.
+  const [questionsLive, readingsLive, cardsLive] = await Promise.all([
     revCols[0] ? revCols[0].countDocuments({ authorEmail: me, ...LIVE }).catch(() => 0) : Promise.resolve(0),
     revCols[1] ? revCols[1].countDocuments({ authorEmail: me, ...LIVE }).catch(() => 0) : Promise.resolve(0),
+    getCollection('theory_references').then(cc => cc.countDocuments({ authorEmail: me, ...LIVE })).catch(() => 0),
   ])
-  return (live + readingsLive + questionsLive) * POINTS_PER_MATERIAL + reviews * POINTS_PER_REVIEW
+  return (live + readingsLive + questionsLive) * POINTS_PER_MATERIAL + cardsLive * POINTS_PER_FLASHCARD + reviews * POINTS_PER_REVIEW
 }
 
 // --- university topic overlays -----------------------------------------
@@ -227,7 +228,7 @@ export async function GET(request) {
     const emails = people.map(p => String(p.email || '').toLowerCase())
     // Only the visible people's docs — grouping the whole bank to render
     // a handful of rows is what made this endpoint crawl.
-    const [matCounts, readingCounts, questionCounts, revCounts] = emails.length ? await Promise.all([
+    const [matCounts, readingCounts, questionCounts, cardCounts, revCounts] = emails.length ? await Promise.all([
       matsCol.aggregate([
         { $match: { ...LIVE, isPublic: { $ne: false }, $or: [{ ownerEmail: { $in: emails } }, { uploaderEmail: { $in: emails } }] } },
         { $group: { _id: ownerExpr(), n: { $sum: 1 } } },
@@ -240,6 +241,10 @@ export async function GET(request) {
         { $match: { ...LIVE, authorEmail: { $in: emails } } },
         { $group: { _id: '$authorEmail', n: { $sum: 1 } } },
       ]).toArray().catch(() => []),
+      getCollection('theory_references').then(cc => cc.aggregate([
+        { $match: { ...LIVE, authorEmail: { $in: emails } } },
+        { $group: { _id: '$authorEmail', n: { $sum: 1 } } },
+      ]).toArray()).catch(() => []),
       (async () => {
         const out = {}
         const aggs = await Promise.all([questionsCol, readingsCol, matsCol].map(c => c.aggregate([
@@ -249,12 +254,18 @@ export async function GET(request) {
         for (const agg of aggs) for (const r of agg) out[String(r._id).toLowerCase()] = (out[String(r._id).toLowerCase()] || 0) + r.n
         return out
       })(),
-    ]) : [[], [], [], {}]
+    ]) : [[], [], [], [], {}]
     const liveBy = {}
     for (const r of [...matCounts, ...readingCounts, ...questionCounts]) {
       if (!r._id) continue
       const key = String(r._id).toLowerCase()
       liveBy[key] = (liveBy[key] || 0) + r.n
+    }
+    const cardsBy = {}
+    for (const r of cardCounts) {
+      if (!r._id) continue
+      const key = String(r._id).toLowerCase()
+      cardsBy[key] = (cardsBy[key] || 0) + r.n
     }
 
     const pendingEdits = courses.reduce((n, c) => n + c.topics.filter(t => t.pendingOnly || t.pendingTitle || t.pendingDeleted).length, 0)
@@ -277,7 +288,7 @@ export async function GET(request) {
         const email = String(p.email || '').toLowerCase()
         const contributions = liveBy[email] || 0
         const reviews = revCounts[email] || 0
-        const pts = contributions * POINTS_PER_MATERIAL + reviews * POINTS_PER_REVIEW
+        const pts = contributions * POINTS_PER_MATERIAL + (cardsBy[email] || 0) * POINTS_PER_FLASHCARD + reviews * POINTS_PER_REVIEW
         const resolvedAvatar = resolveUserAvatar(p)
         return {
           email, name: p.name || '', role: p.role || 'student', admin: !!p.admin,

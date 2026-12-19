@@ -279,19 +279,26 @@ async function computeTierHoldersUncached(slots) {
       { $match: LIVE_AUTHOR },
       { $group: { _id: '$authorEmail', n: { $sum: 1 } } },
     ]).toArray().catch(() => [])
-    const [matRows, readingRows, questionRows, users] = await Promise.all([
+    const [matRows, readingRows, questionRows, cardRows, users] = await Promise.all([
       mats.aggregate([
         { $match: { isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } } },
         { $group: { _id: ownerExpr(), n: { $sum: 1 } } },
       ]).toArray().catch(() => []),
       getCollection('readings').then(cc => liveByAuthor(cc)).catch(() => []),
       getCollection('questions').then(cc => liveByAuthor(cc)).catch(() => []),
+      getCollection('theory_references').then(cc => liveByAuthor(cc)).catch(() => []),
       getCollection('users').then(cc => cc.find({ $or: [{ role: { $in: ['editor', 'official', 'admin', 'level_organizer', 'dept_organizer', 'faculty_organizer', 'school_organizer'] } }, { admin: true }] })
         .project({ email: 1, role: 1, admin: 1 }).limit(1000).toArray()).catch(() => []),
     ])
     for (const r of [...matRows, ...readingRows, ...questionRows]) {
       const email = String(r._id || '').toLowerCase()
       if (email) pointsBy[email] = (pointsBy[email] || 0) + r.n * POINTS_PER_MATERIAL
+    }
+    // Flashcards earn a small creation credit (2 pts each) — only docs
+    // carrying an authorEmail count; the seeded bank has none.
+    for (const r of cardRows) {
+      const email = String(r._id || '').toLowerCase()
+      if (email) pointsBy[email] = (pointsBy[email] || 0) + r.n * POINTS_PER_FLASHCARD
     }
     for (const name of ['questions', 'readings', 'user_materials']) {
       const col = name === 'user_materials' ? mats : await getCollection(name).catch(() => null)
@@ -593,6 +600,8 @@ async function generateTasksUncached({ prefixes = null, digit = null, university
 // Single source of truth for points, shared by /me and the leaderboard
 // so the two views can never disagree.
 export const POINTS_PER_MATERIAL = 10
+// Small creation credit per authored flashcard (theory reference).
+export const POINTS_PER_FLASHCARD = 2
 // Reviewers (officials/admins) earn this per completed review — approve
 // or decline alike; edit-only saves earn nothing until a verdict lands.
 export const POINTS_PER_REVIEW = 5

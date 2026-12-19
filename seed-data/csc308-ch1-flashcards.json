@@ -1,0 +1,262 @@
+[
+  {
+    "id": "csc308-ch1-01",
+    "section": "Fundamentals of Operating Systems",
+    "question": "What is an operating system?",
+    "referenceAnswer": "An operating system (OS) is a program that manages all the other programs on a computer and controls the computer's hardware. It sits between the user and the hardware: users never talk to the hardware directly, and responses come back through the OS.",
+    "mainConcepts": ["operating system definition", "manages programs", "controls hardware"],
+    "keywords": ["operating system", "hardware", "programs"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-02",
+    "section": "Fundamentals of Operating Systems",
+    "question": "Explain the government analogy for an operating system.",
+    "referenceAnswer": "Like a government, an OS does not do the actual work of applications. Instead it creates rules, shares out resources (processor, memory, disk space) among competing programs, and makes sure programs do not interfere with one another.",
+    "mainConcepts": ["government analogy", "resource sharing", "rules"],
+    "keywords": ["government", "resources", "programs"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-03",
+    "section": "Fundamentals of Operating Systems",
+    "question": "State the three objectives of an operating system.",
+    "referenceAnswer": "1) Convenience — make the computer easy and pleasant to use. 2) Efficiency — make good use of hardware (keep processor, memory and devices busy, avoid waste). 3) Extensibility — be easy to change and improve as new hardware and needs appear, without a complete rewrite.",
+    "mainConcepts": ["convenience", "efficiency", "extensibility"],
+    "keywords": ["objectives", "convenience", "efficiency", "extensibility"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-04",
+    "section": "Fundamentals of Operating Systems",
+    "question": "How can the objectives of an operating system conflict? Give an example.",
+    "referenceAnswer": "Convenience features (extra checks, friendly interfaces) consume processor time, so making a system easier to use can make it less efficient. A good OS designer must balance convenience, efficiency and extensibility against each other.",
+    "mainConcepts": ["trade-offs", "convenience vs efficiency"],
+    "keywords": ["objectives conflict", "trade-off", "efficiency"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-05",
+    "section": "Fundamentals of Operating Systems",
+    "question": "From the structural diagram, what three jobs does the operating system perform?",
+    "referenceAnswer": "1) It controls all execution — nothing runs without passing through the OS. 2) It multiplexes (shares out) hardware resources between applications. 3) It hides complicated hardware details from application programmers.",
+    "mainConcepts": ["controls execution", "multiplexing", "hiding hardware details"],
+    "keywords": ["structural position", "multiplex", "hardware abstraction"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-06",
+    "section": "Fundamentals of Operating Systems",
+    "question": "Does a file manager or calculator count as part of the operating system?",
+    "referenceAnswer": "That is debated. In this book, 'operating system' means mainly the kernel — the core piece of software that manages the hardware and provides the most basic services to every program — rather than bundled extra tools and libraries.",
+    "mainConcepts": ["kernel", "bundled tools debate"],
+    "keywords": ["kernel", "definition"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-07",
+    "section": "History of Operating Systems",
+    "question": "What was the 'open shop' era, and why was it wasteful?",
+    "referenceAnswer": "In the open shop (late 1940s, e.g. EDSAC 1949), the same person wrote the program, prepared input (paper tape/punched cards) and operated the vacuum-tube machine. It was wasteful: the expensive machine sat idle while programmers set up cards or fixed mistakes by hand.",
+    "mainConcepts": ["open shop", "EDSAC", "wasted machine time"],
+    "keywords": ["open shop", "history", "EDSAC"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-08",
+    "section": "History of Operating Systems",
+    "question": "Why hire a dedicated operator, and why did both sides dislike it?",
+    "referenceAnswer": "Management hired operators so programmers handed over card decks and the operator (who kept the machine busy) fed them in — better machine use. But programmers waited long for results and operators had a boring repetitive job, so a better way was needed.",
+    "mainConcepts": ["dedicated operator", "batch precursor"],
+    "keywords": ["operator", "history"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-09",
+    "section": "History of Operating Systems",
+    "question": "What is a resident monitor and what did it do?",
+    "referenceAnswer": "A resident monitor was a small permanent program in early batch systems. Control always started in the monitor; it read the next job from the input tape, handed control to it, and automatically regained control when the job finished to load the next. It was an early, very simple OS.",
+    "mainConcepts": ["resident monitor", "batch systems", "job control"],
+    "keywords": ["resident monitor", "batch", "tape"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-10",
+    "section": "History of Operating Systems",
+    "question": "How did spooling improve on batch systems?",
+    "referenceAnswer": "Spooling used interrupt-driven I/O and cached incoming jobs on a magnetic disk, so reading, writing and processing could overlap. Loading jobs and printing could be automated — the operator was no longer needed, and the resident monitor could also schedule which job ran next.",
+    "mainConcepts": ["spooling", "disk caching of jobs", "automation"],
+    "keywords": ["spooling", "batch", "schedule"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-11",
+    "section": "History of Operating Systems",
+    "question": "What problem does multiprogramming solve?",
+    "referenceAnswer": "In batch/spooling systems, whenever a running job waited for disk or I/O, the processor sat idle — and I/O devices are far slower than the processor, wasting much processing time. Multiprogramming keeps several jobs in memory so the CPU can switch to a ready job instead of idling.",
+    "mainConcepts": ["CPU idle on I/O wait", "multiprogramming solution"],
+    "keywords": ["multiprogramming", "idle processor", "I/O wait"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-12",
+    "section": "History of Operating Systems",
+    "question": "How does multiprogramming make better use of the processor?",
+    "referenceAnswer": "Several jobs stay in memory at once. When the running job must wait for I/O, the OS switches the processor to another ready job rather than letting it sit idle. This switching between jobs is at the heart of every modern OS and greatly increases useful work done.",
+    "mainConcepts": ["switch on I/O wait", "jobs in memory", "utilization"],
+    "keywords": ["multiprogramming", "context switching", "utilization"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-13",
+    "section": "Types of Operating Systems",
+    "question": "What is a command-line interface (CLI) operating system? Give examples.",
+    "referenceAnswer": "The user types text commands at a prompt; a shell/command interpreter reads each command, asks the OS to carry it out, and displays results as text. No windows or pointer. Examples: MS-DOS, UNIX/Linux shell (Bash), Windows Command Prompt and PowerShell.",
+    "mainConcepts": ["CLI", "shell", "typed commands"],
+    "keywords": ["command line", "shell", "MS-DOS", "Linux"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-14",
+    "section": "Types of Operating Systems",
+    "question": "What is a graphical user interface (GUI) operating system? Give examples.",
+    "referenceAnswer": "The user works with windows, icons, menus and a pointer (mouse, touchpad or touch), clicking/tapping and dragging instead of typing commands. Examples: Microsoft Windows, macOS, Linux desktops (GNOME/KDE), Android and iOS.",
+    "mainConcepts": ["GUI", "windows icons menus pointer"],
+    "keywords": ["GUI", "graphical", "Windows", "macOS", "Android"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-15",
+    "section": "Types of Operating Systems",
+    "question": "Compare CLI and GUI operating systems.",
+    "referenceAnswer": "CLI: needs very little memory/power, responds quickly, scripts automate repetitive work — but commands must be learned and spelled exactly, hard for beginners. GUI: easy to learn and use, the normal choice for personal devices — but needs more memory, a faster processor and better display, and can be slower for repetitive tasks. Many systems offer both.",
+    "mainConcepts": ["CLI vs GUI trade-offs"],
+    "keywords": ["comparison", "CLI", "GUI", "trade-off"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-16",
+    "section": "Types of Operating Systems",
+    "question": "What is a batch operating system and when is it still useful?",
+    "referenceAnswer": "Batch systems group similar jobs and run them with little or no user interaction while executing. They remain useful today for large repetitive unattended tasks, such as printing thousands of salary slips overnight.",
+    "mainConcepts": ["batch processing", "unattended work"],
+    "keywords": ["batch operating system", "jobs", "overnight"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-17",
+    "section": "Types of Operating Systems",
+    "question": "How does a time-sharing operating system make each user feel they have the whole machine?",
+    "referenceAnswer": "The OS rapidly switches the single processor between many interactive users' terminals, giving each such a short turn (via multiprogramming and CPU scheduling) that it feels like having the machine to themselves. Examples: CTSS and UNIX.",
+    "mainConcepts": ["time-sharing", "rapid switching", "interactive users"],
+    "keywords": ["time-sharing", "interactive", "multiprogramming", "scheduling"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-18",
+    "section": "Types of Operating Systems",
+    "question": "Distinguish hard real-time from soft real-time systems, with an example of each.",
+    "referenceAnswer": "Hard real-time: deadlines are strict and guaranteed — missing one can be catastrophic (aircraft flight-surface control, industrial robot arm). Soft real-time: missing a deadline occasionally is undesirable but not disastrous (video playback skipping a frame). Both favor predictability over average performance.",
+    "mainConcepts": ["hard real-time", "soft real-time", "deadlines"],
+    "keywords": ["real-time", "deadline", "predictability"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-19",
+    "section": "Types of Operating Systems",
+    "question": "How does a distributed operating system differ from a networked one?",
+    "referenceAnswer": "Distributed: several independent computers cooperate over a network to appear to users as one unified system (must handle coordination, partial failures, network delays). Networked: independent computers simply share resources like files/printers while remaining independently managed.",
+    "mainConcepts": ["distributed vs networked", "single-system image"],
+    "keywords": ["distributed", "networked", "resource sharing"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-20",
+    "section": "Types of Operating Systems",
+    "question": "What is an embedded operating system?",
+    "referenceAnswer": "An OS built into a dedicated device (washing machine, router, car engine control unit) rather than a general-purpose computer. Embedded systems are usually tiny and simple, controlling a fixed limited set of hardware, often with strict memory, power and real-time requirements.",
+    "mainConcepts": ["embedded systems", "dedicated devices"],
+    "keywords": ["embedded", "dedicated device", "real-time"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-21",
+    "section": "Fundamentals of Operating Systems",
+    "question": "Put the boot process in order.",
+    "referenceAnswer": "1) Firmware (BIOS/UEFI) runs power-on self-tests. 2) It loads a small boot loader from a fixed location on disk. 3) The boot loader loads the actual OS kernel into memory. 4) The kernel initializes itself, prepares devices, and starts the first user processes (login/desktop).",
+    "mainConcepts": ["boot sequence", "BIOS UEFI", "boot loader", "kernel"],
+    "keywords": ["boot process", "firmware", "boot loader", "kernel"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-22",
+    "section": "Fundamentals of Operating Systems",
+    "question": "Why is there a firmware program and a boot loader — why not load the kernel directly?",
+    "referenceAnswer": "At power-on memory is empty and the processor cannot yet run the OS from disk (a chicken-and-egg problem). Small, increasingly capable programs each load the next: permanent firmware (BIOS/UEFI) does hardware checks, then a boot loader (bigger) finds and loads the much larger kernel, which takes over from there.",
+    "mainConcepts": ["chicken-and-egg startup", "chain of loaders"],
+    "keywords": ["BIOS", "UEFI", "boot loader", "kernel loading"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-23",
+    "section": "Fundamentals of Operating Systems",
+    "question": "Give three reasons to study operating systems.",
+    "referenceAnswer": "1) All software runs on an OS, so understanding its services (private memory, fair CPU share, reliable storage) makes you write faster, more correct, more secure programs. 2) OS ideas (scheduling, concurrency, caching) recur across computing. 3) OS design is a case study in engineering trade-offs between competing goals.",
+    "mainConcepts": ["why study OS", "reusable ideas", "trade-offs"],
+    "keywords": ["study operating systems", "trade-offs"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-24",
+    "section": "Fundamentals of Operating Systems",
+    "question": "Define throughput, turnaround time and response time.",
+    "referenceAnswer": "Throughput: useful work completed per unit time (jobs/hour, requests/second). Turnaround time: total time from submission to completion of a piece of work (matters for batch). Response time: how quickly the system begins to react to a request (matters for interactive systems).",
+    "mainConcepts": ["throughput", "turnaround time", "response time"],
+    "keywords": ["performance measures", "throughput", "turnaround", "response"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-25",
+    "section": "Fundamentals of Operating Systems",
+    "question": "What is resource utilization, and why can performance measures conflict?",
+    "referenceAnswer": "Resource utilization is the fraction of time a resource (CPU, memory, disk) is actually used productively instead of idle. Maximizing throughput may make some jobs wait very long (hurting turnaround), and keeping everything 100% busy can hurt interactive response times — designers must balance the measures.",
+    "mainConcepts": ["resource utilization", "conflicting measures"],
+    "keywords": ["utilization", "performance trade-offs"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch1-26",
+    "section": "Types of Operating Systems",
+    "question": "What distinguishes personal computer and mobile operating systems?",
+    "referenceAnswer": "Each device is dedicated to a single user/owner, so these systems emphasize convenience, ease of use and a friendly graphical interface. Underneath, they still perform all the same fundamental tasks: managing processes, memory, devices and files.",
+    "mainConcepts": ["personal OS", "mobile OS", "convenience"],
+    "keywords": ["personal computer", "mobile", "single user"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  }
+]

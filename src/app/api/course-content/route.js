@@ -41,7 +41,9 @@ export async function GET(request) {
       getCollection('curriculum_topics').then(c => c.find({ courseCode }).sort({ order: 1 }).toArray()).catch(() => []),
       getCollection('videos').then(c => c.find({ courseCode }).sort({ order: 1 }).toArray()).catch(() => []),
       getCollection('readings').then(c => c.find({ courseCode, status: { $nin: ['pending', 'rejected', 'revoked'] } }).sort({ order: 1 }).toArray()).catch(() => []),
-      getCollection('theory_references').then(c => c.find({ courseCode }).toArray()).catch(() => []),
+      // Flashcards (kind:'flashcard') are practice content, not reading
+      // text — keep them out of the course Text tab.
+      getCollection('theory_references').then(c => c.find({ courseCode, kind: { $ne: 'flashcard' } }).toArray()).catch(() => []),
       // Approved contributor uploads (user_materials) — pending review items stay out.
       getCollection('user_materials').then(c => c.find({ courseCode: { $in: courseCodes }, isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } }).sort({ createdAt: -1 }).limit(500).toArray()).catch(() => []),
       // Pending uploads for this course (scoped to viewer below).

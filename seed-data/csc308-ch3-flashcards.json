@@ -1,0 +1,262 @@
+[
+  {
+    "id": "csc308-ch3-01",
+    "section": "Process Management",
+    "question": "What is a process, and how does it differ from a program?",
+    "referenceAnswer": "A program on disk is a passive set of instructions (like a recipe in a cookbook). A process is that program in execution — its code, current data, register contents and OS bookkeeping — like a cook following the recipe with ingredients in front of them. A process is more than just the code.",
+    "mainConcepts": ["process definition", "program vs process", "recipe analogy"],
+    "keywords": ["process", "program", "execution"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-02",
+    "section": "Process Management",
+    "question": "Can the same program run as several processes at once? Explain.",
+    "referenceAnswer": "Yes. If three users each open a web browser, there are three separate browser processes, each with its own memory and state, even though all run identical program code. Each execution is a distinct process.",
+    "mainConcepts": ["multiple processes same program"],
+    "keywords": ["processes", "same program", "separate memory"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-03",
+    "section": "Process Management",
+    "question": "What is a Process Control Block (PCB) and what does it typically contain?",
+    "referenceAnswer": "The PCB is the OS record kept for each process (exactly one per process). It typically holds: the PID, current state, saved register values, memory allocation information, owned resources (e.g. open files), and scheduling information such as priority.",
+    "mainConcepts": ["PCB contents", "PID state registers memory resources priority"],
+    "keywords": ["PCB", "process control block", "PID", "registers"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-04",
+    "section": "Process Management",
+    "question": "What happens during a context switch?",
+    "referenceAnswer": "The OS saves the current process's register values into its PCB, then loads previously saved register values from the PCB of the process about to run — so each process resumes exactly where it left off.",
+    "mainConcepts": ["context switch", "save and restore registers", "PCB"],
+    "keywords": ["context switch", "PCB", "registers", "save restore"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-05",
+    "section": "Process Management",
+    "question": "Define the three fundamental process states.",
+    "referenceAnswer": "Running: currently using the processor. Ready: able to run, waiting for its turn for the processor. Blocked (waiting): cannot run because it is waiting for something, e.g. an I/O operation to finish.",
+    "mainConcepts": ["running ready blocked states"],
+    "keywords": ["process states", "running", "ready", "blocked"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-06",
+    "section": "Process Management",
+    "question": "Trace a process through its states from creation to exit.",
+    "referenceAnswer": "New process is admitted into the ready state. The scheduler dispatches it to running. If it needs I/O it becomes blocked (event-wait); when the event completes it returns to ready. A timeout/yield can also send it back to ready. On completion it exits/releases its resources.",
+    "mainConcepts": ["state transitions", "admit dispatch event-wait release"],
+    "keywords": ["process states transitions", "dispatch", "blocked", "ready queue"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-07",
+    "section": "Process Management",
+    "question": "Who creates new processes, and how are they organized?",
+    "referenceAnswer": "New processes are typically created by already-running processes, organized hierarchically (tree-like): a parent creates children, which may create their own children. In UNIX-like systems the fork system call creates a child that is initially an exact copy of its parent.",
+    "mainConcepts": ["process hierarchy", "parent child", "fork"],
+    "keywords": ["process creation", "parent child", "fork", "hierarchy"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-08",
+    "section": "Process Management",
+    "question": "What must the OS do when a process is created?",
+    "referenceAnswer": "1) Allocate a unique process identifier (PID). 2) Allocate memory for its code and data. 3) Create and initialize its Process Control Block. 4) Insert it into the appropriate scheduling queues.",
+    "mainConcepts": ["creation steps", "PID memory PCB queues"],
+    "keywords": ["process creation steps", "PID", "PCB", "queues"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-09",
+    "section": "Process Management",
+    "question": "What happens when a process terminates?",
+    "referenceAnswer": "Termination happens on normal completion, being stopped by another process, or a fatal error. The OS reclaims all its resources (memory, open files) for reuse. Related system calls let a parent wait for a child, a process exit, or forcibly kill another process.",
+    "mainConcepts": ["termination", "resource reclamation", "wait exit kill"],
+    "keywords": ["termination", "reclaim resources", "exit", "kill"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-10",
+    "section": "Process Management",
+    "question": "Distinguish the job queue from the ready queue.",
+    "referenceAnswer": "The job queue holds processes waiting to be admitted into main memory (especially when memory is scarce). The ready queue holds admitted processes waiting for the processor. A process moves between queues as it progresses through its life.",
+    "mainConcepts": ["job queue", "ready queue"],
+    "keywords": ["job queue", "ready queue", "scheduling queues"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-11",
+    "section": "Inter-process Communication",
+    "question": "What is inter-process communication (IPC)?",
+    "referenceAnswer": "IPC is the general term for processes cooperating: working together on a larger task, or one process sending data or a signal to another. Common mechanisms: shared memory, message passing, pipes and signals.",
+    "mainConcepts": ["IPC definition", "cooperating processes"],
+    "keywords": ["IPC", "inter-process communication", "cooperation"],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-12",
+    "section": "Inter-process Communication",
+    "question": "Compare shared memory and message passing.",
+    "referenceAnswer": "Shared memory: processes read/write a common memory region directly — fast, but they must be carefully synchronized. Message passing: discrete messages sent through the OS without shared memory — often safer and simpler to reason about, though slower than shared memory.",
+    "mainConcepts": ["shared memory vs message passing"],
+    "keywords": ["shared memory", "message passing", "comparison", "synchronization"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-13",
+    "section": "Inter-process Communication",
+    "question": "What are pipes and signals as IPC mechanisms?",
+    "referenceAnswer": "A pipe is a simple one-directional channel connecting one process's output to another's input — common in UNIX for chaining filter commands. A signal is a short notification telling a process an event occurred, e.g. a key combination asking it to stop.",
+    "mainConcepts": ["pipes", "signals", "filters"],
+    "keywords": ["pipes", "signals", "IPC mechanisms"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-14",
+    "section": "Inter-process Communication",
+    "question": "Why is concurrency control (locking) needed whenever processes share data?",
+    "referenceAnswer": "Simultaneous access to shared data can corrupt it or produce incorrect results if updates interleave badly. The OS or the programs must apply concurrency control, typically locking, to make simultaneous access safe.",
+    "mainConcepts": ["concurrency control", "locking", "shared data safety"],
+    "keywords": ["concurrency control", "locking", "shared data", "synchronization"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-15",
+    "section": "Threads",
+    "question": "What is a thread, and what does it share with its process?",
+    "referenceAnswer": "A thread is a separate path of execution within a single process, with its own registers and stack so it runs somewhat independently. All threads of a process share the same memory, open files and other resources recorded in the process's PCB.",
+    "mainConcepts": ["thread definition", "own stack registers", "shared process resources"],
+    "keywords": ["thread", "path of execution", "shared memory"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-16",
+    "section": "Threads",
+    "question": "Why is creating a thread cheaper than creating a process?",
+    "referenceAnswer": "A new thread needs no separate memory space or copy of the process's resources — only its own small execution context (registers/stack). It also lets one program do several closely-sharing activities (e.g. typing thread + background-save thread) without IPC between separate processes.",
+    "mainConcepts": ["cheap thread creation", "shared memory activities"],
+    "keywords": ["thread creation cost", "vs process", "shared data"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-17",
+    "section": "Threads",
+    "question": "Why must threads in the same process still be synchronized?",
+    "referenceAnswer": "Because threads share the process's memory, if more than one might read/write the same data at once they need the same concurrency control as cooperating processes (Section 3.5 mechanisms such as locking) to avoid corruption.",
+    "mainConcepts": ["thread synchronization", "shared memory hazards"],
+    "keywords": ["thread synchronization", "locking", "shared memory"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-18",
+    "section": "Process Management",
+    "question": "What is a zombie process?",
+    "referenceAnswer": "A process that has finished executing but whose process-table entry remains because its parent has not yet collected its exit status via the wait system call. The OS keeps a little info (e.g. exit status) until then; if the parent never collects it, the zombie entry wastes resources indefinitely.",
+    "mainConcepts": ["zombie process", "uncollected exit status"],
+    "keywords": ["zombie process", "exit status", "wait"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-19",
+    "section": "Process Management",
+    "question": "What is an orphan process and how do OSes handle it?",
+    "referenceAnswer": "An orphan's parent terminated before the child finished. Since every process normally has a parent, most OSes automatically adopt the orphan by a special always-present process, which eventually collects its exit status when it terminates.",
+    "mainConcepts": ["orphan process", "adoption"],
+    "keywords": ["orphan process", "adoption", "parent terminated"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-20",
+    "section": "Process Management",
+    "question": "Trace what happens after a user types a command in a shell.",
+    "referenceAnswer": "1) Shell creates a child (an identical copy). 2) Child calls exec-style system call replacing its code with the requested program (e.g. calculator), same PID. 3) Shell waits (foreground) or continues (background). 4) Child finishes, terminates, shell collects its exit status and continues.",
+    "mainConcepts": ["shell fork exec pattern", "foreground background"],
+    "keywords": ["shell", "fork", "exec", "wait", "worked example"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-21",
+    "section": "Process Management",
+    "question": "Define independent and cooperating processes.",
+    "referenceAnswer": "Independent: execution cannot be affected by and does not affect any other process — no shared data, no dependence on others' results. Cooperating: can affect or be affected by others, typically by sharing data or depending on another process's results.",
+    "mainConcepts": ["independent vs cooperating processes"],
+    "keywords": ["independent process", "cooperating process", "shared data"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-22",
+    "section": "Process Management",
+    "question": "Give four reasons to design a system as several cooperating processes.",
+    "referenceAnswer": "1) Information sharing — several processes need the same data (e.g. shared config file). 2) Speeding up computation — split a task across processes/processors. 3) Modularity — smaller clear-responsibility processes are easier to build/maintain. 4) Convenience — one user doing several tasks at once (edit document while downloading).",
+    "mainConcepts": ["why cooperating processes", "four reasons"],
+    "keywords": ["cooperating processes advantages", "modularity", "information sharing"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-23",
+    "section": "Inter-process Communication",
+    "question": "What is a race condition?",
+    "referenceAnswer": "A race condition is when the final outcome incorrectly depends on the precise, unpredictable timing of concurrent processes accessing shared data, rather than only on the programs' logic. Avoiding race conditions is a central challenge in writing correct cooperating processes.",
+    "mainConcepts": ["race condition", "timing dependence"],
+    "keywords": ["race condition", "concurrency", "shared data"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-24",
+    "section": "Threads",
+    "question": "Compare user-level and kernel-level threads.",
+    "referenceAnswer": "User-level: managed by a library inside the app; switching is very fast (no syscall) but if one thread blocks in a syscall the whole process blocks because the kernel cannot see the other ready threads. Kernel-level: created/scheduled by the kernel, so another thread can run when one blocks — at the cost of system calls for creation/switching.",
+    "mainConcepts": ["user-level vs kernel-level threads"],
+    "keywords": ["user-level threads", "kernel-level threads", "blocking", "comparison"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-25",
+    "section": "Threads",
+    "question": "What is the hybrid thread approach?",
+    "referenceAnswer": "Map a number of user-level threads onto a smaller or equal number of kernel-level threads: gaining user-level speed while giving the kernel enough visibility to schedule sensibly when one thread blocks. The right choice depends on the trade-offs of the system.",
+    "mainConcepts": ["hybrid threads", "M:N mapping"],
+    "keywords": ["hybrid threads", "user-level", "kernel-level"],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch3-26",
+    "section": "Process Management",
+    "question": "Why keep scheduling queues separate (job queue vs ready queue) in the process life-cycle?",
+    "referenceAnswer": "Processes move through distinct waiting stages: first as jobs waiting for admission to memory, then as ready processes waiting for the processor. Separate queues let the OS admit processes as memory allows and dispatch ready ones fairly without mixing the two kinds of waiting.",
+    "mainConcepts": ["queue separation", "admission vs dispatch"],
+    "keywords": ["job queue", "ready queue", "admission"],
+    "difficulty": "medium",
+    "maxPoints": 10
+  }
+]

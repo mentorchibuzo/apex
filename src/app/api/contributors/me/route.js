@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
-import { POINTS_PER_MATERIAL, POINTS_PER_REVIEW, programmeCodeOf, computeTierHolders, ORGANIZER_ORDER } from '@/lib/contributor-tasks'
+import { POINTS_PER_MATERIAL, POINTS_PER_REVIEW, POINTS_PER_FLASHCARD, programmeCodeOf, computeTierHolders, ORGANIZER_ORDER } from '@/lib/contributor-tasks'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +24,7 @@ export async function GET(request) {
 
     const mats = await getCollection('user_materials')
     const mine = { $or: [{ ownerEmail: email }, { uploaderEmail: email }] }
-    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs, qCount, qRecentDocs, qActivityDocs, reviewCount, readingsLive, questionsLive, readingsCount] = await Promise.all([
+    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs, qCount, qRecentDocs, qActivityDocs, reviewCount, readingsLive, questionsLive, readingsCount, cardsLive] = await Promise.all([
       mats.countDocuments(mine).catch(() => 0),
       mats.countDocuments({ ...mine, ...PUBLIC_MATCH }).catch(() => 0),
       mats.find(mine).sort({ createdAt: -1 }).limit(8)
@@ -51,6 +51,8 @@ export async function GET(request) {
       getCollection('readings').then(cc => cc.countDocuments({ authorEmail: email, status: { $nin: ['pending', 'rejected', 'revoked'] } })).catch(() => 0),
       getCollection('questions').then(cc => cc.countDocuments({ authorEmail: email, status: { $nin: ['pending', 'rejected', 'revoked'] } })).catch(() => 0),
       getCollection('readings').then(cc => cc.countDocuments({ authorEmail: email })).catch(() => 0),
+      // Authored flashcards: small creation credit (2 pts each).
+      getCollection('theory_references').then(cc => cc.countDocuments({ authorEmail: email, status: { $nin: ['pending', 'rejected', 'revoked'] } })).catch(() => 0),
     ])
 
     // Contribution activity (GitHub-style): uploads per day, last 364 days.
@@ -95,10 +97,10 @@ export async function GET(request) {
       department: user.department || '',
       level: user.level || '',
       programmeCode: programmeCodeOf(user.department),
-      points: (publicCount + readingsLive + questionsLive) * POINTS_PER_MATERIAL + reviewCount * POINTS_PER_REVIEW,
+      points: (publicCount + readingsLive + questionsLive) * POINTS_PER_MATERIAL + cardsLive * POINTS_PER_FLASHCARD + reviewCount * POINTS_PER_REVIEW,
       reviewPoints: reviewCount * POINTS_PER_REVIEW,
       reviewsCount: reviewCount,
-      contributionsCount: contributionsCount + qCount + readingsCount,
+      contributionsCount: contributionsCount + qCount + readingsCount + cardsLive,
       recent: [
         ...recentDocs.map(m => ({
           id: String(m._id),
