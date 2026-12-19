@@ -57,7 +57,7 @@ function draftFromItem(item) {
   const d = {
     title: '', description: '', topic: item.topic || '', url: '', courseCode: item.courseCode || '',
     content: '', question: '', questionType: 'sba', options: ['', '', '', ''], correctIdx: -1,
-    blankText: '', explanation: '',
+    blankText: '', explanation: '', coverUrl: '',
   }
   if (item.collection === 'questions') {
     d.question = p.question || ''
@@ -78,6 +78,7 @@ function draftFromItem(item) {
   } else if (item.collection === 'readings') {
     d.title = p.title || item.title || ''
     d.content = p.content || ''
+    d.coverUrl = p.coverUrl || ''
   } else {
     d.title = p.title || item.title || ''
     d.description = p.description || ''
@@ -102,7 +103,7 @@ function patchFromDraft(collection, d) {
       correctAnswer: d.correctIdx >= 0 ? 'ABCD'[d.correctIdx] : '',
     }
   }
-  if (collection === 'readings') return { title: d.title.trim(), content: d.content }
+  if (collection === 'readings') return { title: d.title.trim(), content: d.content, coverUrl: (d.coverUrl || '').trim() }
   return {
     title: d.title.trim(), description: d.description.trim(),
     topic: d.topic.trim(), url: d.url.trim(), courseCode: d.courseCode.trim(),
@@ -351,6 +352,16 @@ export function ReviewerItemEditor({ item, onDone, demo = false }) {
               <div>
                 <label className={labelCls}>Title</label>
                 <input value={draft.title} onChange={e => set({ title: e.target.value })} className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Cover page <span className="font-semibold normal-case text-muted-foreground/70">(image link — shown in search &amp; course page; empty = auto cover)</span></label>
+                <div className="flex gap-2">
+                  <input value={draft.coverUrl} onChange={e => set({ coverUrl: e.target.value })} inputMode="url" placeholder="https://… or /covers/…" className={inputCls + ' min-w-0 flex-1'} />
+                  {/^https?:\/\//.test(draft.coverUrl) || draft.coverUrl.startsWith('/') ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={draft.coverUrl} alt="" className="size-11 shrink-0 rounded-xl border object-cover" />
+                  ) : null}
+                </div>
               </div>
               <button type="button" onClick={() => setNoteOpen(true)}
                 className="flex w-full items-center justify-center gap-2 rounded-full border border-dashed py-4 text-sm font-extrabold text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground">

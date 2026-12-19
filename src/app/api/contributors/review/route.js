@@ -17,7 +17,7 @@ const COLLECTIONS = ['questions', 'readings', 'user_materials']
 
 const SNAP_FIELDS = {
   questions: ['question', 'questionType', 'options', 'correctAnswer', 'blankAnswers', 'explanation', 'section'],
-  readings: ['title', 'content'],
+  readings: ['title', 'content', 'coverUrl'],
   user_materials: ['title', 'fileName', 'url', 'itemKind', 'description', 'mime', 'size', 'courseCode', 'topic', 'isPublic'],
 }
 
@@ -86,7 +86,7 @@ function toItem(collection, d) {
       explanation: d.explanation || '', section: d.section || null,
     }
   } else if (collection === 'readings') {
-    base.preview = { title: d.title || '', content: d.content || '' }
+    base.preview = { title: d.title || '', content: d.content || '', coverUrl: d.coverUrl || d.cover || '' }
   } else {
     base.preview = {
       title: d.title || d.fileName || '', fileName: d.fileName || null,
@@ -147,6 +147,11 @@ function buildPatch(collection, rawPatch, doc) {
       const c = String(p.content || '')
       if (!c.replace(/<[^>]+>/g, '').trim()) return { error: 'The note is empty' }
       out.content = c.slice(0, 60000)
+    }
+    if (p.coverUrl !== undefined) {
+      const u = String(p.coverUrl || '').trim().slice(0, 1000)
+      if (u && !/^https?:\/\//.test(u) && !u.startsWith('/')) return { error: 'Cover link must start with http(s):// or /' }
+      out.coverUrl = u || null
     }
   } else {
     if (p.title !== undefined) {

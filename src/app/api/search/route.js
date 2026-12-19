@@ -51,7 +51,10 @@ async function searchCol(col, q, baseFilter, regexFields, limit) {
         .limit(limit)
         .maxTimeMS(2000)
         .toArray()
-      return docs
+      // Only trust $text when it found something: whole-token matching
+      // misses partial queries (e.g. first name vs full email token),
+      // where the substring regex below still finds the right docs.
+      if (docs.length) return docs
     } catch {
       // fall through to regex
     }
@@ -115,7 +118,7 @@ export async function GET(request) {
     const [qDocs, tDocs, rDocs, vDocs, mDocs] = await Promise.all([
       questionsCol ? searchCol(questionsCol, q, { ...baseFilter, ...liveOnly }, ['question', 'explanation', 'section'], limit) : [],
       theoryCol ? searchCol(theoryCol, q, baseFilter, ['question', 'keywords', 'mainConcepts'], limit) : [],
-      readingsCol ? searchCol(readingsCol, q, { ...baseFilter, ...liveOnly }, ['title', 'content'], fetchN) : [],
+      readingsCol ? searchCol(readingsCol, q, { ...baseFilter, ...liveOnly }, ['title', 'content', 'authorEmail'], fetchN) : [],
       videosCol ? searchCol(videosCol, q, baseFilter, ['title', 'description'], fetchV) : [],
       materialsCol ? searchCol(materialsCol, q, { ...baseFilter, isPublic: true, ...liveOnly }, ['title', 'fileName', 'description'], limit) : [],
     ])
@@ -137,10 +140,12 @@ export async function GET(request) {
 
     const readingItems = rDocs.map((d) => {
       const pdf = isPdfDoc(d)
+      const kind = pdf ? 'pdf' : (d.source === 'book' ? 'book' : 'notes')
       return {
-        id: String(d._id), kind: pdf ? 'pdf' : 'notes', courseCode: d.courseCode,
-        title: titleOf(d.title), subtitle: `${d.courseCode || ''} · ${pdf ? 'PDF' : 'Note'}`,
+        id: String(d._id), kind, courseCode: d.courseCode,
+        title: titleOf(d.title), subtitle: `${d.courseCode || ''} · ${kind === 'pdf' ? 'PDF' : kind === 'book' ? 'Book' : 'Note'}`,
         href: courseHref(d.courseCode), url: d.pdfUrl || d.url || null,
+        coverUrl: d.coverUrl || d.cover || d.thumb || null,
       }
     })
     const notes = readingItems.filter((i) => i.kind === 'notes' && want('notes')).slice(0, limit)
@@ -168,6 +173,7 @@ export async function GET(request) {
         id: `m-${String(d._id)}`, kind, courseCode: d.courseCode,
         title: titleOf(d.title || d.fileName), subtitle: `${d.courseCode || 'Uploads'} · by ${d.ownerEmail || 'user'}`,
         href: d.url, url: d.url,
+        coverUrl: d.thumb || d.coverUrl || d.cover || null,
       }
     })
     for (const u of uploads) {

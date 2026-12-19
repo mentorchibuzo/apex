@@ -627,6 +627,25 @@ export async function POST(request) {
       return NextResponse.json({ success: true, facultyKey: slug })
     }
 
+    // Change a reading's cover page (book covers etc.): the author, an
+    // admin, the School Organizer, or an organizer whose scope
+    // includes the reading's course.
+    if (action === 'set-reading-cover') {
+      let oid
+      try { oid = new ObjectId(String(body.id || '')) } catch { return NextResponse.json({ error: 'Invalid id' }, { status: 400 }) }
+      const coverUrl = String(body.coverUrl || '').trim().slice(0, 1000)
+      if (coverUrl && !/^https?:\/\//.test(coverUrl) && !coverUrl.startsWith('/')) return NextResponse.json({ error: 'Cover link must start with http(s):// or /' }, { status: 400 })
+      const rCol = await getCollection('readings')
+      const doc = await rCol.findOne({ _id: oid })
+      if (!doc) return NextResponse.json({ error: 'Reading not found' }, { status: 404 })
+      const isAuthor = String(doc.authorEmail || '').toLowerCase() === me
+      if (!isAuthor && !user.admin && scope.tier !== 'school') {
+        if (doc.courseCode && !courseInScope(doc.courseCode, scope)) return NextResponse.json({ error: 'That reading is outside your scope' }, { status: 403 })
+      }
+      await rCol.updateOne({ _id: oid }, { $set: { coverUrl: coverUrl || null, updatedAt: now } })
+      return NextResponse.json({ success: true })
+    }
+
     // Department front profile (logo, tagline, bio): the Department
     // organizer owns their own department's; faculty/school organizers
     // may set any department in their scope.

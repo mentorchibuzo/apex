@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
 import { effectiveTopics, userUniversityOf } from '@/lib/curriculum'
+import { assignSectionsToTopics } from '@/lib/topic-sections'
 
 // GET /api/course-content?course=COS+202
 // Whole course at once: every topic with its media tabs
@@ -70,6 +71,16 @@ export async function GET(request) {
       toks: tokens(r.title),
       isPdf: !!(r.pdfUrl || /\.pdf$/i.test(String(r.url || ''))),
     }))
+    // Section-level assignment: split each text reading at its <h3>
+    // headings and home every section under ONE topic, in order.
+    // Whole-chapter keyword matching scattered chapters across topics;
+    // sections that match nothing stay out (empty topics stay empty).
+    const pdfReadingIds = new Set(rPre.filter(r => r.isPdf).map(r => String(r.src._id)))
+    const sectionAssignments = assignSectionsToTopics(
+      readings.filter(r => !pdfReadingIds.has(String(r._id))),
+      topics,
+    )
+    let sectionSeq = 0
     const tPre = theory.map(t => ({
       src: t,
       kw: [...(t.keywords || [])].flatMap(k => tokens(k)),
@@ -137,7 +148,7 @@ export async function GET(request) {
       topics.map(x => String(x.title || '').trim().toLowerCase()).filter(Boolean)
     )
 
-    const out = topics.map(t => {      const title = t.title || 'Topic'
+    const out = topics.map((t, tIdx) => {      const title = t.title || 'Topic'
       const tTokens = [...new Set(tokens(title))]
       const need = Math.max(1, Math.ceil(tTokens.length * 0.2))
       const match = (textTokens, weight = 1) => overlap(textTokens, tTokens).length * weight >= need
@@ -159,11 +170,26 @@ export async function GET(request) {
         if (v.isAudio) push(s > 0 ? 'audio' : 'other', { ...item, kind: 'audio' }, s)
         else push(s > 0 ? 'video' : 'other', item, s)
       }
+      // Text readings: section-level items in reading order (score
+      // 500-seq keeps them ahead of keyword-scored items, in sequence).
+      for (const sec of (sectionAssignments.get(tIdx) || [])) {
+        const r = sec.reading
+        push('text', {
+          id: `${r._id}:${sec.sectionIdx}`,
+          kind: 'text',
+          title: sec.heading,
+          content: sec.html,
+          source: 'reading',
+          readingTitle: r.title,
+          coverUrl: r.coverUrl || r.cover || null,
+          by: r.authorEmail ? String(r.authorEmail).toLowerCase() : null,
+        }, 500 - (sectionSeq++))
+      }
       for (const r of rPre) {
+        if (!r.isPdf) continue
         const s = match(r.toks)
-        const item = { id: String(r.src._id), kind: 'text', title: r.src.title, content: r.src.content || '', source: 'reading', coverUrl: r.src.coverUrl || r.src.cover || null, by: r.src.authorEmail ? String(r.src.authorEmail).toLowerCase() : null }
-        if (r.isPdf) push(s > 0 ? 'pdf' : 'other', { ...item, kind: 'pdf', url: r.src.pdfUrl || r.src.url }, s)
-        else push(s > 0 ? 'text' : 'other', item, s)
+        const item = { id: String(r.src._id), kind: 'pdf', title: r.src.title, content: r.src.content || '', source: 'reading', coverUrl: r.src.coverUrl || r.src.cover || null, by: r.src.authorEmail ? String(r.src.authorEmail).toLowerCase() : null, url: r.src.pdfUrl || r.src.url }
+        push(s > 0 ? 'pdf' : 'other', item, s)
       }
       for (const th of tPre) {
         const s = Math.max(match(th.kw, 2), match(th.qt))

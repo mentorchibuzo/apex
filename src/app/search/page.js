@@ -206,7 +206,7 @@ function SearchPageInner() {
   const tabbed = useMemo(() => {
     if (!tab) return scoped
     // Books are readable documents only.
-    if (tab === 'books') return scoped.filter(i => ['notes', 'pdf'].includes(i.kind))
+    if (tab === 'books') return scoped.filter(i => ['notes', 'pdf', 'book'].includes(i.kind))
     if (tab === 'folders') return scoped.filter(i => i.kind === 'folder')
     return scoped.filter(i => i.kind === tab)
   }, [scoped, tab])
@@ -237,7 +237,7 @@ function SearchPageInner() {
     return list
   }, [tabbed, selCourses, selUploaders, sort])
 
-  const books = filtered.filter(i => ['notes', 'pdf'].includes(i.kind))
+  const books = filtered.filter(i => ['notes', 'pdf', 'book'].includes(i.kind))
   const folderHits = filtered.filter(i => i.kind === 'folder')
   const videos = filtered.filter(i => i.kind === 'video')
   const audios = filtered.filter(i => i.kind === 'audio')

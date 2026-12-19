@@ -12,6 +12,7 @@ import PdfReader from '@/components/PdfReader'
 import { FullscreenReader, useSpeech, stripHtml } from '@/components/Reader'
 import { TextCard } from '@/components/TopicContent'
 import SuggestEdit from '@/components/SuggestEdit'
+import PagedReader from '@/components/PagedReader'
 import { getUser } from '@/lib/auth'
 import { haptic } from '@/lib/haptics'
 import BtnSpinner from '@/components/BtnSpinner'
@@ -707,7 +708,7 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
             <div className="mx-auto w-full max-w-2xl px-5 py-5">
               <h2 className="text-lg font-extrabold">{reader.item.title}</h2>
               {reader.item.content ? (
-                <div className="prose mt-3 max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: reader.item.content }} />
+                <PagedReader html={reader.item.content} />
               ) : (
                 <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed">
                   {(reader.item.concepts || []).map((c, i) => <li key={i}>{c}</li>)}

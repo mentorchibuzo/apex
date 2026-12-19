@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
 import { effectiveTopics, universityKeyOf, userUniversityOf } from '@/lib/curriculum'
+import { assignSectionsToTopics } from '@/lib/topic-sections'
 
 // GET /api/topic-content?course=COS+202&topic=<topicId>&title=<fallback title>
 // Groups a topic's content into media tabs: video | audio | pdf | text | other.
@@ -91,12 +92,33 @@ export async function GET(request) {
       push(exactV ? tab : (s > 0 ? tab : 'other'), { id: String(v._id), kind: tab, title: v.title, url: v.url, description: v.description || '' }, exactV ? 100 : s)
     }
 
+    // Text readings: section-level assignment (split at <h3>s, each
+    // section homed to ONE topic in order) — same engine as
+    // course-content. Fallback-title mode (no topic id) keeps the old
+    // whole-reading keyword behaviour.
+    const isPdfReading = (r) => !!(r.pdfUrl || /\.pdf$/i.test(String(r.url || '')))
+    const sectionAssignments = idx >= 0
+      ? assignSectionsToTopics(readings.filter(r => !isPdfReading(r)), clean)
+      : new Map()
+    let sectionSeq = 0
+    for (const sec of (sectionAssignments.get(idx) || [])) {
+      const r = sec.reading
+      push('text', {
+        id: `${r._id}:${sec.sectionIdx}`,
+        kind: 'text',
+        title: sec.heading,
+        content: sec.html,
+        source: 'reading',
+        readingTitle: r.title,
+        coverUrl: r.coverUrl || r.cover || null,
+      }, 500 - (sectionSeq++))
+    }
     for (const r of readings) {
       const s = match(tokens(r.title))
       const item = { id: String(r._id), kind: 'text', title: r.title, content: r.content || '', source: 'reading', coverUrl: r.coverUrl || r.cover || null }
-      if (r.pdfUrl || /\.pdf$/i.test(String(r.url || ''))) {
+      if (isPdfReading(r)) {
         push(s > 0 ? 'pdf' : 'other', { ...item, kind: 'pdf', url: r.pdfUrl || r.url }, s)
-      } else {
+      } else if (idx < 0) {
         push(s > 0 ? 'text' : 'other', item, s)
       }
     }

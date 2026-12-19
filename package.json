@@ -26,6 +26,7 @@
     "seed:csc308-ch7": "node scripts/seed-csc308-ch7.mjs",
     "seed:csc308-ch8": "node scripts/seed-csc308-ch8.mjs",
     "seed:csc308-ch9": "node scripts/seed-csc308-ch9.mjs",
+    "seed:csc308-book": "node scripts/seed-csc308-book.mjs",
     "seed:csc308-cards": "node scripts/seed-csc308-flashcards.mjs",
     "seed:csc308-cards2": "node scripts/seed-csc308-flashcards.mjs seed-data/csc308-ch2-flashcards.json",
     "seed:csc308-cards3": "node scripts/seed-csc308-flashcards.mjs seed-data/csc308-ch3-flashcards.json",
