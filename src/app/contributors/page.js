@@ -258,6 +258,8 @@ function ContributorsContent() {
   const [booted, setBooted] = useState(false)
   const [q, setQ] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
+  const [courseFilter, setCourseFilter] = useState('all')
+  const [courseOptions, setCourseOptions] = useState([])
   const [claims, setClaims] = useState({})
   const [busyKey, setBusyKey] = useState('')
   const [applyBusy, setApplyBusy] = useState(false)
@@ -288,12 +290,17 @@ function ContributorsContent() {
 
   // Tasks default to the signed-in user's department (server resolves it
   // from the token); ?scope=all widens to the public catalogue.
-  async function loadTasks(nextScope = 'department') {
+  async function loadTasks(nextScope = 'department', nextCourse = 'all') {
     setTasksBusy(true)
     try {
-      const url = nextScope === 'all' ? '/api/contributors/tasks?scope=all' : nextScope === 'organize' ? '/api/contributors/tasks?scope=organize' : '/api/contributors/tasks'
+      const params = new URLSearchParams()
+      if (nextScope === 'all' || nextScope === 'organize') params.set('scope', nextScope)
+      if (nextCourse && nextCourse !== 'all') params.set('course', nextCourse)
+      const qs = params.toString()
+      const url = qs ? `/api/contributors/tasks?${qs}` : '/api/contributors/tasks'
       const d = await fetchTimeout(url, { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
       if (Array.isArray(d?.tasks)) setTasks(d.tasks)
+      if (Array.isArray(d?.courses)) setCourseOptions(d.courses)
       if (Number.isFinite(d?.total)) setTotalTasks(d.total)
       if (d?.scope === 'organize') setScope('organize')
       else if (d?.scope === 'department') { setScope('department'); setHasDept(true) }
@@ -472,6 +479,11 @@ function ContributorsContent() {
   useEffect(() => {
     if (typeFilter !== 'all' && !typeOptions.includes(typeFilter)) setTypeFilter('all')
   }, [typeOptions, typeFilter])
+
+  // Same guard for the course pill (options are per-scope).
+  useEffect(() => {
+    if (courseFilter !== 'all' && courseOptions.length && !courseOptions.some(c => c.code === courseFilter)) setCourseFilter('all')
+  }, [courseOptions, courseFilter])
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
@@ -671,7 +683,7 @@ function ContributorsContent() {
           {(hasDept || scope === 'department' || scope === 'organize') && (
             <label className="relative block sm:w-44">
               <span className="sr-only">Task scope</span>
-              <select value={scope} disabled={tasksBusy} onChange={e => loadTasks(e.target.value)}
+              <select value={scope} disabled={tasksBusy} onChange={e => { setCourseFilter('all'); loadTasks(e.target.value, 'all') }}
                 className="w-full appearance-none rounded-full border bg-card py-2 pl-3.5 pr-8 text-xs font-bold outline-none transition-colors focus:border-primary/50 disabled:opacity-50">
                 {organizerActive && <option value="organize">My organizer scope</option>}
                 <option value="department">My department</option>
@@ -690,6 +702,19 @@ function ContributorsContent() {
             </select>
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           </label>
+          {courseOptions.length > 1 && (
+            <label className="relative col-span-2 block sm:col-span-1 sm:w-44">
+              <span className="sr-only">Course</span>
+              <select value={courseFilter} disabled={tasksBusy} onChange={e => { setCourseFilter(e.target.value); loadTasks(scope, e.target.value) }}
+                className="w-full appearance-none rounded-full border bg-card py-2 pl-3.5 pr-8 text-xs font-bold outline-none transition-colors focus:border-primary/50 disabled:opacity-50">
+                <option value="all">All courses</option>
+                {courseOptions.map(c => (
+                  <option key={c.code} value={c.code}>{c.title && c.title !== c.code ? `${c.code} · ${c.title}` : c.code}</option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            </label>
+          )}
         </div>
 
         {loading ? (
@@ -698,7 +723,9 @@ function ContributorsContent() {
           </div>
         ) : filtered.length === 0 ? (
           <p className="mt-4 rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-            No tasks match right now — try a different search.
+            {courseFilter !== 'all' && !q
+              ? `No open tasks for ${courseFilter} right now — this course is fully covered ✓`
+              : 'No tasks match right now — try a different search.'}
           </p>
         ) : (
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">

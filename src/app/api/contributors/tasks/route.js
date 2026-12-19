@@ -13,6 +13,7 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url)
     const scopeParam = searchParams.get('scope')
+    const course = searchParams.get('course') || null
 
     if (scopeParam === 'organize') {
       const user = await getUserFromToken(request).catch(() => null)
@@ -22,10 +23,12 @@ export async function GET(request) {
       const myTier = tierOfUser(user, pointsBy[email] || 0, holders)
       const scope = organizerScope(user, pointsBy[email] || 0, myTier)
       if (!scope) return NextResponse.json({ error: 'Organizers only' }, { status: 403 })
-      const { tasks, total } = await generateTasks({ prefixes: scope.prefixes, digit: scope.digit, university: userUniversityOf(user) })
+      const { tasks, total, courses } = await generateTasks({ prefixes: scope.prefixes, digit: scope.digit, university: userUniversityOf(user), course })
       return NextResponse.json({
         tasks,
         total,
+        courses,
+        course,
         scope: 'organize',
         tier: scope.tier,
         scopeLabel: scope.label,
@@ -42,10 +45,12 @@ export async function GET(request) {
       prefixes = programme ? prefixesForProgramme(programme) : null
       university = userUniversityOf(user)
     }
-    const { tasks, total } = await generateTasks({ prefixes, university })
+    const { tasks, total, courses } = await generateTasks({ prefixes, university, course })
     return NextResponse.json({
       tasks,
       total,
+      courses,
+      course,
       scope: prefixes ? 'department' : 'all',
       programme,
       generatedAt: new Date().toISOString(),

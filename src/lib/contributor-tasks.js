@@ -292,8 +292,8 @@ const PUBLIC_MATCH = { isPublic: { $ne: false }, status: { $nin: ['pending', 're
 // the tier-holders cache above. Gaps don't change minute to minute.
 const tasksCache = new Map()
 export async function generateTasks(opts = {}) {
-  const { prefixes = null, digit = null, university = null } = opts
-  const key = `${(prefixes || []).join(',')}|${digit || ''}|${university || ''}`
+  const { prefixes = null, digit = null, university = null, course = null } = opts
+  const key = `${(prefixes || []).join(',')}|${digit || ''}|${university || ''}|${course || ''}`
   const hit = tasksCache.get(key)
   if (hit && Date.now() - hit.at < 60000) return hit.promise
   const promise = generateTasksUncached(opts)
@@ -306,17 +306,24 @@ export async function generateTasks(opts = {}) {
   }
 }
 
-async function generateTasksUncached({ prefixes = null, digit = null, university = null } = {}) {
+async function generateTasksUncached({ prefixes = null, digit = null, university = null, course = null } = {}) {
   const coursesCol = await getCollection('courses')
   const catalogue = await coursesCol.find({}).project({ code: 1, title: 1, color: 1 }).toArray().catch(() => [])
   const meta = {}
   for (const c of catalogue) meta[normCode(c.code)] = c
   const codes = Object.keys(meta)
-  if (!codes.length) return { tasks: [], total: 0 }
+  if (!codes.length) return { tasks: [], total: 0, courses: [] }
 
-  const scopedCodes = (prefixes ? codes.filter(cd => prefixes.includes(deptOf(cd))) : codes)
+  const scopeCodes = (prefixes ? codes.filter(cd => prefixes.includes(deptOf(cd))) : codes)
     .filter(cd => !digit || String(cd).match(/\d/)?.[0] === digit)
-  if (!scopedCodes.length) return { tasks: [], total: 0 }
+  if (!scopeCodes.length) return { tasks: [], total: 0, courses: [] }
+  // Course options for the filter pill: every course in scope, even
+  // ones whose tasks didn't make the balanced cut below.
+  const courses = scopeCodes
+    .map(code => ({ code, title: meta[code]?.title || code, color: meta[code]?.color || null }))
+    .sort((a, b) => a.code.localeCompare(b.code))
+  const scopedCodes = course ? scopeCodes.filter(cd => cd === normCode(course)) : scopeCodes
+  if (!scopedCodes.length) return { tasks: [], total: 0, courses }
 
   const [topicDocs, sectionAgg, matAgg, readingDocs] = await Promise.all([
     getCollection('curriculum_topics').then(c => c.find({ courseCode: { $in: scopedCodes } }).sort({ order: 1 }).project({ courseCode: 1, title: 1, name: 1, order: 1, id: 1, university: 1, baseId: 1, status: 1, deleted: 1 }).toArray()).catch(() => []),
@@ -475,7 +482,7 @@ async function generateTasksUncached({ prefixes = null, digit = null, university
       if (queue?.length) { balanced.push(queue.shift()); progressed = true; if (balanced.length >= 60) break }
     }
   }
-  return { tasks: balanced, total: tasks.length }
+  return { tasks: balanced, total: tasks.length, courses }
 }
 
 // Single source of truth for points, shared by /me and the leaderboard
