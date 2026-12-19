@@ -108,14 +108,14 @@ export async function GET(request) {
         kind: 'text',
         title: sec.heading,
         content: sec.html,
-        source: 'reading',
+        source: r.source === 'book' ? 'book' : 'reading',
         readingTitle: r.title,
         coverUrl: r.coverUrl || r.cover || null,
       }, 500 - (sectionSeq++))
     }
     for (const r of readings) {
       const s = match(tokens(r.title))
-      const item = { id: String(r._id), kind: 'text', title: r.title, content: r.content || '', source: 'reading', coverUrl: r.coverUrl || r.cover || null }
+      const item = { id: String(r._id), kind: 'text', title: r.title, content: r.content || '', source: r.source === 'book' ? 'book' : 'reading', coverUrl: r.coverUrl || r.cover || null }
       if (isPdfReading(r)) {
         push(s > 0 ? 'pdf' : 'other', { ...item, kind: 'pdf', url: r.pdfUrl || r.url }, s)
       } else if (idx < 0) {

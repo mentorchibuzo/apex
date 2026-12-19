@@ -179,7 +179,7 @@ export async function GET(request) {
           kind: 'text',
           title: sec.heading,
           content: sec.html,
-          source: 'reading',
+          source: r.source === 'book' ? 'book' : 'reading',
           readingTitle: r.title,
           coverUrl: r.coverUrl || r.cover || null,
           by: r.authorEmail ? String(r.authorEmail).toLowerCase() : null,
@@ -188,7 +188,7 @@ export async function GET(request) {
       for (const r of rPre) {
         if (!r.isPdf) continue
         const s = match(r.toks)
-        const item = { id: String(r.src._id), kind: 'pdf', title: r.src.title, content: r.src.content || '', source: 'reading', coverUrl: r.src.coverUrl || r.src.cover || null, by: r.src.authorEmail ? String(r.src.authorEmail).toLowerCase() : null, url: r.src.pdfUrl || r.src.url }
+        const item = { id: String(r.src._id), kind: 'pdf', title: r.src.title, content: r.src.content || '', source: r.src.source === 'book' ? 'book' : 'reading', coverUrl: r.src.coverUrl || r.src.cover || null, by: r.src.authorEmail ? String(r.src.authorEmail).toLowerCase() : null, url: r.src.pdfUrl || r.src.url }
         push(s > 0 ? 'pdf' : 'other', item, s)
       }
       for (const th of tPre) {
@@ -241,7 +241,7 @@ export async function GET(request) {
       else if (all.video.length < 100) all.video.push(item)
     }
     for (const r of rPre) {
-      const item = { id: `r-${r.src._id}`, kind: 'text', title: r.src.title, content: r.src.content || '', source: 'reading', coverUrl: r.src.coverUrl || r.src.cover || null }
+      const item = { id: `r-${r.src._id}`, kind: 'text', title: r.src.title, content: r.src.content || '', source: r.src.source === 'book' ? 'book' : 'reading', coverUrl: r.src.coverUrl || r.src.cover || null }
       if (r.isPdf) { if (all.pdf.length < 100) all.pdf.push({ ...item, kind: 'pdf', url: r.src.pdfUrl || r.src.url }) }
       else if (all.text.length < 100) all.text.push(item)
     }

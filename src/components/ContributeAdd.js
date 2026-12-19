@@ -547,8 +547,9 @@ function BatchAdd({ courseCode, topic, programme, lockedKind, onDone, notesApiRe
         // Staged editor texts publish as notes.
         if (item.html && !item.file) {
           const noteTitle = item.title || item.fileName || 'Untitled'
-          await api('/api/contribute/readings', { method: 'POST', body: JSON.stringify({ title: noteTitle, courseCode: courseCode || null, content: item.html, topic: topic || null, changeNote: changeNote.trim() || null, references: references.trim() || null }) })
-          await addPointerFor({ courseCode: courseCode || null, kind: 'notes', name: noteTitle, href: courseCode ? `/courses/${String(courseCode).toLowerCase().replace(/\s+/g, '')}/theory` : null, itemKind: 'notes' })
+          const savedNote = await api('/api/contribute/readings', { method: 'POST', body: JSON.stringify({ title: noteTitle, courseCode: courseCode || null, content: item.html, topic: topic || null, changeNote: changeNote.trim() || null, references: references.trim() || null }) })
+          const noteSlug = String(courseCode || '').toLowerCase().replace(/\s+/g, '')
+          await addPointerFor({ courseCode: courseCode || null, kind: 'notes', name: noteTitle, href: noteSlug ? (savedNote?.id ? `/${noteSlug}?reading=${savedNote.id}` : `/${noteSlug}`) : null, itemKind: 'notes' })
           done += 1
           setProgress({ done, total: batch.length, current: item.title })
           setQueue(prev => prev.filter(r => r.key !== item.key))
@@ -850,8 +851,9 @@ function WriteText({ courseCode, topic, onDone, onBack }) {
     setBusy(true)
     setError('')
     try {
-      await api('/api/contribute/readings', { method: 'POST', body: JSON.stringify({ title: title.trim(), courseCode: courseCode || null, content: html, topic: topic || null }) })
-      addPointerFor({ courseCode: courseCode || null, kind: 'notes', name: title.trim(), href: courseCode ? `/courses/${String(courseCode).toLowerCase().replace(/\s+/g, '')}/theory` : null, itemKind: 'notes' })
+      const savedNote = await api('/api/contribute/readings', { method: 'POST', body: JSON.stringify({ title: title.trim(), courseCode: courseCode || null, content: html, topic: topic || null }) })
+      const noteSlug = String(courseCode || '').toLowerCase().replace(/\s+/g, '')
+      addPointerFor({ courseCode: courseCode || null, kind: 'notes', name: title.trim(), href: noteSlug ? (savedNote?.id ? `/${noteSlug}?reading=${savedNote.id}` : `/${noteSlug}`) : null, itemKind: 'notes' })
       onDone()
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }

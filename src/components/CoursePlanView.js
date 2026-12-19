@@ -12,7 +12,6 @@ import PdfReader from '@/components/PdfReader'
 import { FullscreenReader, useSpeech, stripHtml } from '@/components/Reader'
 import { TextCard } from '@/components/TopicContent'
 import SuggestEdit from '@/components/SuggestEdit'
-import PagedReader from '@/components/PagedReader'
 import { getUser } from '@/lib/auth'
 import { haptic } from '@/lib/haptics'
 import BtnSpinner from '@/components/BtnSpinner'
@@ -48,6 +47,20 @@ export default function CoursePlanView({ slug, backHref = '/', headerSuffix = ''
   const [loadFailed, setLoadFailed] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [marking, setMarking] = useState(false)
+  const [deepReader, setDeepReader] = useState(null)
+
+  // Deep link (?reading=<id>, e.g. a book from search): open that item
+  // straight in the reader instead of landing on the default tab.
+  useEffect(() => {
+    if (!content) return
+    let want = null
+    try { want = new URLSearchParams(window.location.search).get('reading') } catch {}
+    if (!want) return
+    const pools = [...(content.all?.text || [])]
+    for (const t of (content.topics || [])) pools.push(...(t.tabs?.text || []))
+    const item = pools.find(i => i.id === want || i.id === `r-${want}` || String(i.id).startsWith(`${want}:`))
+    if (item) { setTab('text'); setDeepReader(item) }
+  }, [content])
 
   useEffect(() => {
     try { setDemoMode(new URLSearchParams(window.location.search).get('demo') === '1') } catch {}
@@ -310,6 +323,19 @@ export default function CoursePlanView({ slug, backHref = '/', headerSuffix = ''
             </>
           )}
         </div>
+      )}
+
+      {deepReader && (
+        <FullscreenReader
+          title={deepReader.title}
+          subtitle={deepReader.source === 'book' ? 'Book' : deepReader.source === 'theory' ? 'Theory' : 'Note'}
+          onClose={() => setDeepReader(null)}
+        >
+          <div className="mx-auto w-full max-w-2xl px-5 py-5">
+            <h2 className="text-lg font-extrabold">{deepReader.title}</h2>
+            <div className="reading-content mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: deepReader.content || '' }} />
+          </div>
+        </FullscreenReader>
       )}
 
       <CourseShareCard
@@ -669,7 +695,7 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
       {reader && (
         <FullscreenReader
           title={reader.item.title}
-          subtitle={reader.kind === 'pdf' ? 'PDF reader' : 'Fullscreen reading'}
+          subtitle={reader.kind === 'pdf' ? 'PDF reader' : reader.item?.source === 'book' ? 'Book' : reader.item?.source === 'theory' ? 'Theory' : 'Note'}
           onClose={() => { speech.stop(); setReader(null) }}
           actions={
             <div className="flex shrink-0 items-center gap-1">
@@ -708,7 +734,7 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
             <div className="mx-auto w-full max-w-2xl px-5 py-5">
               <h2 className="text-lg font-extrabold">{reader.item.title}</h2>
               {reader.item.content ? (
-                <PagedReader html={reader.item.content} />
+                <div className="reading-content mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: reader.item.content }} />
               ) : (
                 <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed">
                   {(reader.item.concepts || []).map((c, i) => <li key={i}>{c}</li>)}

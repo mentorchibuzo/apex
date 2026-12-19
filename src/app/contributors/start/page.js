@@ -243,13 +243,13 @@ function StartInner() {
     setBusy(true)
     setError('')
     try {
-      await api('/api/contribute/readings', {
+      const savedNote = await api('/api/contribute/readings', {
         method: 'POST',
         body: JSON.stringify({ title: cleanTitle, courseCode: course || null, content: html, topic: topic || null }),
       })
       try { localStorage.removeItem(`apex_note_draft:${course}:${topicShort}`) } catch {}
       const slug = course.toLowerCase().replace(/\s+/g, '')
-      await addPointer({ kind: 'ref', name: cleanTitle, itemKind: 'notes', href: slug ? `/courses/${slug}/theory` : null, courseCode: course || null, topic: topic || null, subtitle: 'From contributions' })
+      await addPointer({ kind: 'ref', name: cleanTitle, itemKind: 'notes', href: slug ? (savedNote?.id ? `/${slug}?reading=${savedNote.id}` : `/${slug}`) : null, courseCode: course || null, topic: topic || null, subtitle: 'From contributions' })
       await finish()
     } catch (err) {
       setError(err.message)

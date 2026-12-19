@@ -185,6 +185,8 @@ async function buildShelves({ vDocs, tDocs, rDocs, mDocs }, questionsCol, digit)
       ...pick(rDocs.filter(r => isPdfDoc(r)), idOf).map(r => ({
         id: `p-${r._id}`, kind: 'pdf', title: titleOf(r.title),
         subtitle: r.courseCode || 'PDF', url: r.pdfUrl || r.url, courseCode: r.courseCode || null,
+        coverUrl: r.coverUrl || r.cover || null,
+        source: r.source === 'book' ? 'book' : 'reading',
       })),
       ...pick(mDocs.filter(m => m.itemKind === 'pdf'), idOf).map(m => ({
         id: `m-${m._id}`, kind: 'pdf', title: titleOf(m.title || m.fileName),
@@ -196,20 +198,32 @@ async function buildShelves({ vDocs, tDocs, rDocs, mDocs }, questionsCol, digit)
     // Readings FIRST: the old order (theory → readings → uploads, then
     // slice 12) starved the shelf of readings entirely once ≥12 theory
     // entries existed at the level — books never reached the Books shelf.
+    // Books vs notes are different things and carry different kinds:
+    // a compiled book (source 'book') is kind 'book' with its cover;
+    // a chapter note is kind 'notes' with NO cover. Both deep-link into
+    // the reader (?reading=) — never the /theory examination page.
     const text = [
-      ...pick(rDocs.filter(r => !isPdfDoc(r)), idOf).map(r => ({
-        id: `r-${r._id}`, kind: 'text', title: titleOf(r.title),
-        subtitle: `${r.courseCode || ''} · Note`, url: null,
-        courseCode: r.courseCode || null, content: r.content || '', source: 'reading',
-        coverUrl: r.coverUrl || r.cover || null,
-      })),
+      ...pick(rDocs.filter(r => !isPdfDoc(r)), idOf).map(r => {
+        const isBook = r.source === 'book'
+        const slug = String(r.courseCode || '').toLowerCase().replace(/\s+/g, '')
+        return {
+          id: `r-${r._id}`, kind: isBook ? 'book' : 'notes', title: titleOf(r.title),
+          subtitle: `${r.courseCode || ''} · ${isBook ? 'Book' : 'Note'}${!isBook && r.order >= 1 ? ` · Chapter ${r.order}` : ''}`,
+          url: null,
+          href: slug ? `/${slug}?reading=${r._id}` : null,
+          courseCode: r.courseCode || null, content: r.content || '',
+          source: isBook ? 'book' : 'reading',
+          coverUrl: isBook ? (r.coverUrl || r.cover || null) : null,
+          order: r.order ?? null,
+        }
+      }),
       ...pick(tDocs, idOf).map(t => ({
         id: `t-${t._id}`, kind: 'text', title: titleOf(t.question),
         subtitle: `${t.courseCode || ''} · Theory`, url: null,
         courseCode: t.courseCode || null, concepts: t.mainConcepts || [], source: 'theory',
       })),
       ...pick(mDocs.filter(m => ['notes', 'image', 'file'].includes(m.itemKind)), idOf).map(m => ({
-        id: `m-${m._id}`, kind: m.itemKind === 'image' ? 'image' : 'text',
+        id: `m-${m._id}`, kind: m.itemKind === 'image' ? 'image' : 'notes',
         title: titleOf(m.title || m.fileName),
         subtitle: `${m.courseCode || 'Upload'} · by ${m.ownerEmail || 'user'}`,
         url: m.url, courseCode: m.courseCode || null, source: 'upload', year: yearOf(m),

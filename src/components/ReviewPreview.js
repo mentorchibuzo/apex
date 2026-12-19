@@ -102,7 +102,8 @@ export function StatusBadge({ status, live }) {
 export function contentHref(item) {
   const slug = String(item.courseCode || '').toLowerCase().replace(/\s+/g, '')
   if (item.collection === 'questions' && slug) return `/courses/${slug}/quiz`
-  if (item.collection === 'readings' && slug) return `/courses/${slug}/theory`
+  // Readings (books/notes) open in the reader — never the theory examination.
+  if (item.collection === 'readings' && slug) return item.id ? `/${slug}?reading=${item.id}` : `/${slug}`
   if (item.collection === 'videos' && slug) return `/courses/${slug}`
   if (item.preview?.url) return item.preview.url
   return null

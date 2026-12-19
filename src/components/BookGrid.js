@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { BookOpen } from 'lucide-react'
+import { BookOpen, NotebookPen, ChevronRight } from 'lucide-react'
 import SaveToFolder from '@/components/SaveToFolder'
 import { PdfCover } from '@/components/MediaCard'
 
@@ -27,12 +27,22 @@ export function bookAuthor(item) {
   return item.courseCode || ({ pdf: 'PDF', notes: 'Note', theory: 'Theory', image: 'Image', link: 'Link', file: 'File' }[item.kind] || 'Book')
 }
 
+// Books and notes are READING material: both open in the reader on their
+// course page via the ?reading=<id> deep link. They must NEVER fall back
+// to /courses/<code>/theory — that is the theory EXAMINATION page.
 export function bookHref(item) {
-  if (item.kind === 'pdf') return item.url || item.href || null
-  if (item.url && !String(item.url).includes('/courses') && !String(item.href || '').includes('/courses')) return item.url
-  if (item.href) return item.href
-  if (item.courseCode) return `/courses/${item.courseCode.toLowerCase().replace(/\s+/g, '')}/theory`
-  return null
+  if (!item) return null
+  const href = item.href || null
+  // An explicit reader deep link from the API always wins.
+  if (href && String(href).includes('reading=')) return href
+  if (item.kind === 'pdf') return item.url || href || null
+  if (item.url && !String(item.url).includes('/courses') && !String(href || '').includes('/courses')) return item.url
+  if (href) return href
+  const slug = String(item.courseCode || '').toLowerCase().replace(/\s+/g, '')
+  if (!slug) return null
+  const refId = String(item.id || '').replace(/^(v|a|p|t|r|m|q)-/, '').split(':')[0]
+  if (['book', 'notes', 'text'].includes(item.kind) && refId) return `/${slug}?reading=${refId}`
+  return `/${slug}`
 }
 
 function thumbHue(s) {
@@ -41,20 +51,80 @@ function thumbHue(s) {
   return h
 }
 
+function BookBadge({ item }) {
+  const label = item.kind === 'book' ? 'Book' : item.kind === 'pdf' ? 'PDF' : null
+  if (!label) return null
+  return (
+    <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">
+      {label}
+    </span>
+  )
+}
+
 export function BookCover({ item }) {
   if (item.coverUrl) {
-    return <img src={item.coverUrl} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
+    return (
+      <>
+        <img src={item.coverUrl} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
+        <BookBadge item={item} />
+      </>
+    )
   }
   if (item.kind === 'pdf' && item.url) {
-    return <PdfCover url={item.url} className="h-full w-full" />
+    return (
+      <>
+        <PdfCover url={item.url} className="h-full w-full" />
+        <BookBadge item={item} />
+      </>
+    )
   }
   const h = thumbHue(item.title)
   return (
     <span className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-center"
       style={{ background: `linear-gradient(135deg, hsl(${h} 55% 38%), hsl(${(h + 40) % 360} 60% 24%)` }}>
+      <BookBadge item={item} />
       <BookOpen className="size-7 text-white/80" />
       <span className="line-clamp-3 text-[11px] font-bold leading-tight text-white">{item.title}</span>
     </span>
+  )
+}
+
+// Notes are NOT books: no cover grid. A note renders as a compact list row
+// (notebook icon, title, course · Note) that opens in the reader.
+export function NoteRow({ item }) {
+  const href = bookHref(item)
+  const internal = href && String(href).startsWith('/')
+  const sub = item.subtitle || [item.courseCode, 'Note'].filter(Boolean).join(' · ')
+  const body = (
+    <>
+      {item.kind === 'image' && item.url ? (
+        <span className="block size-11 shrink-0 overflow-hidden rounded-xl">
+          <img src={item.url} alt="" className="size-full object-cover" loading="lazy" />
+        </span>
+      ) : (
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
+          <NotebookPen className="size-5" />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-bold">{item.title}</span>
+        <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+    </>
+  )
+  const cls = 'flex items-center gap-3 px-1 py-2.5'
+  return (
+    <div className="flex items-center gap-1">
+      {href && internal ? (
+        <Link href={href} className={`${cls} min-w-0 flex-1`}>{body}</Link>
+      ) : href ? (
+        <a href={href} target="_blank" rel="noreferrer" className={`${cls} min-w-0 flex-1`}>{body}</a>
+      ) : (
+        <span className={`${cls} min-w-0 flex-1`}>{body}</span>
+      )}
+      <SaveToFolder payload={savePayload(item, 'notes')} />
+    </div>
   )
 }
 

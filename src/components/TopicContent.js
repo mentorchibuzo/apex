@@ -12,7 +12,6 @@ import { FullscreenReader, useSpeech, stripHtml } from '@/components/Reader'
 import { mockTopicContent } from '@/lib/demo-content'
 import { renderMath } from '@/lib/math'
 import SuggestEdit from '@/components/SuggestEdit'
-import PagedReader from '@/components/PagedReader'
 import { markTopicViewed } from '@/lib/progress'
 
 const TABS = [
@@ -57,7 +56,7 @@ export function TextCard({ item, onOpen }) {
         )}
         <span className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/70 via-black/20 to-transparent p-3.5">
           <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/70">
-            {item.source === 'theory' ? 'Theory' : 'Reading'}
+            {item.source === 'theory' ? 'Theory' : item.source === 'book' ? 'Book' : 'Note'}
           </span>
           <span className="line-clamp-2 text-left text-lg font-extrabold leading-snug text-white [text-shadow:0_1px_10px_rgba(0,0,0,0.6)]">
             {item.title}
@@ -311,7 +310,7 @@ export default function TopicContent({ course, topic, titleHint = '' }) {
       {reader && (
         <FullscreenReader
           title={reader.item.title}
-          subtitle={reader.kind === 'pdf' ? 'PDF reader' : 'Fullscreen reading'}
+          subtitle={reader.kind === 'pdf' ? 'PDF reader' : reader.item?.source === 'book' ? 'Book' : reader.item?.source === 'theory' ? 'Theory' : 'Note'}
           onClose={closeReader}
           actions={
             <div className="flex shrink-0 items-center gap-1">
@@ -352,7 +351,7 @@ export default function TopicContent({ course, topic, titleHint = '' }) {
             <div className="mx-auto w-full max-w-2xl px-5 py-5">
               <h2 className="text-lg font-extrabold">{reader.item.title}</h2>
               {reader.item.content ? (
-                <PagedReader html={reader.item.content} renderHtml={(h) => renderMath(h)} />
+                <div className="reading-content mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: renderMath(reader.item.content) }} />
               ) : (
                 <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed">
                   {(reader.item.concepts || []).map((c, i) => <li key={i}>{c}</li>)}

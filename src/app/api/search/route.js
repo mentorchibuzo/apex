@@ -141,11 +141,18 @@ export async function GET(request) {
     const readingItems = rDocs.map((d) => {
       const pdf = isPdfDoc(d)
       const kind = pdf ? 'pdf' : (d.source === 'book' ? 'book' : 'notes')
+      const slug = String(d.courseCode || '').toLowerCase().replace(/\s+/g, '')
       return {
         id: String(d._id), kind, courseCode: d.courseCode,
-        title: titleOf(d.title), subtitle: `${d.courseCode || ''} · ${kind === 'pdf' ? 'PDF' : kind === 'book' ? 'Book' : 'Note'}`,
-        href: courseHref(d.courseCode), url: d.pdfUrl || d.url || null,
-        coverUrl: d.coverUrl || d.cover || d.thumb || null,
+        title: titleOf(d.title), subtitle: `${d.courseCode || ''} · ${kind === 'pdf' ? 'PDF' : kind === 'book' ? 'Book' : 'Note'}${kind === 'notes' && d.order >= 1 ? ` · Chapter ${d.order}` : ''}`,
+        // Books AND notes open straight into the reader on the slug course
+        // page (?reading= deep link) — never the course shell's default
+        // tab and never the /theory examination page.
+        href: kind !== 'pdf' && slug ? `/${slug}?reading=${d._id}` : courseHref(d.courseCode),
+        url: d.pdfUrl || d.url || null,
+        coverUrl: kind === 'notes' ? null : (d.coverUrl || d.cover || d.thumb || null),
+        source: pdf ? 'reading' : (d.source === 'book' ? 'book' : 'reading'),
+        order: d.order ?? null,
       }
     })
     const notes = readingItems.filter((i) => (i.kind === 'notes' || i.kind === 'book') && want('notes')).slice(0, limit)

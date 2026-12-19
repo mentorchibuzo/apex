@@ -3,19 +3,21 @@
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Search, SearchX, LibraryBig, BookOpen, PlayCircle, Headphones, Play, Music, SlidersHorizontal, X, Check, ChevronRight } from 'lucide-react'
+import { Search, SearchX, LibraryBig, BookOpen, NotebookPen, PlayCircle, Headphones, Play, Music, SlidersHorizontal, X, Check, ChevronRight } from 'lucide-react'
 import { fetchJson, TTL } from '@/lib/fetch-json'
 import { getUser } from '@/lib/auth'
 import { trackSearch } from '@/lib/telemetry'
 import { myScope, inScopeOrAsked, queryCourseToken } from '@/lib/scope'
 import SaveToFolder from '@/components/SaveToFolder'
-import BookGrid, { BookCover } from '@/components/BookGrid'
+import BookGrid, { BookCover, NoteRow, bookHref } from '@/components/BookGrid'
 import VideoModal from '@/components/VideoModal'
 
-// Perlego-style unified tabs. Books = PDFs + notes.
+// Perlego-style unified tabs. Books = compiled books + PDFs (covers);
+// notes are separate study notes (rows) — not books.
 const TABS = [
   { id: '', label: 'All' },
   { id: 'books', label: 'Books' },
+  { id: 'notes', label: 'Notes' },
   { id: 'video', label: 'Videos' },
   { id: 'audio', label: 'Audio' },
   { id: 'folders', label: 'Folders' },
@@ -142,7 +144,8 @@ function SearchPageInner() {
     if (['video', 'audio', 'folders'].includes(t)) setTab(t)
     else if (t === 'theory' || t === 'quiz' || t === 'qa') setTab('')
     else if (t === 'folder') setTab('folders')
-    else if (['notes', 'pdf'].includes(t)) setTab('books')
+    else if (t === 'notes') setTab('notes')
+    else if (t === 'pdf') setTab('books')
     else if (!t) setTab('')
     // Only touch the input when the URL actually changed — never clobber
     // keystrokes while typing (typing updates q, not the URL).
@@ -205,8 +208,9 @@ function SearchPageInner() {
 
   const tabbed = useMemo(() => {
     if (!tab) return scoped
-    // Books are readable documents only.
-    if (tab === 'books') return scoped.filter(i => ['notes', 'pdf', 'book'].includes(i.kind))
+    // Books = compiled books + PDFs. Notes stay out — they are not books.
+    if (tab === 'books') return scoped.filter(i => ['book', 'pdf'].includes(i.kind))
+    if (tab === 'notes') return scoped.filter(i => ['notes', 'text', 'image'].includes(i.kind))
     if (tab === 'folders') return scoped.filter(i => i.kind === 'folder')
     return scoped.filter(i => i.kind === tab)
   }, [scoped, tab])
@@ -237,7 +241,8 @@ function SearchPageInner() {
     return list
   }, [tabbed, selCourses, selUploaders, sort])
 
-  const books = filtered.filter(i => ['notes', 'pdf', 'book'].includes(i.kind))
+  const books = filtered.filter(i => ['book', 'pdf'].includes(i.kind))
+  const notesList = filtered.filter(i => ['notes', 'text', 'image'].includes(i.kind))
   const folderHits = filtered.filter(i => i.kind === 'folder')
   const videos = filtered.filter(i => i.kind === 'video')
   const audios = filtered.filter(i => i.kind === 'audio')
@@ -318,8 +323,11 @@ function SearchPageInner() {
     </div>
   )
 
-  // Shelf text is readable docs only.
-  const shelfBooksAll = (shelves?.text || []).filter(t => t.source !== 'theory')
+  // Shelf text splits by kind: compiled books (kind 'book'/source 'book')
+  // go to Books; chapter/upload notes go to Notes. Theory never shelves.
+  const shelfTexts = (shelves?.text || []).filter(t => t.source !== 'theory')
+  const shelfBooksAll = shelfTexts.filter(t => t.kind === 'book' || t.source === 'book')
+  const shelfNotesAll = shelfTexts.filter(t => t.kind !== 'book' && t.source !== 'book')
   // Shelves never show other levels/departments — browsing stays in your
   // world. Search-with-query and the Everything toggle are the way out.
   const mineOnly = scopeMode === 'mine' && scopeObj && scopeObj.mode !== 'all'
@@ -328,7 +336,8 @@ function SearchPageInner() {
   const shelfAudio = (shelves?.audio || []).filter(keepShelf)
   const shelfPdf = (shelves?.pdf || []).filter(keepShelf)
   const shelfBooks = shelfBooksAll.filter(keepShelf)
-  const shelfScopedEmpty = !shelfVideos.length && !shelfAudio.length && !shelfPdf.length && !shelfBooks.length
+  const shelfNotes = shelfNotesAll.filter(keepShelf)
+  const shelfScopedEmpty = !shelfVideos.length && !shelfAudio.length && !shelfPdf.length && !shelfBooks.length && !shelfNotes.length
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-6">
@@ -376,7 +385,7 @@ function SearchPageInner() {
               <Rail>
                 {(() => {
                   const pdfs = shelfPdf.map(p => ({ ...p, kind: 'pdf' }))
-                  const texts = shelfBooks.map(t => ({ ...t, kind: 'text' }))
+                  const texts = shelfBooks.map(t => ({ ...t, kind: 'book' }))
                   const mixed = []
                   const n = Math.max(pdfs.length, texts.length)
                   for (let i = 0; i < n; i++) {
@@ -404,7 +413,7 @@ function SearchPageInner() {
               </h2>
               <BookGrid items={(() => {
                 const pdfs = shelfPdf.map(p => ({ ...p, kind: 'pdf' }))
-                const texts = shelfBooks.map(t => ({ ...t, kind: 'text' }))
+                const texts = shelfBooks.map(t => ({ ...t, kind: 'book' }))
                 const mixed = []
                 const n = Math.max(pdfs.length, texts.length)
                 for (let i = 0; i < n; i++) {
@@ -413,6 +422,25 @@ function SearchPageInner() {
                 }
                 return mixed.slice(5)
               })()} />
+            </section>
+          )}
+
+          {!!shelfNotes.length && (!tab || tab === 'notes') && (
+            <section className="space-y-2">
+              <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
+                <NotebookPen className="size-4 text-muted-foreground" /> Notes
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{shelfNotes.length}</span>
+                {tab !== 'notes' && shelfNotes.length > 5 && (
+                  <button onClick={() => setTab('notes')} className="ml-auto shrink-0 px-1 text-xs font-semibold text-primary">
+                    See all ({shelfNotes.length})
+                  </button>
+                )}
+              </h2>
+              <div className="divide-y divide-border rounded-2xl border bg-card px-3">
+                {shelfNotes.slice(0, tab === 'notes' ? shelfNotes.length : 5).map(t => (
+                  <NoteRow key={t.id} item={{ ...t, kind: t.kind === 'image' ? 'image' : 'notes' }} />
+                ))}
+              </div>
             </section>
           )}
 
@@ -431,7 +459,7 @@ function SearchPageInner() {
       )}
 
       {!needle && shelves && !shelfScopedEmpty && !!tab && (() => {
-        const counts = { books: (shelfPdf || []).length + (shelfBooks || []).length, video: (shelfVideos || []).length, audio: (shelfAudio || []).length }
+        const counts = { books: (shelfPdf || []).length + (shelfBooks || []).length, notes: (shelfNotes || []).length, video: (shelfVideos || []).length, audio: (shelfAudio || []).length }
         if (tab === 'folders' || (counts[tab] || 0) > 0) return null
         return (
           <EmptyState
@@ -536,6 +564,17 @@ function SearchPageInner() {
                 <BookGrid items={books} />
               </section>
             )}
+            {!!notesList.length && (
+              <section className="space-y-2">
+                <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
+                  <NotebookPen className="size-4 text-muted-foreground" /> Notes
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{notesList.length}</span>
+                </h2>
+                <div className="divide-y divide-border rounded-2xl border bg-card px-3">
+                  {notesList.map(item => <NoteRow key={item.id} item={item} />)}
+                </div>
+              </section>
+            )}
             {!!folderHits.length && (
               <section className="space-y-2">
                 <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
@@ -635,9 +674,12 @@ function FolderCard({ item }) {
 // model answer back. Same data as the rows, more presence.
 // Portrait rail card: same cover language as the grid, horizontal scroll.
 function RailBookCard({ item }) {
-  const href = item.kind === 'pdf'
-    ? (item.url || item.href || null)
-    : (item.url && !String(item.url).includes('/courses') ? item.url : (item.href || (item.courseCode ? `/courses/${item.courseCode.toLowerCase().replace(/\s+/g, '')}/theory` : null)))
+  // Same link rules as the grid: books/notes open the reader deep link,
+  // PDFs open the PDF reader — never the /theory examination page.
+  const pdfUrl = item.kind === 'pdf' && /^https?:\/\//.test(item.url || item.href || '')
+    ? `/read?url=${encodeURIComponent(item.url || item.href)}&title=${encodeURIComponent(item.title || 'Reading')}`
+    : null
+  const href = pdfUrl || bookHref(item)
   const body = (
     <>
       <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-lg shadow-md"><BookCover item={item} /></span>
@@ -648,10 +690,10 @@ function RailBookCard({ item }) {
   )
   return (
     <div className="w-[62vw] max-w-56 shrink-0 snap-start space-y-1.5">
-      {href && !String(href).startsWith('/courses') ? (
-        <a href={href} target="_blank" rel="noreferrer" className="block space-y-1.5">{body}</a>
-      ) : href ? (
+      {href && String(href).startsWith('/') ? (
         <Link href={href} className="block space-y-1.5">{body}</Link>
+      ) : href ? (
+        <a href={href} target="_blank" rel="noreferrer" className="block space-y-1.5">{body}</a>
       ) : (
         <div className="space-y-1.5">{body}</div>
       )}
