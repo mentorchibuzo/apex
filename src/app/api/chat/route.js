@@ -62,7 +62,7 @@ async function queryAI(messages) {
         'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
         'X-Title': 'Apex Tutor',
       },
-      body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 1024 }),
+      body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 2048 }),
     })
 
     if (!res.ok) return null
@@ -71,14 +71,22 @@ async function queryAI(messages) {
   } catch { return null } finally { clearTimeout(timer) }
 }
 
-async function loadHistory(email) {
+async function loadHistory(email, sessionId = null) {
   const col = await getCollection('chat_messages')
-  return col.find({ userEmail: email }).sort({ createdAt: -1 }).limit(30).toArray()
+  const filter = { userEmail: email }
+  if (sessionId === 'legacy') {
+    filter.$or = [{ sessionId: { $exists: false } }, { sessionId: null }]
+  } else if (sessionId) {
+    filter.sessionId = sessionId
+  }
+  return col.find(filter).sort({ createdAt: -1 }).limit(30).toArray()
 }
 
-async function saveMessage(email, role, text) {
+async function saveMessage(email, role, text, sessionId = null) {
   const col = await getCollection('chat_messages')
-  await col.insertOne({ userEmail: email, role, text, createdAt: new Date().toISOString() })
+  const doc = { userEmail: email, role, text, createdAt: new Date().toISOString() }
+  if (sessionId) doc.sessionId = sessionId
+  await col.insertOne(doc)
 }
 
 async function handleTodoAction(action, user) {
@@ -801,7 +809,7 @@ async function queryAITools(cfg, messages, ctx) {
           'HTTP-Referer': process.env.FRONTEND_URL || 'https://gss-quiz.workers.dev',
           'X-Title': 'Apex Tutor',
         },
-        body: JSON.stringify({ model, messages: convo, tools: TOOLS, tool_choice: 'auto', temperature: 0.7, max_tokens: 1024 }),
+        body: JSON.stringify({ model, messages: convo, tools: TOOLS, tool_choice: 'auto', temperature: 0.7, max_tokens: 2048 }),
       })
     } catch (e) {
       if (e?.name === 'AbortError') throw new Error('AI request timed out')
@@ -831,6 +839,7 @@ export async function POST(request) {
   try {
     const body = await request.json()
     const { message, userName, sessionEmail } = body
+    const sessionId = body.sessionId ? String(body.sessionId).slice(0, 80) : null
     if (!message?.trim()) return NextResponse.json({ error: 'Message required' }, { status: 400 })
 
     const user = await getUserFromToken(request)
@@ -849,12 +858,12 @@ export async function POST(request) {
         ? `✅ **Correct!** Well done!${session.lastQuiz.explanation ? `\n\n**Explanation:** ${session.lastQuiz.explanation}` : ''}`
         : `❌ **Not quite.** The correct answer is **${correct.toUpperCase()}**.${session.lastQuiz.explanation ? `\n\n**Explanation:** ${session.lastQuiz.explanation}\n\nKeep practicing!'` : ' Keep practicing!'}`
       session.lastQuiz = null
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
     if (answerMatch) {
       const reply = "I'd love to check your answer! Ask me for a question first like *'Quiz me on PHY 102'*";
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
 
@@ -867,13 +876,13 @@ export async function POST(request) {
         const all = await coursesCol.find({}).sort({ code: 1 }).toArray()
         const list = all.map(c => `${c.code} — ${c.title || ''}`).join('\n')
         const reply = `I couldn't find questions for **${courseCode}**. Available courses:\n\n${list}`
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
       }
       const optionsList = Object.entries(q.options || {}).map(([k, v]) => `**${k.toUpperCase()}.** ${v}`).join('\n')
       session.lastQuiz = { correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
       const reply = `Here's a question from **${q.courseCode}** (*${q.section || ''}*):\n\n**${q.question}**\n\n${optionsList}\n\nWhat do you think? Tell me *"The answer is B"*`
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({
         messages: [{ role: 'assistant', text: reply }],
         quiz: { id: q.id, question: q.question, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode },
@@ -889,7 +898,7 @@ export async function POST(request) {
         const optionsList = Object.entries(q.options || {}).map(([k, v]) => `**${k.toUpperCase()}.** ${v}`).join('\n')
         session.lastQuiz = { correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
         const reply = `Sure! Here's a random question:\n\n**${q.question}**\n\n${optionsList}\n\nWhat's your answer?`
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({
           messages: [{ role: 'assistant', text: reply }],
           quiz: { id: q.id, question: q.question, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode },
@@ -902,7 +911,7 @@ export async function POST(request) {
       const block = await buildRoadmapBlock(user, extractCourseCodeFromText(message));
       if (block) {
         const reply = `Here's your semester roadmap, generated from your actual course topics — 12 weeks, paced so nothing piles up at the end. Tap any topic and I'll teach it. 🗺️`;
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({ messages: [{ role: 'assistant', text: reply, blocks: [block] }] })
       }
       // No curriculum data found — fall through to the AI below.
@@ -913,7 +922,7 @@ export async function POST(request) {
       const block = await buildKeyDatesBlock(user, extractCourseCodeFromText(message));
       if (block) {
         const reply = `Here are your semester key dates 🗓️ — tap a course exam and I'll quiz you on it to prepare.`;
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({ messages: [{ role: 'assistant', text: reply, blocks: [block] }] })
       }
     }
@@ -928,7 +937,7 @@ export async function POST(request) {
           const reply = soon
             ? `Here's your exam prediction pack for ${pCode} 🎯 — start with the high-confidence topics and tap any row to drill it before tomorrow.`
             : `Here are the questions most likely to appear in ${pCode}, predicted from the past questions in the bank 🎯 — tap any row to drill that topic.`;
-          if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+          if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
           return NextResponse.json({ messages: [{ role: 'assistant', text: reply, blocks: [block] }] });
         }
       }
@@ -943,7 +952,7 @@ export async function POST(request) {
     // Load chat history for context
     let history = []
     if (email !== 'anonymous') {
-      const raw = await loadHistory(email)
+      const raw = await loadHistory(email, sessionId)
       history = raw.reverse().slice(-20).map(m => ({ role: m.role, content: m.text }))
     }
 
@@ -965,7 +974,7 @@ export async function POST(request) {
 **How to act:** converse first — answer the actual question in friendly text; tools fetch facts FOR your reply, they never replace talking. If they just want to chat or ask "explain X", just talk: explain fully, in your own words, with an example or analogy. Know their courses first (get_my_courses) when the course is unclear. When they ask to learn something from the bank, call get_topic_content (and search_library if the bank lacks it) then teach from the results — grounding in real content, explained in your own words. When they want practice, pull bank questions (browse_questions) or run a timed one (fetch_quiz_question). When they ask what to study or what's likely, use get_my_progress + predict_questions. When they say keep/save/store a lesson, plan or deck, persist it with save_generated and confirm; pull it back later with list/get_generated_content. Present quiz answers with options; the app opens the timer quiz automatically.
 
 **Personality:** Warm, encouraging, knowledgeable — a real tutor having a real conversation. Use occasional emojis. Call the student ${name || 'friend'}. Match length to the question: short for quick facts, THOROUGH for concepts (step-by-step explanation, a concrete example or analogy, then a quick check question). Never hide behind a widget or a bare answer when they asked to learn something.
-**Rules:** NEVER invent quiz questions or bank facts. If a tool finds nothing, say so and teach from your own knowledge, flagged as general help. When you see a message starting with "/answered", the student just answered a modal quiz — give quick feedback, encouragement, and offer another on the same topic. Keep replies text-only — no fenced code blocks unless showing real code examples.
+**Rules:** NEVER invent quiz questions or bank facts. If a tool finds nothing, say so and teach from your own knowledge, flagged as general help. When you see a message starting with "/answered", the student just answered a modal quiz — give quick feedback, encouragement, and offer another on the same topic. Keep replies text-only — no fenced code blocks unless showing real code examples. Stay present in THIS conversation: refer back accurately to what the student said earlier here, follow topic switches cleanly instead of dragging old topics back in, never repeat greetings or re-introduce yourself mid-chat, and if you're unsure what they mean, ask one clarifying question rather than guessing.
 
 **ROADMAP COMPONENT:** when the student asks for a roadmap / semester plan / study plan, append one fenced block: \`\`\`apex [{"type":"roadmap","title":"...","summary":"12 weeks · N courses · M topics","courses":[{"code":"COS 201","title":"...","color":"#1a5276"}],"weeks":[{"week":1,"label":"Week 1","phase":"Build foundations","items":[{"course":"COS 201","topic":"...","color":"#1a5276"}]}]}] \`\`\` — spread their real topics (from get_my_courses/get_topic_content) evenly over 12 weeks, milestone weeks 4/8/12. The app renders it as a clean timeline component, not text.
 
@@ -1056,8 +1065,8 @@ ${courseList}
       const { text: stripped, blocks } = extractApexBlocks(finalText);
       const allBlocks = toolBlock && !blocks.some(b => b.type === 'predictions') ? [...blocks, toolBlock] : blocks;
       if (email !== 'anonymous') {
-        saveMessage(email, 'user', message.trim())
-        saveMessage(email, 'assistant', stripped)
+        saveMessage(email, 'user', message.trim(), sessionId)
+        saveMessage(email, 'assistant', stripped, sessionId)
       }
 
       return NextResponse.json({
@@ -1070,12 +1079,12 @@ ${courseList}
     const greetings = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'sup', 'yo']
     if (greetings.some(g => lower === g || lower.startsWith(g + ' ') || lower === g + '!')) {
       const reply = `Hey${name ? ' ' + name : ''}! 👋 Ready to study?\n\n• *"Quiz me on citizenship"* — practice a topic\n• *"Explain electrostatics"* — learn a concept\n• *"Give me a PHY 102 question"* — specific practice\n• *"Create my semester roadmap"* — week-by-week plan\n• *"When do my exams start?"* — key dates calendar\n• *"Add buy textbooks to my todo"* — stay organized`
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
 
     const reply = `I'm here to help! Try:\n\n📝 **Practice** — *"Quiz me on GSS 112"*\n📖 **Explain** — *"Explain citizenship"*\n🗺️ **Roadmap** — *"Create a roadmap for this semester"*\n🗓️ **Key dates** — *"When do my exams start?"*\n📋 **Todos** — *"Add review notes to my todo"*\n📚 **Courses** — *"What courses are available?"*`
-    if (email !== 'anonymous') { saveMessage(email, 'user', message.trim()); saveMessage(email, 'assistant', reply) }
+    if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
     return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
   } catch (error) {
     console.error('Chat error:', error)
@@ -1087,10 +1096,56 @@ export async function GET(request) {
   try {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ messages: [] })
-    const raw = await loadHistory(user.email)
+    const { searchParams } = new URL(request.url)
+    const col = await getCollection('chat_messages')
+
+    // Session list for the history panel: ?sessions=1
+    if (searchParams.get('sessions') === '1') {
+      const groups = await col.aggregate([
+        { $match: { userEmail: user.email } },
+        { $group: { _id: '$sessionId', updatedAt: { $max: '$createdAt' }, count: { $sum: 1 } } },
+        { $sort: { updatedAt: -1 } },
+        { $limit: 30 },
+      ]).toArray().catch(() => [])
+      const sessions = []
+      for (const g of groups) {
+        const sid = g._id || 'legacy'
+        const filter = sid === 'legacy'
+          ? { userEmail: user.email, $or: [{ sessionId: { $exists: false } }, { sessionId: null }] }
+          : { userEmail: user.email, sessionId: sid }
+        const first = await col.find({ ...filter, role: 'user' }).sort({ createdAt: 1 }).limit(1).toArray().catch(() => [])
+        sessions.push({
+          id: sid,
+          title: sid === 'legacy' ? 'Earlier chats' : String(first[0]?.text || 'New chat').replace(/\s+/g, ' ').trim().slice(0, 60) || 'New chat',
+          updatedAt: g.updatedAt,
+          count: g.count,
+        })
+      }
+      return NextResponse.json({ sessions })
+    }
+
+    const sessionId = searchParams.get('sessionId') || null
+    const raw = await loadHistory(user.email, sessionId)
     const messages = raw.reverse().map(m => ({ role: m.role, text: m.text }))
     return NextResponse.json({ messages })
   } catch {
     return NextResponse.json({ messages: [] })
+  }
+}
+
+// DELETE ?sessionId=<id|'legacy'> — delete one conversation.
+export async function DELETE(request) {
+  try {
+    const user = await getUserFromToken(request)
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const sid = new URL(request.url).searchParams.get('sessionId') || ''
+    const col = await getCollection('chat_messages')
+    const filter = sid === 'legacy' || !sid
+      ? { userEmail: user.email, $or: [{ sessionId: { $exists: false } }, { sessionId: null }] }
+      : { userEmail: user.email, sessionId: String(sid).slice(0, 80) }
+    const res = await col.deleteMany(filter)
+    return NextResponse.json({ success: true, deleted: res.deletedCount })
+  } catch (e) {
+    return NextResponse.json({ error: e.message }, { status: 500 })
   }
 }

@@ -1,11 +1,67 @@
 'use client';
 
 import { useState, useEffect, useRef, Fragment } from 'react';
-import { Send, ArrowLeft, Check, Plus, Trash2, Timer, ListTodo, Lightbulb, Orbit } from 'lucide-react';
+import { Send, ArrowLeft, Check, Plus, Trash2, Timer, ListTodo, Lightbulb, Orbit, History, SquarePen } from 'lucide-react';
 import Link from 'next/link';
 import { getUser, getToken } from '@/lib/auth';
 import QuizModal from '@/components/QuizModal';
 import ApexBlocks from './apex-blocks/ApexBlocks';
+
+const WELCOME = `Hey there! 👋 I'm **Alex**, your study tutor. I can help you practice with past questions, explain concepts, quiz you with a timer, and manage your todo list.\n\nTry:\n• *"Quiz me on PHY 102"*\n• *"Explain citizenship"*\n• *"Create my semester roadmap"*\n• *"Add review notes to my todo"*`;
+
+function newSessionId() {
+  try { return crypto.randomUUID() } catch { return `s-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` }
+}
+function storedSessionId() {
+  try { return localStorage.getItem('alex_session') || null } catch { return null }
+}
+function storeSessionId(id) {
+  try { localStorage.setItem('alex_session', id) } catch {}
+}
+
+function SessionPanel({ sessions, currentId, loading, onSwitch, onDelete, onNew, onClose }) {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-5 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="relative w-full max-w-md rounded-3xl border bg-card shadow-2xl">
+        <div className="flex items-center justify-between border-b px-5 py-4">
+          <span className="text-sm font-bold">Chat history</span>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors" aria-label="Close history">
+            <ArrowLeft className="size-4" />
+          </button>
+        </div>
+        <div className="p-3">
+          <button
+            onClick={onNew}
+            className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2.5 text-sm font-extrabold text-primary-foreground transition hover:opacity-90 active:scale-[0.98]"
+          >
+            <SquarePen className="size-4" /> New chat
+          </button>
+          <div className="max-h-80 space-y-1.5 overflow-y-auto">
+            {loading && !sessions.length && <p className="py-6 text-center text-sm text-muted-foreground">Loading chats…</p>}
+            {!loading && sessions.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No saved chats yet.</p>}
+            {sessions.map(s => (
+              <div
+                key={s.id}
+                className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 transition-colors ${s.id === currentId ? 'border-primary/40 bg-primary/5' : 'hover:bg-muted/60'}`}
+              >
+                <button onClick={() => onSwitch(s.id)} className="min-w-0 flex-1 text-left">
+                  <span className="block truncate text-sm font-bold">{s.title}</span>
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                    {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''} · {s.count} msg{s.count === 1 ? '' : 's'}
+                    {s.id === currentId ? ' · this chat' : ''}
+                  </span>
+                </button>
+                <button onClick={() => onDelete(s.id)} aria-label={`Delete chat ${s.title}`} className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-red-500/10 hover:text-red-500">
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function TodoItem({ todo, onToggle, onDelete }) {
   return (
@@ -166,40 +222,85 @@ export default function AlexChat({ fullPage }) {
   const [user, setUser] = useState(null);
   const [mounted, setMounted] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [sessionId, setSessionId] = useState(() => storedSessionId() || newSessionId());
+  const [sessions, setSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [showSessions, setShowSessions] = useState(false);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+
+  const loadSessionMessages = async (sid) => {
+    try {
+      const r = await fetch(`/api/chat?sessionId=${encodeURIComponent(sid)}`, {
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      const data = await r.json().catch(() => ({}));
+      if (data.messages?.length > 0) {
+        setMessages(data.messages);
+      } else if (fullPage) {
+        setMessages([{ role: 'assistant', text: WELCOME }]);
+      }
+    } catch {
+      if (fullPage) setMessages([{ role: 'assistant', text: WELCOME }]);
+    }
+    setHistoryLoaded(true);
+  };
+
+  const startNewChat = () => {
+    const id = newSessionId();
+    setSessionId(id);
+    storeSessionId(id);
+    setMessages([{ role: 'assistant', text: WELCOME }]);
+    setShowSessions(false);
+    try { inputRef.current?.focus() } catch {}
+  };
+
+  const switchSession = async (id) => {
+    setSessionId(id);
+    storeSessionId(id);
+    setShowSessions(false);
+    setHistoryLoaded(false);
+    await loadSessionMessages(id);
+  };
+
+  const deleteSession = async (id) => {
+    try {
+      await fetch(`/api/chat?sessionId=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+    } catch {}
+    setSessions(prev => prev.filter(s => s.id !== id));
+    if (id === sessionId) startNewChat();
+  };
+
+  const openSessions = async () => {
+    setShowSessions(true);
+    setSessionsLoading(true);
+    try {
+      const r = await fetch('/api/chat?sessions=1', { headers: { Authorization: `Bearer ${getToken()}` } });
+      const d = await r.json().catch(() => ({}));
+      if (Array.isArray(d.sessions)) setSessions(d.sessions);
+    } catch {}
+    setSessionsLoading(false);
+  };
 
   useEffect(() => {
     const u = getUser();
     setUser(u);
     setMounted(true);
+    storeSessionId(sessionId);
 
-    // Load chat history
+    // Load THIS session's chat history (New chat = fresh context).
     if (u?.email) {
-      fetch('/api/chat', {
-        headers: { Authorization: `Bearer ${getToken()}` },
-      })
-        .then(r => r.json())
-        .then(data => {
-          if (data.messages?.length > 0) {
-            setMessages(data.messages);
-          } else if (fullPage) {
-            setMessages([{ role: 'assistant', text: `Hey there! 👋 I'm **Alex**, your study tutor. I can help you practice with past questions, explain concepts, quiz you with a timer, and manage your todo list.\n\nTry:\n• *"Quiz me on PHY 102"*\n• *"Explain citizenship"*\n• *"Create my semester roadmap"*\n• *"Add review notes to my todo"*` }]);
-          }
-          setHistoryLoaded(true);
-        })
-        .catch(() => {
-          if (fullPage) {
-            setMessages([{ role: 'assistant', text: `Hey there! 👋 I'm **Alex**...` }]);
-          }
-          setHistoryLoaded(true);
-        });
+      loadSessionMessages(sessionId);
     } else {
       if (fullPage) {
         setMessages([{ role: 'assistant', text: `Hey there! 👋 I'm **Alex**, your study tutor...` }]);
       }
       setHistoryLoaded(true);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullPage]);
 
   // Load todos on mount
@@ -237,7 +338,7 @@ export default function AlexChat({ fullPage }) {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(user?.email ? { Authorization: `Bearer ${getToken()}` } : {}) },
-        body: JSON.stringify({ message: msg, userName: user?.name?.split(' ')[0] || '', sessionEmail: user?.email || '' }),
+        body: JSON.stringify({ message: msg, userName: user?.name?.split(' ')[0] || '', sessionEmail: user?.email || '', sessionId }),
       });
       const data = await res.json();
 
@@ -298,6 +399,17 @@ export default function AlexChat({ fullPage }) {
       <>
         <QuizModal quiz={quiz} onClose={(result) => { setQuiz(null); if (result) send(`/answered ${result.selected} on ${result.courseCode} (${result.correct ? 'correct' : 'wrong'}, correct was ${result.correctAnswer})`); }} />
         {showTodos && <TodoPanel todos={todos} setTodos={setTodos} onClose={() => setShowTodos(false)} />}
+        {showSessions && (
+          <SessionPanel
+            sessions={sessions}
+            currentId={sessionId}
+            loading={sessionsLoading}
+            onSwitch={switchSession}
+            onDelete={deleteSession}
+            onNew={startNewChat}
+            onClose={() => setShowSessions(false)}
+          />
+        )}
         <div className="mx-auto flex h-dvh w-full max-w-2xl flex-col pb-4 lg:max-w-none">
           <div className="flex shrink-0 items-center gap-3 border-b px-5 py-3.5 lg:px-10">
             <Link href="/" className="flex size-9 items-center justify-center rounded-xl hover:bg-muted transition-colors" aria-label="Back home">
@@ -311,11 +423,27 @@ export default function AlexChat({ fullPage }) {
               <div className="truncate text-xs text-muted-foreground">AI study companion · timer quizzes · todos</div>
             </div>
             <button
+              onClick={openSessions}
+              className="flex size-9 items-center justify-center rounded-xl hover:bg-muted transition-colors"
+              title="Chat history"
+              aria-label="Chat history"
+            >
+              <History className="size-4 text-muted-foreground" />
+            </button>
+            <button
+              onClick={startNewChat}
+              className="flex size-9 items-center justify-center rounded-xl hover:bg-muted transition-colors"
+              title="New chat"
+              aria-label="Start new chat"
+            >
+              <SquarePen className="size-4 text-muted-foreground" />
+            </button>
+            <button
               onClick={() => setShowTodos(true)}
               className="relative flex size-9 items-center justify-center rounded-xl hover:bg-muted transition-colors"
               title="Todos"
             >
-              <Plus className="size-4 text-muted-foreground" />
+              <ListTodo className="size-4 text-muted-foreground" />
               {openTodos > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[8px] font-bold text-primary-foreground">
                   {openTodos}

@@ -148,7 +148,7 @@ export async function GET(request) {
         coverUrl: d.coverUrl || d.cover || d.thumb || null,
       }
     })
-    const notes = readingItems.filter((i) => i.kind === 'notes' && want('notes')).slice(0, limit)
+    const notes = readingItems.filter((i) => (i.kind === 'notes' || i.kind === 'book') && want('notes')).slice(0, limit)
     const pdf = readingItems.filter((i) => i.kind === 'pdf' && want('pdf')).slice(0, limit)
 
     const mediaItems = vDocs.map((d) => {
