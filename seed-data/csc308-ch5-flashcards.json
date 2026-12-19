@@ -1,0 +1,439 @@
+[
+  {
+    "id": "csc308-ch5-01",
+    "section": "Memory Management",
+    "question": "What three responsibilities make up memory management in a multiprogramming OS?",
+    "referenceAnswer": "Deciding where each process's code and data will be placed in main memory; protecting each process's memory from being read or overwritten by other processes; and allowing processes to use more memory than physically exists, if necessary.",
+    "mainConcepts": [
+      "placement",
+      "protection",
+      "exceeding physical memory"
+    ],
+    "keywords": [
+      "memory management",
+      "placement",
+      "protection"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-02",
+    "section": "Memory Management",
+    "question": "Distinguish logical (virtual) addresses from physical addresses.",
+    "referenceAnswer": "Logical/virtual addresses are the addresses used inside a program (e.g. the address of a variable) as written and compiled — the program does not know where it will be loaded. Physical addresses are the actual locations in the machine's memory chips where the data really sits at run time.",
+    "mainConcepts": [
+      "logical vs physical",
+      "program view vs hardware reality"
+    ],
+    "keywords": [
+      "logical address",
+      "physical address",
+      "virtual"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-03",
+    "section": "Memory Management",
+    "question": "What is relocation, and why is it needed at all?",
+    "referenceAnswer": "Relocation is translating the logical addresses a program uses into the correct physical addresses at run time. It is needed because the same program may be loaded at different physical locations at different times, so logical addresses cannot be assumed equal to physical ones.",
+    "mainConcepts": [
+      "relocation definition"
+    ],
+    "keywords": [
+      "relocation",
+      "translation",
+      "loaded anywhere"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-04",
+    "section": "Memory Management",
+    "question": "Contrast compile/load-time relocation with run-time relocation. Why is run-time preferred?",
+    "referenceAnswer": "Compile/load-time fixes addresses when the program is compiled or loaded — simple, but the program can only ever run at one memory location, very inflexible when many processes compete for memory. Run-time relocation maps logical to physical addresses while running, via the MMU, so a process can be loaded anywhere and even moved after starting, without knowing or caring.",
+    "mainConcepts": [
+      "compile-time vs run-time",
+      "MMU",
+      "flexibility"
+    ],
+    "keywords": [
+      "run-time relocation",
+      "MMU",
+      "fixed location"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-05",
+    "section": "Memory Management",
+    "question": "What is contiguous memory allocation?",
+    "referenceAnswer": "The simplest allocation scheme: each process is given a single, unbroken (contiguous) block of physical memory holding all of its code and data at once.",
+    "mainConcepts": [
+      "contiguous allocation"
+    ],
+    "keywords": [
+      "contiguous",
+      "single block"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-06",
+    "section": "Memory Management",
+    "question": "How do fixed partitions work, and what is internal fragmentation?",
+    "referenceAnswer": "Memory is pre-divided into a few fixed-size partitions at setup; each partition holds exactly one process. A small process in a large partition wastes the unused space inside its partition — internal fragmentation. A process larger than every partition cannot run at all.",
+    "mainConcepts": [
+      "fixed partitions",
+      "internal fragmentation"
+    ],
+    "keywords": [
+      "fixed partitions",
+      "internal fragmentation",
+      "wasted inside block"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-07",
+    "section": "Memory Management",
+    "question": "What is external fragmentation? How do dynamic partitions create it?",
+    "referenceAnswer": "With dynamic partitions (e.g. OS/360) each process gets exactly the size it needs, reducing internal fragmentation. But as processes finish, free memory is left as many small scattered blocks; none may be large enough for a new larger process even though total free memory would suffice. That scattered wastage is external fragmentation.",
+    "mainConcepts": [
+      "external fragmentation",
+      "dynamic partitions"
+    ],
+    "keywords": [
+      "external fragmentation",
+      "scattered free blocks",
+      "total free enough"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-08",
+    "section": "Memory Management",
+    "question": "What is compaction, and what does it cost?",
+    "referenceAnswer": "Compaction periodically moves processes around in memory so all free space is combined into one large block, recovering externally fragmented space. It costs time and processing effort, and requires every relocated process to support run-time relocation.",
+    "mainConcepts": [
+      "compaction",
+      "run-time relocation requirement"
+    ],
+    "keywords": [
+      "compaction",
+      "combine free space",
+      "costly"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-09",
+    "section": "Memory Management",
+    "question": "What is the shared weakness of all contiguous allocation schemes?",
+    "referenceAnswer": "A process must be loaded as one single continuous block — the whole process, or at least a very large piece of it, must fit into memory at once. This limitation led to paging and segmentation.",
+    "mainConcepts": [
+      "contiguous weakness"
+    ],
+    "keywords": [
+      "must fit at once",
+      "single block"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-10",
+    "section": "Memory Management",
+    "question": "Explain paging: pages, frames, and why contiguity is no longer required.",
+    "referenceAnswer": "The process's logical address space is divided into equal-sized pages; physical memory is divided into equal-sized frames of the same size. Each page can be placed in any available frame, not necessarily next to the process's other pages — so a process need not occupy contiguous physical memory.",
+    "mainConcepts": [
+      "pages and frames",
+      "non-contiguous placement"
+    ],
+    "keywords": [
+      "paging",
+      "pages",
+      "frames"
+    ],
+    "difficulty": "easy",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-11",
+    "section": "Memory Management",
+    "question": "How does paging address translation work step by step?",
+    "referenceAnswer": "A logical address is split into a page number and an offset within the page. The MMU looks up the page number in the process's page table to get the frame number, then combines frame number with the offset to produce the physical address. The page table records, per page, which frame currently holds it.",
+    "mainConcepts": [
+      "page number + offset",
+      "page table lookup"
+    ],
+    "keywords": [
+      "page table",
+      "page number",
+      "offset",
+      "frame number"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-12",
+    "section": "Memory Management",
+    "question": "Which kind of fragmentation does paging eliminate, and which remains (and how big can it get)?",
+    "referenceAnswer": "Paging eliminates external fragmentation entirely — any free frame can hold any page. A small internal fragmentation remains because a process's last page may not be completely full, but it is limited to at most slightly less than one page.",
+    "mainConcepts": [
+      "no external fragmentation",
+      "bounded internal fragmentation"
+    ],
+    "keywords": [
+      "eliminates external",
+      "last page",
+      "less than one page"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-13",
+    "section": "Memory Management",
+    "question": "Why do large (32/64-bit) address spaces need multi-level page tables?",
+    "referenceAnswer": "A single flat page table for a huge address space could be enormous, mostly recording mappings for memory the process never uses. Multi-level page tables break the table into smaller pieces created only when actually needed, saving memory.",
+    "mainConcepts": [
+      "multi-level page tables"
+    ],
+    "keywords": [
+      "multi-level",
+      "created on demand",
+      "huge address space"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-14",
+    "section": "Memory Management",
+    "question": "How does segmentation differ from paging in how it divides memory?",
+    "referenceAnswer": "Paging divides memory into equal-sized, arbitrary blocks. Segmentation divides the process into variable-sized segments that match how programmers think — e.g. a code segment, a data segment, a stack segment — each sized for its purpose.",
+    "mainConcepts": [
+      "segments vs pages",
+      "logical units"
+    ],
+    "keywords": [
+      "segmentation",
+      "variable size",
+      "code data stack"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-15",
+    "section": "Memory Management",
+    "question": "How does segmentation address translation work, including the safety check?",
+    "referenceAnswer": "A logical address is a segment number plus an offset. The MMU looks up the segment number in the segment table to find the segment's base physical address and its length, checks the offset does not exceed the length, then adds offset to base to get the physical address.",
+    "mainConcepts": [
+      "segment number + offset",
+      "base + limit check"
+    ],
+    "keywords": [
+      "segment table",
+      "base",
+      "length check"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-16",
+    "section": "Memory Management",
+    "question": "Give two advantages of segmentation over pure paging, and its main disadvantage.",
+    "referenceAnswer": "Advantages: segments are logical units, so protection can differ per segment (code read-only/executable, data read/write/non-executable), and segments such as a library's code are easy to share between processes. Disadvantage: variable-sized segments can suffer external fragmentation, like dynamic contiguous allocation.",
+    "mainConcepts": [
+      "per-segment protection",
+      "easy sharing",
+      "external fragmentation risk"
+    ],
+    "keywords": [
+      "segmentation advantages",
+      "protection",
+      "sharing",
+      "external fragmentation"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-17",
+    "section": "Memory Management",
+    "question": "Worked example: page size 4096, logical address 9000, page 2 is in frame 17. Find page number, offset, and physical address.",
+    "referenceAnswer": "9000 / 4096 = page 2, offset 9000 - 8192 = 808. Page table maps page 2 to frame 17, so physical address = 17 x 4096 + 808 = 70,440. The process never needs to know which frame holds its data.",
+    "mainConcepts": [
+      "address translation calculation"
+    ],
+    "keywords": [
+      "page 2",
+      "offset 808",
+      "70440"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-18",
+    "section": "Memory Management",
+    "question": "Calculate: page size 4096, logical address 15000, held in frame 5. Page number, offset, physical address?",
+    "referenceAnswer": "15000 / 4096 = page 3 (3 x 4096 = 12288), offset 15000 - 12288 = 2712. Physical address = 5 x 4096 + 2712 = 20,480 + 2,712 = 23,192.",
+    "mainConcepts": [
+      "address translation calculation"
+    ],
+    "keywords": [
+      "page 3",
+      "offset 2712",
+      "23192"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-19",
+    "section": "Memory Management",
+    "question": "How does the buddy system allocate memory on a request?",
+    "referenceAnswer": "Blocks are always powers of two (4 KB, 8 KB, 16 KB...). The system finds the smallest available block at least as large as the request; if it is too large, it is repeatedly split in half into two 'buddies' until the correct power-of-two size is obtained.",
+    "mainConcepts": [
+      "buddy allocation",
+      "splitting"
+    ],
+    "keywords": [
+      "buddy system",
+      "power of two",
+      "split"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-20",
+    "section": "Memory Management",
+    "question": "How does the buddy system free memory, and what fragmentation remains?",
+    "referenceAnswer": "On free, it checks whether the neighbouring buddy block is also free; if so they merge into one larger block, repeatedly where possible — reducing external fragmentation over time, quickly. Weakness: requests round up to the next power of two (20 KB becomes 32 KB), wasting the difference — buddy-specific internal fragmentation.",
+    "mainConcepts": [
+      "buddy merging",
+      "rounding waste"
+    ],
+    "keywords": [
+      "merge buddies",
+      "round up",
+      "internal fragmentation"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-21",
+    "section": "Memory Management",
+    "question": "Why combine paging and segmentation in one system?",
+    "referenceAnswer": "The address space is first divided into segments (logical organization and per-segment protection of segmentation), then each segment is paged (non-contiguous frames, no external fragmentation of paging). You get both benefits: logical structuring plus placement freedom.",
+    "mainConcepts": [
+      "combined paging+segmentation"
+    ],
+    "keywords": [
+      "segmented paging",
+      "both benefits"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-22",
+    "section": "Memory Management",
+    "question": "How do base and limit registers enforce memory protection?",
+    "referenceAnswer": "Base holds the process's starting physical address; limit holds its size. Hardware adds base to every generated address and checks the result stays within base+limit; outside access raises an exception to the OS. Only the OS in privileged mode may change these registers, so an application cannot expand its own range.",
+    "mainConcepts": [
+      "base and limit registers",
+      "privileged mode"
+    ],
+    "keywords": [
+      "base register",
+      "limit register",
+      "exception"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-23",
+    "section": "Memory Management",
+    "question": "What are protection bits, and who checks them?",
+    "referenceAnswer": "Per-entry flags in page/segment tables saying whether that page/segment may be read, written, or executed. The MMU checks them on every single memory access and raises an exception if the attempted operation is not allowed (e.g. writing to a read-only page) — enforced by hardware, regardless of application software.",
+    "mainConcepts": [
+      "protection bits",
+      "hardware check per access"
+    ],
+    "keywords": [
+      "protection bits",
+      "read write execute",
+      "MMU check"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-24",
+    "section": "Memory Management",
+    "question": "How is memory deliberately shared between processes under paging and under segmentation?",
+    "referenceAnswer": "Paging: two processes' separate page tables both point entries at the very same physical frame — same underlying memory, private tables/views. Segmentation: several processes' segment tables point at the same base address for a shared segment (e.g. a library's code), while data and stack segments stay private.",
+    "mainConcepts": [
+      "shared frames",
+      "shared segments"
+    ],
+    "keywords": [
+      "shared memory",
+      "same frame",
+      "same base"
+    ],
+    "difficulty": "hard",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-25",
+    "section": "Memory Management",
+    "question": "Why is shared memory valuable, and what responsibility comes with it?",
+    "referenceAnswer": "One physical copy of a common library's code serves every process using it, saving memory that would be wasted on identical copies. Sharing is also one of the fastest IPC mechanisms — processes read/write shared data directly without OS calls on every access — but users must carefully synchronise access to the shared data.",
+    "mainConcepts": [
+      "one copy of library",
+      "fast IPC",
+      "synchronisation duty"
+    ],
+    "keywords": [
+      "shared memory benefits",
+      "IPC",
+      "synchronise"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  },
+  {
+    "id": "csc308-ch5-26",
+    "section": "Memory Management",
+    "question": "A process needs 20 KB in the buddy system. What block does it get, how much is wasted, and what kind of fragmentation is that?",
+    "referenceAnswer": "Blocks are powers of two, so 20 KB rounds up to the next power of two: a 32 KB block. 12 KB is wasted inside the allocated block — internal fragmentation specific to the buddy system.",
+    "mainConcepts": [
+      "buddy rounding example"
+    ],
+    "keywords": [
+      "32 KB",
+      "wasted 12 KB",
+      "internal fragmentation"
+    ],
+    "difficulty": "medium",
+    "maxPoints": 10
+  }
+]

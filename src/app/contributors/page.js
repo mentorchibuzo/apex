@@ -643,7 +643,7 @@ function ContributorsContent() {
                   {revData.pending.map(it => {
                     const { Icon, tint } = kindMeta(it)
                     return (
-                      <button key={`${it.collection}-${it.id}`} type="button" onClick={() => openRev(it)} className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left transition-colors hover:bg-muted/60">
+                      <button key={`${it.collection}-${it.id}`} type="button" onClick={() => openRev(it)} className="flex min-h-14 w-full items-center gap-2.5 px-3.5 py-3 text-left transition-colors hover:bg-muted/60 active:bg-muted">
                         <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tint}`}><Icon className="size-4" /></span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold">{it.title}</span>

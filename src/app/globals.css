@@ -428,6 +428,12 @@ html, body { overflow-x: hidden; max-width: 100vw; }
 @keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
 
+/* Bottom-sheet entrance: short, damped slide-up (no overshoot/bounce,
+   which reads as shake on mobile). */
+.sheet-in { animation: sheetIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes sheetIn { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sheet-in { animation: none; } }
+
 /* ─── Instant press feedback on EVERY clickable ───
    Two parts: (1) kill the mobile tap delay so the press registers the
    moment skin touches glass; (2) a universal pressed look (quick brightness

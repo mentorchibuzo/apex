@@ -20,8 +20,9 @@ import FullNoteEditor from '@/components/FullNoteEditor'
 import { AuthorAvatar, authorDisplayName } from '@/components/AuthorChip'
 
 const labelCls = 'mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground'
-const inputCls = 'w-full rounded-full border border-transparent bg-muted/70 px-4 py-3 text-sm font-medium outline-none transition-all placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-primary/40 focus:bg-card'
-const areaCls = 'w-full resize-none rounded-2xl border border-transparent bg-muted/70 px-4 py-3 text-sm font-medium outline-none transition-all placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-primary/40 focus:bg-card'
+// text-base on mobile (16px) prevents iOS focus-zoom jumps; sm+ drops back.
+const inputCls = 'w-full rounded-full border border-transparent bg-muted/70 px-4 py-3 text-base font-medium outline-none transition-all placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-primary/40 focus:bg-card sm:text-sm'
+const areaCls = 'w-full resize-none rounded-2xl border border-transparent bg-muted/70 px-4 py-3 text-base font-medium outline-none transition-all placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-primary/40 focus:bg-card sm:text-sm'
 
 export function fmtDate(d) {
   if (!d) return ''
@@ -153,7 +154,7 @@ function ContentPreview({ item }) {
     return (
       <div className="space-y-2">
         {p.title && <p className="text-[15px] font-bold">{p.title}</p>}
-        <p className="max-h-60 overflow-y-auto whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{plain || '(empty note)'}</p>
+        <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{plain || '(empty note)'}</p>
       </div>
     )
   }
@@ -309,7 +310,7 @@ export function ReviewerItemEditor({ item, onDone, demo = false }) {
               </div>
               <div>
                 <label className={labelCls}>Type</label>
-                <select value={draft.questionType} onChange={e => set({ questionType: e.target.value })} className="w-full appearance-none rounded-full border border-transparent bg-muted/70 px-4 py-3 text-sm font-bold outline-none transition-all focus:border-primary/40 focus:bg-card">
+                <select value={draft.questionType} onChange={e => set({ questionType: e.target.value })} className="w-full appearance-none rounded-full border border-transparent bg-muted/70 px-4 py-3 text-base font-bold outline-none transition-all focus:border-primary/40 focus:bg-card sm:text-sm">
                   <option value="sba">MCQ (SBA)</option>
                   <option value="fib">Fill in the blank</option>
                 </select>
@@ -370,7 +371,7 @@ export function ReviewerItemEditor({ item, onDone, demo = false }) {
       {showDecline && (
         <div className="mt-4 rounded-3xl border border-red-500/30 bg-red-500/5 p-4">
           <label className={labelCls} htmlFor="decline-reason">Why are you declining? <span className="font-semibold normal-case text-red-500">(required — the contributor sees this)</span></label>
-          <AutoTextarea id="decline-reason" value={reason} onChange={e => setReason(e.target.value)} minRows={3} autoFocus
+          <AutoTextarea id="decline-reason" value={reason} onChange={e => setReason(e.target.value)} minRows={3}
             placeholder="e.g. The options don’t match the question — an option is missing." className={areaCls + ' overflow-hidden bg-background'} />
           <div className="mt-3 flex gap-2">
             <button onClick={() => act('reject')} disabled={!!busy || reason.trim().length < 3}
@@ -383,20 +384,20 @@ export function ReviewerItemEditor({ item, onDone, demo = false }) {
       )}
 
       {/* ── Sticky verdict bar ────────────────────────────────────────── */}
-      <div className="sticky bottom-0 -mx-4 mt-5 border-t bg-background/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-4 mt-5 border-t bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <div className="flex items-center gap-2">
           {!showDecline && (
             <button onClick={() => setShowDecline(true)} disabled={!!busy}
-              className="flex items-center gap-1.5 rounded-full border border-red-300 px-4 py-3 text-sm font-extrabold text-red-600 transition-all hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60">
+              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-red-300 px-4 py-3 text-sm font-extrabold text-red-600 transition-all hover:bg-red-500/10 active:scale-[0.98] disabled:opacity-60">
               <XCircle className="size-4" /> Decline
             </button>
           )}
           <button onClick={() => act('edit')} disabled={!!busy || !changed}
-            className="rounded-full border px-4 py-3 text-sm font-extrabold transition-all hover:bg-muted active:scale-[0.98] disabled:opacity-50">
+            className="min-h-11 shrink-0 rounded-full border px-4 py-3 text-sm font-extrabold transition-all hover:bg-muted active:scale-[0.98] disabled:opacity-50">
             {busy === 'edit' ? <Loader2 className="size-4 animate-spin" /> : 'Save edits'}
           </button>
           <button onClick={() => act('approve')} disabled={!!busy}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60">
+            className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60">
             {busy === 'approve' ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
             {changed ? 'Save & approve' : 'Approve'}
           </button>

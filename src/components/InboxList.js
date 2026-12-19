@@ -3,20 +3,25 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Bell, BellOff, CheckCheck, Trophy, BookOpen, TrendingUp, Star, UserPlus, MessageCircle, ClipboardCheck } from 'lucide-react'
+import { BadgeCheck, Bell, BellOff, BookOpen, CheckCheck, ChevronRight, ClipboardCheck, Flame, Mail, MessageCircle, TrendingUp, Trophy, UserPlus, XCircle } from 'lucide-react'
 import { getUser, getToken } from '@/lib/auth'
 import { Skeleton } from '@/components/ui/skeleton'
 
+// Modern tint chips (Tailwind colour tokens, matching the rest of the
+// app) — replaces the old flat-hex palette.
 const TYPE_CONFIG = {
-  quiz_complete: { icon: CheckCheck, color: '#4cd137', bg: '#4cd13715' },
-  rank_change: { icon: TrendingUp, color: '#ff9f43', bg: '#ff9f4315' },
-  achievement: { icon: Trophy, color: '#ffc048', bg: '#ffc04815' },
-  new_course: { icon: BookOpen, color: '#130f40', bg: '#130f4015' },
-  streak: { icon: Star, color: '#e056a0', bg: '#e056a015' },
-  follow: { icon: UserPlus, color: '#4bc0c0', bg: '#4bc0c015' },
-  dm: { icon: MessageCircle, color: '#a55eea', bg: '#a55eea15' },
-  contribute: { icon: ClipboardCheck, color: '#0984e3', bg: '#0984e315' },
-  system: { icon: Bell, color: '#636e72', bg: '#636e7215' },
+  quiz_complete: { icon: CheckCheck, chip: 'bg-emerald-500/10 text-emerald-600' },
+  rank_change: { icon: TrendingUp, chip: 'bg-amber-500/10 text-amber-600' },
+  achievement: { icon: Trophy, chip: 'bg-yellow-500/10 text-yellow-600' },
+  new_course: { icon: BookOpen, chip: 'bg-violet-500/10 text-violet-600' },
+  streak: { icon: Flame, chip: 'bg-orange-500/10 text-orange-600' },
+  follow: { icon: UserPlus, chip: 'bg-cyan-500/10 text-cyan-600' },
+  dm: { icon: MessageCircle, chip: 'bg-purple-500/10 text-purple-600' },
+  contribute: { icon: ClipboardCheck, chip: 'bg-blue-500/10 text-blue-600' },
+  'contribute-approved': { icon: BadgeCheck, chip: 'bg-emerald-500/10 text-emerald-600' },
+  'contribute-declined': { icon: XCircle, chip: 'bg-red-500/10 text-red-600' },
+  'contribute-request': { icon: Mail, chip: 'bg-sky-500/10 text-sky-600' },
+  system: { icon: Bell, chip: 'bg-muted text-muted-foreground' },
 }
 
 function pingRead() {
@@ -42,34 +47,23 @@ function NotificationItem({ notif, onRead }) {
   return (
     <button
       onClick={() => onRead(notif)}
-      className={`flex w-full items-start gap-3 rounded-xl p-3 text-left transition-colors ${
-        notif.read ? 'bg-card' : 'bg-primary/5'
-      } hover:bg-muted/50 active:scale-[0.99]`}
+      className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60 active:bg-muted"
     >
-      <div
-        className="flex size-9 shrink-0 items-center justify-center rounded-lg"
-        style={{ background: config.bg }}
-      >
-        <Icon className="size-4" style={{ color: config.color }} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-sm font-semibold">{notif.title}</span>
+      <span className={`flex size-11 shrink-0 items-center justify-center rounded-2xl ${config.chip}`}>
+        <Icon className="size-5" strokeWidth={2.1} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className={`truncate text-sm ${notif.read ? 'font-semibold' : 'font-bold'}`}>{notif.title}</span>
           {!notif.read && (
             <span className="size-2 shrink-0 rounded-full bg-primary" />
           )}
-        </div>
-        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{notif.message}</p>
-        <span className="mt-1 block text-[10px] text-muted-foreground/60">{getTimeAgo(notif.createdAt)}</span>
-      </div>
+        </span>
+        <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-muted-foreground">{notif.message}</span>
+        <span className="mt-1 block text-[11px] font-medium text-muted-foreground/70">{getTimeAgo(notif.createdAt)}</span>
+      </span>
       {notif.link && (
-        <Link
-          href={notif.link}
-          onClick={(e) => e.stopPropagation()}
-          className="mt-1 shrink-0 rounded-lg bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary hover:bg-primary/20"
-        >
-          View
-        </Link>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground/50" />
       )}
     </button>
   );
@@ -173,9 +167,16 @@ export default function InboxList({ onUnread, query = '', refreshKey = 0, types 
 
   if (loading) {
     return (
-      <div className="space-y-3">
+      <div className="divide-y divide-border overflow-hidden rounded-3xl border bg-card" aria-hidden="true">
         {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-20 w-full rounded-xl" />
+          <div key={i} className="flex items-center gap-3 px-4 py-3.5">
+            <Skeleton className="size-11 shrink-0 rounded-2xl" />
+            <div className="min-w-0 flex-1">
+              <Skeleton className="h-3.5 w-2/3 rounded-full" />
+              <Skeleton className="mt-2 h-3 w-full rounded-full" />
+              <Skeleton className="mt-2 h-2.5 w-1/4 rounded-full" />
+            </div>
+          </div>
         ))}
       </div>
     );
@@ -183,9 +184,9 @@ export default function InboxList({ onUnread, query = '', refreshKey = 0, types 
 
   if (!user) {
     return (
-      <div className="rounded-xl border border-dashed p-5 text-center">
+      <div className="rounded-3xl border border-dashed bg-card px-4 py-10 text-center">
         <p className="text-sm text-muted-foreground">Sign in to see your inbox.</p>
-        <Link href="/auth" className="mt-2 inline-block rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">
+        <Link href="/auth" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground transition hover:opacity-90">
           Sign In
         </Link>
       </div>
@@ -206,10 +207,12 @@ export default function InboxList({ onUnread, query = '', refreshKey = 0, types 
   if (scoped.length === 0) {
     const contributeOnly = types && types.length && types.every(t => t === 'contribute');
     return (
-      <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
-        <BellOff className="size-12 opacity-30" />
-        <p className="text-sm">{contributeOnly ? 'No contribution updates yet' : 'No messages yet'}</p>
-        <p className="text-xs">{contributeOnly ? 'Submissions, approvals and review decisions land here.' : 'Nudges from study buddies, race results, and announcements land here.'}</p>
+      <div className="flex flex-col items-center gap-2 rounded-3xl border border-dashed bg-card px-4 py-12 text-center">
+        <span className="mb-1 flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <BellOff className="size-5" />
+        </span>
+        <p className="text-sm font-bold text-foreground">{contributeOnly ? 'No contribution updates yet' : 'No messages yet'}</p>
+        <p className="max-w-64 text-xs leading-relaxed text-muted-foreground">{contributeOnly ? 'Submissions, approvals and review decisions land here.' : 'Nudges from study buddies, race results, and announcements land here.'}</p>
       </div>
     );
   }
@@ -218,27 +221,28 @@ export default function InboxList({ onUnread, query = '', refreshKey = 0, types 
     return <p className="py-10 text-center text-sm text-muted-foreground">No matches for “{query}”.</p>;
   }
 
+  const sectionLabel = 'text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground';
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {unreadShown.length > 0 && (
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-semibold text-muted-foreground">New</h3>
-          <button onClick={markAllRead} className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-            <CheckCheck className="size-3.5" /> Mark all read
-          </button>
-        </div>
-      )}
-      {unreadShown.length > 0 && (
-        <div className="space-y-1.5">
-          {unreadShown.map((n) => (
-            <NotificationItem key={n._id} notif={n} onRead={markRead} />
-          ))}
+        <div>
+          <div className="mb-2 flex items-center justify-between px-1">
+            <h3 className={sectionLabel}>New</h3>
+            <button onClick={markAllRead} className="inline-flex items-center gap-1 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] font-extrabold text-muted-foreground transition-colors hover:text-foreground">
+              <CheckCheck className="size-3.5" /> Mark all read
+            </button>
+          </div>
+          <div className="divide-y divide-border overflow-hidden rounded-3xl border bg-card">
+            {unreadShown.map((n) => (
+              <NotificationItem key={n._id} notif={n} onRead={markRead} />
+            ))}
+          </div>
         </div>
       )}
       {readShown.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="px-1 text-xs font-semibold text-muted-foreground">Earlier</h3>
-          <div className="space-y-1.5">
+        <div>
+          <h3 className={`mb-2 px-1 ${sectionLabel}`}>Earlier</h3>
+          <div className="divide-y divide-border overflow-hidden rounded-3xl border bg-card">
             {readShown.map((n) => (
               <NotificationItem key={n._id} notif={n} onRead={markRead} />
             ))}
