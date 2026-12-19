@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, Fragment } from 'react';
 import { Send, ArrowLeft, Check, Plus, Trash2, Timer, ListTodo, Lightbulb, Orbit, History, SquarePen } from 'lucide-react';
 import Link from 'next/link';
 import { getUser, getToken } from '@/lib/auth';
+import { toast } from 'sonner';
 import QuizModal from '@/components/QuizModal';
 import ApexBlocks from './apex-blocks/ApexBlocks';
 
@@ -341,6 +342,15 @@ export default function AlexChat({ fullPage }) {
         body: JSON.stringify({ message: msg, userName: user?.name?.split(' ')[0] || '', sessionEmail: user?.email || '', sessionId }),
       });
       const data = await res.json();
+
+      // Surface the exact AI provider error (server logs are invisible to
+      // the dev helping the student) — toast for admins, console for all.
+      if (data.aiError) {
+        console.warn('[Alex] AI error:', data.aiError);
+        if (user?.admin || user?.role === 'admin') {
+          toast.error(`Alex AI: ${data.aiError.message || data.aiError.path || 'provider error'}`, { duration: 8000 });
+        }
+      }
 
       if (data.messages) {
         setMessages(prev => [...prev, ...data.messages]);

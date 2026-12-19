@@ -117,6 +117,16 @@ async function handleTodoAction(action, user) {
   return null
 }
 
+// Last AI failure, surfaced to admins (chat response `aiError` field +
+// GET ?ai-status=1) instead of being swallowed into canned fallbacks —
+// a dead provider (e.g. OpenRouter 402 insufficient credits) otherwise
+// looks exactly like "Alex is dumb" with no visible reason.
+let lastAiError = null
+function noteAiError(path, e) {
+  lastAiError = { at: new Date().toISOString(), path, message: String(e?.message || e).slice(0, 500) }
+  console.error(`[alex] ${path} failed —`, lastAiError.message)
+}
+
 // Keep a simple in-memory session for active quiz tracking
 const sessions = new Map()
 function getSession(email) {
@@ -815,7 +825,10 @@ async function queryAITools(cfg, messages, ctx) {
       if (e?.name === 'AbortError') throw new Error('AI request timed out')
       throw e
     } finally { clearTimeout(timer) }
-    if (!res.ok) throw new Error(`tools call failed: ${res.status}`)
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '')
+      throw new Error(`tools call failed: ${res.status} ${errText.slice(0, 300)}`)
+    }
     const data = await res.json()
     const msg = data.choices?.[0]?.message
     if (!msg) throw new Error('empty reply')
@@ -1114,10 +1127,22 @@ Rules: max 1 guided_step per reply, with your teaching around it in normal text 
       } catch (e) {
         // Never swallow model failures silently — they present to the
         // student as a dumb keyword bot falling back to canned text.
-        console.error('[alex] tools path failed, falling back:', e?.message || e)
+        noteAiError('tools:' + aiCfg.provider, e)
+        // Primary provider dead (e.g. OpenRouter 402 insufficient
+        // credits): retry the same tool loop on Groq when configured.
+        if (aiCfg.provider === 'openrouter' && process.env.GROQ_API_KEY) {
+          try {
+            const groqCfg = { apiKey: process.env.GROQ_API_KEY, baseUrl: 'https://api.groq.com/openai/v1', model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b', provider: 'groq' }
+            const r2 = await queryAITools(groqCfg, aiMessages, toolCtx)
+            if (r2.text) {
+              finalText = r2.text; quizData = r2.quizData; toolBlock = r2.block || null
+              console.warn('[alex] Groq failover succeeded after OpenRouter failure')
+            }
+          } catch (e2) { noteAiError('tools:groq-failover', e2) }
+        }
       }
     } else {
-      console.error('[alex] NO AI KEY configured (OPENROUTER_API_KEY / GROQ_API_KEY) — replies will be canned fallbacks')
+      noteAiError('config', new Error('NO AI KEY configured (OPENROUTER_API_KEY / GROQ_API_KEY) — replies will be canned fallbacks'))
     }
 
     if (!finalText) {
@@ -1148,7 +1173,7 @@ ${courseList}
 - **When you see a message starting with "/answered"**, it means the student just answered a quiz question in the modal. Give them quick feedback, encouragement, and ask if they want another question on the same topic.`
 
       let aiReply = null
-      try { aiReply = await queryAI([{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: message.trim() }]) } catch (e) { console.error('[alex] legacy model call failed:', e?.message || e) }
+      try { aiReply = await queryAI([{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: message.trim() }]) } catch (e) { noteAiError('legacy', e) }
 
       if (aiReply) {
         finalText = aiReply
@@ -1200,7 +1225,7 @@ ${courseList}
     if (greetings.some(g => cleanLower === g || cleanLower.startsWith(g + ' '))) {
       const reply = `Hey${name ? ' ' + name : ''}! 👋 What are we working on — a timed quiz, an explanation, or your roadmap?`
       if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
-      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }], aiError: lastAiError })
     }
     if (/\b(thank|thanks|bye|goodbye|great|nice|cool|perfect|awesome)\b/.test(cleanLower) && cleanLower.length < 40) {
       const bye = /\b(bye|goodbye)\b/.test(cleanLower)
@@ -1208,17 +1233,17 @@ ${courseList}
         ? `Bye${name ? ' ' + name : ''}! 👋 Come back when you're ready to study.`
         : `Anytime${name ? ', ' + name : ''}! 👍 Want another question, or shall we look at your roadmap?`
       if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
-      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }], aiError: lastAiError })
     }
     if (/^(ok|okay|k|yep|yes|yeah|sure|alright)$/.test(cleanLower)) {
       const reply = `👍 Got it. Tell me a course or topic — *"Quiz me on GSS 112"* or *"Explain photosynthesis"* — and we're off.`
       if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
-      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+      return NextResponse.json({ messages: [{ role: 'assistant', text: reply }], aiError: lastAiError })
     }
 
     const reply = `I didn't quite catch that${name ? ', ' + name : ''}. What do you want to work on — a past question (*"quiz me on GSS 112"*), an explanation (*"explain citizenship"*), your roadmap, or your todos?`
     if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
-    return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
+    return NextResponse.json({ messages: [{ role: 'assistant', text: reply }], aiError: lastAiError })
   } catch (error) {
     console.error('Chat error:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
@@ -1227,6 +1252,25 @@ ${courseList}
 
 export async function GET(request) {
   try {
+    // AI diagnostics: GET /api/chat?ai-status=1 — exact provider/model
+    // and the last failure (e.g. OpenRouter 402 insufficient credits).
+    // Admin-only in production; open in dev so it can be curl-checked.
+    const sp = new URL(request.url).searchParams
+    if (sp.get('ai-status') === '1') {
+      const u = await getUserFromToken(request)
+      const isAdmin = !!(u?.admin || u?.role === 'admin')
+      if (!isAdmin && process.env.NODE_ENV === 'production') return NextResponse.json({ error: 'Admin only' }, { status: 403 })
+      const cfg = resolveAiConfig()
+      return NextResponse.json({
+        provider: cfg.provider, model: cfg.model, hasKey: !!cfg.apiKey,
+        groqKeyPresent: !!process.env.GROQ_API_KEY,
+        groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+        lastError: lastAiError,
+        hint: !cfg.apiKey
+          ? 'Set OPENROUTER_API_KEY or GROQ_API_KEY in env.'
+          : 'A 402 here means the OpenRouter account has no credits — top up at openrouter.ai/settings/credits. Groq failover covers chat meanwhile when GROQ_API_KEY is set.',
+      })
+    }
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ messages: [] })
     const { searchParams } = new URL(request.url)
