@@ -571,6 +571,30 @@ function sanitizePredictions(b) {
   };
 }
 
+function sanitizeLessonOutline(b) {
+  if (!b?.courseCode || !Array.isArray(b.topics)) return null;
+  const topics = b.topics.slice(0, 24).map(t => {
+    if (!t?.title) return null;
+    const subtopics = (Array.isArray(t.subtopics) ? t.subtopics : [])
+      .filter(s => typeof s === 'string' && s.trim())
+      .map(s => s.slice(0, 90))
+      .slice(0, 6);
+    return {
+      title: bstr(t.title, 200),
+      state: ['done', 'next', 'todo'].includes(t.state) ? t.state : 'todo',
+      ...(subtopics.length ? { subtopics } : {}),
+    };
+  }).filter(Boolean);
+  if (!topics.length) return null;
+  return {
+    type: 'lesson_outline',
+    title: bstr(b.title, 140) || bstr(b.courseCode, 32),
+    courseCode: bstr(b.courseCode, 32),
+    ...(b.courseTitle ? { courseTitle: bstr(b.courseTitle, 120) } : {}),
+    topics,
+  };
+}
+
 function sanitizeBlocks(arr) {
   if (!Array.isArray(arr)) return [];
   const out = [];
@@ -586,6 +610,10 @@ function sanitizeBlocks(arr) {
     }
     if (b.type === 'predictions') {
       try { const r = sanitizePredictions(b); if (r) out.push(r); } catch {}
+      continue;
+    }
+    if (b.type === 'lesson_outline') {
+      try { const r = sanitizeLessonOutline(b); if (r) out.push(r); } catch {}
       continue;
     }
     if (b.type !== 'guided_step') continue;
@@ -737,6 +765,64 @@ async function buildRoadmapBlock(user, requestedCode) {
   } catch {
     return null;
   }
+}
+
+// ---------- Teach flow: structured lesson outline + deep dives ----------
+// "Teach anatomy" → full topic outline for the course (lesson_outline
+// block). Tapping a topic sends Teach me "<topic>" in <CODE> → grounded
+// deep dive + the same outline with that topic marked done and the next
+// topic flagged "Recommended next". Catalogue topic titles are often
+// comma-string syllabus entries, so the first segment is the topic title
+// and the rest become its subtopics.
+function splitTopicTitle(raw) {
+  const clean = (s) => s.trim().replace(/[;,.]+$/, '').trim();
+  const text = String(raw || '').trim();
+  const parts = text.split(/[,;]/).map(clean).filter(Boolean);
+  if (parts.length > 1 && parts[0].length >= 6) {
+    return { title: parts[0], subtopics: parts.slice(1, 6), raw: text };
+  }
+  return { title: clean(text), subtopics: [], raw: text };
+}
+
+async function loadCourseOutline(courseCode) {
+  const code = courseCode;
+  if (!code) return null;
+  let meta = null;
+  try { meta = await getCollection('courses').then(c => c.findOne({ code })); } catch {}
+  const docs = await getCollection('curriculum_topics')
+    .then(c => c.find({ courseCode: code }).sort({ order: 1 }).toArray())
+    .catch(() => []);
+  const seen = new Set();
+  const topics = [];
+  for (const d of docs) {
+    const t = splitTopicTitle(d.title || d.name || '');
+    if (!t.title) continue;
+    const key = t.title.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    topics.push(t);
+  }
+  if (!topics.length) return null;
+  return { code, title: meta?.title || '', topics };
+}
+
+function buildLessonOutlineBlock(outline, currentIdx, doneBlob) {
+  const topics = outline.topics.map((t, i) => {
+    const done = i === currentIdx || (t.title.length >= 8 && doneBlob.includes(t.title.toLowerCase()));
+    return { title: t.title, subtopics: t.subtopics, state: done ? 'done' : 'todo' };
+  });
+  // Recommended next: first untouched topic after the current one,
+  // otherwise the first untouched topic overall.
+  let nextIdx = topics.findIndex((t, i) => t.state !== 'done' && i > currentIdx);
+  if (nextIdx < 0) nextIdx = topics.findIndex(t => t.state !== 'done');
+  if (nextIdx >= 0) topics[nextIdx].state = 'next';
+  return sanitizeLessonOutline({
+    type: 'lesson_outline',
+    title: `${outline.code} outline`,
+    courseCode: outline.code,
+    courseTitle: outline.title,
+    topics,
+  });
 }
 
 const EXAM_INTENT = /(exam|test).{0,40}\b(when|date|dates|start|starts|begin|schedule|timetable|calendar)\b|\b(when|timetable|calendar|key dates|important dates)\b.{0,40}(exam|test)/i;
@@ -1002,6 +1088,128 @@ export async function POST(request) {
       // No course named or no bank data — fall through to the AI, which can ask.
     }
 
+    // --- TEACH FLOW: "teach anatomy" → course outline component; tapping
+    // a topic ("Teach me \"<topic>\" in <CODE>") → grounded deep dive +
+    // the outline back with progress (done ✓, next recommended). ---
+    {
+      const teachM = message.match(/^\s*teach(?:\s+me)?\s+(?:about\s+)?(.+?)\s*\.?\s*$/i);
+      const teachRef = teachM && /\b(that|this|it|again|same)\b/i.test(teachM[1]);
+      if (teachM && !teachRef) {
+        const tCode = extractCourseCodeFromText(message);
+        const phrase = teachM[1]
+          .replace(/[“”"]/g, '')
+          .replace(/\b(?:in|for|of)\s+(?:[A-Z]{2,}\s*\d{2,4})\b.*$/i, '')
+          .replace(/\b[A-Z]{2,}\s*\d{2,4}\b/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .replace(/[?.!]+$/, '');
+
+        let courseCode = tCode || null;
+        if (!courseCode && phrase) {
+          const toks = phrase.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+          // 1) Course whose title contains the whole phrase ("human anatomy")
+          if (toks.length) {
+            const found = await getCollection('courses')
+              .then(c => c.find({ title: new RegExp(escapeRegExp(toks[0]), 'i') }).limit(8).toArray())
+              .catch(() => []);
+            const hit = found.find(c => toks.every(w => String(c.title || '').toLowerCase().includes(w)));
+            if (hit) courseCode = hit.code;
+          }
+          // 2) Subject alias → catalogue prefix ("anatomy" → ANA ### codes:
+          //    prefer the student's own courses, else lowest catalogue code)
+          if (!courseCode && /^anatomy$/i.test(phrase)) {
+            const { courseCodes } = await resolveCourseCodes(user, null).catch(() => ({ courseCodes: [] }));
+            const mine = (courseCodes || []).filter(cd => /^ANA\s/i.test(cd));
+            if (mine.length) courseCode = mine[0];
+            else {
+              const codes = await getCollection('curriculum_topics')
+                .then(c => c.aggregate([
+                  { $match: { courseCode: /^ANA\s/ } },
+                  { $group: { _id: '$courseCode' } },
+                  { $sort: { _id: 1 } },
+                ]).toArray())
+                .catch(() => []);
+              courseCode = codes.map(d => d._id).filter(Boolean)[0] || null;
+            }
+          }
+        }
+
+        const outline = courseCode ? await loadCourseOutline(courseCode).catch(() => null) : null;
+        if (outline) {
+          const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+          const np = norm(phrase);
+          let currentIdx = outline.topics.findIndex(t => norm(t.title) === np || norm(t.raw) === np);
+          if (currentIdx < 0 && tCode && np.length >= 4) {
+            currentIdx = outline.topics.findIndex(t => norm(t.title).includes(np) || norm(t.raw).startsWith(np));
+          }
+          const currentTopic = currentIdx >= 0 ? outline.topics[currentIdx].title : '';
+
+          // Progress: topics already taught (this chat + recent chats).
+          // Only student clicks (user msgs naming the topic) and deep-dive
+          // replies ("let's go deep") count — outline replies merely
+          // RECOMMEND a topic and must not mark it done.
+          const taughtFrom = (arr, key) => arr.flatMap(m => {
+            const txt = String(m[key] || '');
+            if (m.role === 'user') return [txt];
+            // Deep-dive header line only ("**Topic** · CODE — let's go
+            // deep.") — its "Up next: **X**" tail must not count X done.
+            if (txt.includes('go deep')) return [txt.split('\n')[0]];
+            return [];
+          }).join('\n');
+          let blobTexts = taughtFrom(convoHistory, 'content');
+          if (email !== 'anonymous') {
+            const recent = await loadHistory(email, null, 30).catch(() => []);
+            blobTexts += '\n' + taughtFrom(recent, 'text');
+          }
+          const block = buildLessonOutlineBlock(outline, currentIdx, blobTexts.toLowerCase());
+          const doneCount = block ? block.topics.filter(t => t.state === 'done').length : 0;
+          const nextTopic = block?.topics.find(t => t.state === 'next')?.title || '';
+
+          if (currentIdx >= 0) {
+            // Deep dive, grounded in the bank like Explain.
+            const rawTopic = outline.topics[currentIdx].raw;
+            const toks = [...new Set(`${currentTopic} ${rawTopic}`.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3))].slice(0, 14);
+            const rx = new RegExp(toks.map(escapeRegExp).join('|'), 'i');
+            const [refs, readings] = await Promise.all([
+              getCollection('theory_references').then(c => c.find({ courseCode: outline.code, $or: [{ question: rx }, { keywords: rx }, { mainConcepts: rx }] }).limit(3).toArray()).catch(() => []),
+              getCollection('readings').then(c => c.find({ courseCode: outline.code, status: { $nin: ['pending', 'rejected', 'revoked'] }, $or: [{ title: rx }, { content: rx }] }).limit(2).toArray()).catch(() => []),
+            ]);
+            const ref = refs.find(r => r.referenceAnswer) || refs[0];
+            const bits = [`**${currentTopic}** · ${outline.code} — let's go deep.`];
+            let grounded = false;
+            if (ref) {
+              const answer = String(ref.referenceAnswer || '').replace(/\s+/g, ' ').trim().slice(0, 900);
+              if (answer) { bits.push(answer); grounded = true; }
+              const concepts = [...new Set((ref.mainConcepts || []).flatMap(c => String(c).split(/[,;]/).map(s => s.trim()).filter(Boolean)))].slice(0, 6);
+              if (concepts.length) bits.push(`Key points:\n${concepts.map(c => `• ${c}`).join('\n')}`);
+            }
+            if (!grounded && readings[0]) {
+              const excerpt = String(readings[0].content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 850);
+              if (excerpt) { bits.push(excerpt); grounded = true; }
+            }
+            if (!grounded) {
+              bits.push(`I don't have bank notes saved for "${currentTopic}" yet, so let's use the outline below as our map — tap a subtopic area or ask me a specific question on it and I'll teach it from general knowledge, clearly flagged.`);
+            }
+            const subs = outline.topics[currentIdx].subtopics || [];
+            if (subs.length && !ref) bits.push(`Inside this topic:\n${subs.map(s => `• ${s}`).join('\n')}`);
+            bits.push(nextTopic
+              ? `Up next: **${nextTopic}** — tap it in the outline below when you're ready.`
+              : `That's the last topic in ${outline.code} — outline complete 🎉`);
+            const reply = bits.join('\n\n');
+            if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId); }
+            return NextResponse.json({ messages: [{ role: 'assistant', text: reply, ...(block ? { blocks: [block] } : {}) }] });
+          }
+
+          const reply = block && doneCount >= block.topics.length && block.topics.length
+            ? `You've worked through all of **${outline.code}** 🎉 — every topic below is ticked off. Tap any topic to revisit it, or say *"quiz me on ${outline.code}"* to lock it in.`
+            : `Here's the full breakdown for **${outline.code}**${outline.title ? ` — ${outline.title}` : ''}: **${block ? block.topics.length : outline.topics.length} topics**, each with its subtopics. Tap any topic and I'll teach it properly, step by step. ${nextTopic ? `I'd start with **${nextTopic}**.` : ''}`;
+          if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId); }
+          return NextResponse.json({ messages: [{ role: 'assistant', text: reply, ...(block ? { blocks: [block] } : {}) }] });
+        }
+        // Unresolved course/topic — fall through to Explain / AI below.
+      }
+    }
+
     // --- DETERMINISTIC EXPLAIN / TODOS / COURSES / TODAY ---
     // These used to exist ONLY as LLM tools, so with no AI key configured
     // (OPENROUTER_API_KEY / GROQ_API_KEY unset) they fell through to the
@@ -1126,6 +1334,8 @@ export async function POST(request) {
 **Rules:** NEVER invent quiz questions or bank facts. If a tool finds nothing, say so and teach from your own knowledge, flagged as general help. When you see a message starting with "/answered", the student just answered a modal quiz — give quick feedback, encouragement, and offer another on the same topic. Keep replies text-only — no fenced code blocks unless showing real code examples. Stay present in THIS conversation: refer back accurately to what the student said earlier here, follow topic switches cleanly instead of dragging old topics back in, never repeat greetings or re-introduce yourself mid-chat, and if you're unsure what they mean, ask one clarifying question rather than guessing. Answer the student's actual message first — quizzes and widgets exist for explicit practice requests; explanations and conversation stay conversational.
 
 **ROADMAP COMPONENT:** when the student asks for a roadmap / semester plan / study plan, append one fenced block: \`\`\`apex [{"type":"roadmap","title":"...","summary":"12 weeks · N courses · M topics","courses":[{"code":"COS 201","title":"...","color":"#1a5276"}],"weeks":[{"week":1,"label":"Week 1","phase":"Build foundations","items":[{"course":"COS 201","topic":"...","color":"#1a5276"}]}]}] \`\`\` — spread their real topics (from get_my_courses/get_topic_content) evenly over 12 weeks, milestone weeks 4/8/12. The app renders it as a clean timeline component, not text.
+
+**LESSON OUTLINE COMPONENT:** when the student asks to be taught a whole course/subject ("teach me anatomy", "teach me COS 101"), append one fenced block: \`\`\`apex [{"type":"lesson_outline","title":"ANA 201 outline","courseCode":"ANA 201","courseTitle":"...","topics":[{"title":"...","subtopics":["..."],"state":"todo"}]}] \`\`\` — every real topic from your tools in order, subtopics where the bank has them, state "next" on the one you'd recommend starting with. Tapping a topic sends the student back to you to teach it deep, so keep titles exact.
 
 **KEY DATES COMPONENT:** when the student asks when exams start / key dates / timetable, append one fenced block: \`\`\`apex [{"type":"key_dates","title":"Semester key dates","summary":"...","note":"Exact exam dates aren't in Apex yet...","items":[{"label":"Semester begins","when":"Week 1","badge":"W1","kind":"start"},{"label":"COS 201 exam","when":"After Week 12","badge":"Exam","kind":"exam","courseCode":"COS 201","color":"#1a5276"}]}] \`\`\` — relative week rhythm only, never invent calendar dates.
 
