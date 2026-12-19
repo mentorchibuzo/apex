@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
+import { effectiveTopics, userUniversityOf } from '@/lib/curriculum'
 
 // GET /api/course-content?course=COS+202
 // Whole course at once: every topic with its media tabs
@@ -36,7 +37,7 @@ export async function GET(request) {
     const viewer = await getUserFromToken(request).catch(() => null)
     const viewerEmail = String(viewer?.email || '').toLowerCase().trim()
     const viewerIsAdmin = !!viewer?.admin
-    const [topics, videos, readings, theory, materials, pendingAll] = await Promise.all([
+    const [rawTopics, videos, readings, theory, materials, pendingAll] = await Promise.all([
       getCollection('curriculum_topics').then(c => c.find({ courseCode }).sort({ order: 1 }).toArray()).catch(() => []),
       getCollection('videos').then(c => c.find({ courseCode }).sort({ order: 1 }).toArray()).catch(() => []),
       getCollection('readings').then(c => c.find({ courseCode, status: { $nin: ['pending', 'rejected', 'revoked'] } }).sort({ order: 1 }).toArray()).catch(() => []),
@@ -48,6 +49,10 @@ export async function GET(request) {
         ? getCollection('user_materials').then(c => c.find({ courseCode: { $in: courseCodes }, status: 'pending' }).sort({ createdAt: -1 }).limit(200).toArray()).catch(() => [])
         : Promise.resolve([])),
     ])
+    // Universal topics with the viewer's university overlays applied —
+    // material matching below then runs against the titles THIS viewer
+    // should see (their university's renamed/restricted topic list).
+    const topics = effectiveTopics(rawTopics, userUniversityOf(viewer))
     // Not global: only the uploader's own pending items (admins see all).
     const pending = (pendingAll || []).filter(m =>
       viewerIsAdmin || String(m.ownerEmail || '').toLowerCase() === viewerEmail

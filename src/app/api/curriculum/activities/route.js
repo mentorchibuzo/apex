@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getCollection, getDB } from '@/lib/db'
-import { mergeActivities, normalizeCourse } from '@/lib/curriculum'
+import { mergeActivities, normalizeCourse, userUniversityOf } from '@/lib/curriculum'
 import { requireWriter, revision } from '../_lib'
 
 // GET /api/curriculum/activities?course=COS+202&topic=<id>&university=UNILAG
@@ -26,8 +26,10 @@ export async function GET(request) {
   }
 }
 
-// POST — officials publish to their own university layer (admins: anywhere).
-// Body: { courseCode, topicId, kind, title, payload?, order?, university? }
+// POST — officials publish to their own university layer as a PENDING
+// overlay (a same-university reviewer approves it in
+// /api/curriculum/overlays before students see it); admins go live
+// immediately. Body: { courseCode, topicId, kind, title, payload?, order?, university? }
 export async function POST(request) {
   try {
     const body = await request.json()
@@ -38,22 +40,25 @@ export async function POST(request) {
     if (!['learn', 'watch', 'drill', 'play', 'prove'].includes(kind)) {
       return NextResponse.json({ error: 'Invalid kind' }, { status: 400 })
     }
-    const origin = (body.university || '').toUpperCase() || null
-    if (!origin) return NextResponse.json({ error: 'university required (core is platform-only)' }, { status: 400 })
+    const originIn = (body.university || '').toUpperCase() || null
 
-    const gate = await requireWriter(request, origin)
+    const gate = await requireWriter(request, originIn)
     if (gate.error) return NextResponse.json({ error: gate.error }, { status: 403 })
+    const origin = gate.user.admin ? originIn : (userUniversityOf(gate.user) || originIn)
+    if (!origin) {
+      return NextResponse.json({ error: gate.user.admin ? 'university required (core is platform-only)' : 'Set your school in your profile first — activities are scoped to your university.' }, { status: 400 })
+    }
 
     const db = await getDB()
     const doc = {
       courseCode: normalizeCourse(courseCode), topicId, kind, title,
       payload: payload || {}, order: order ?? 9,
-      origin, status: 'approved',
-      createdBy: gate.user.email, updatedAt: new Date().toISOString(),
+      origin, status: gate.user.admin ? 'approved' : 'pending',
+      createdBy: gate.user.email, authorEmail: gate.user.email, updatedAt: new Date().toISOString(),
     }
     const result = await db.collection('topic_activities').insertOne(doc)
     await revision(db, { action: 'create', collection: 'topic_activities', docId: result.insertedId, before: null, after: doc, by: gate.user.email, university: origin })
-    return NextResponse.json({ success: true, id: result.insertedId.toString() }, { status: 201 })
+    return NextResponse.json({ success: true, id: result.insertedId.toString(), pending: doc.status === 'pending' }, { status: 201 })
   } catch (error) {
     return NextResponse.json({ error: 'Failed to create activity: ' + error.message }, { status: 500 })
   }

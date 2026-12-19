@@ -1,4 +1,5 @@
 import { getCollection } from '@/lib/db'
+import { effectiveTopics } from '@/lib/curriculum'
 
 // Tasks are generated from real gaps in the bank, at topic level: a topic
 // with no PDF, no video, no notes or no past questions becomes a specific,
@@ -150,8 +151,27 @@ export async function getTierSlots() {
 
 const ROLE_TIER = { level_organizer: 'level', dept_organizer: 'dept', faculty_organizer: 'faculty', school_organizer: 'school' }
 
+// Holders are recomputed from full-collection aggregations — doing that
+// on every /me, /organize and /tasks request made the console crawl.
+// Points move slowly, so a 60s in-flight-deduped cache (keyed by the
+// slot values, so a slots change busts it immediately) is plenty.
+let holdersCache = null
 export async function computeTierHolders(slotsIn) {
   const slots = slotsIn || await getTierSlots()
+  const key = ORGANIZER_ORDER.map(t => slots[t]).join(',')
+  const now = Date.now()
+  if (holdersCache?.key === key && now - holdersCache.at < 60000) return holdersCache.promise
+  const promise = computeTierHoldersUncached(slots)
+  holdersCache = { at: now, key, promise }
+  try {
+    return await promise
+  } catch (e) {
+    if (holdersCache?.promise === promise) holdersCache = null
+    throw e
+  }
+}
+
+async function computeTierHoldersUncached(slots) {
   const holders = { level: new Set(), dept: new Set(), faculty: new Set(), school: new Set() }
   const pointsBy = {}
   try {
@@ -267,7 +287,26 @@ export function shortTopicTitle(title) {
 
 const PUBLIC_MATCH = { isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } }
 
-export async function generateTasks({ prefixes = null, digit = null } = {}) {
+// Task generation aggregates the whole bank per scope — cache per
+// (prefixes, digit) for 60s with in-flight dedupe, same rationale as
+// the tier-holders cache above. Gaps don't change minute to minute.
+const tasksCache = new Map()
+export async function generateTasks(opts = {}) {
+  const { prefixes = null, digit = null, university = null } = opts
+  const key = `${(prefixes || []).join(',')}|${digit || ''}|${university || ''}`
+  const hit = tasksCache.get(key)
+  if (hit && Date.now() - hit.at < 60000) return hit.promise
+  const promise = generateTasksUncached(opts)
+  tasksCache.set(key, { at: Date.now(), promise })
+  try {
+    return await promise
+  } catch (e) {
+    if (tasksCache.get(key)?.promise === promise) tasksCache.delete(key)
+    throw e
+  }
+}
+
+async function generateTasksUncached({ prefixes = null, digit = null, university = null } = {}) {
   const coursesCol = await getCollection('courses')
   const catalogue = await coursesCol.find({}).project({ code: 1, title: 1, color: 1 }).toArray().catch(() => [])
   const meta = {}
@@ -280,7 +319,7 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
   if (!scopedCodes.length) return { tasks: [], total: 0 }
 
   const [topicDocs, sectionAgg, matAgg, readingDocs] = await Promise.all([
-    getCollection('curriculum_topics').then(c => c.find({ courseCode: { $in: scopedCodes } }).sort({ order: 1 }).project({ courseCode: 1, title: 1, name: 1 }).toArray()).catch(() => []),
+    getCollection('curriculum_topics').then(c => c.find({ courseCode: { $in: scopedCodes } }).sort({ order: 1 }).project({ courseCode: 1, title: 1, name: 1, order: 1, id: 1, university: 1, baseId: 1, status: 1, deleted: 1 }).toArray()).catch(() => []),
     getCollection('questions').then(c => c.aggregate([
       { $match: { courseCode: { $in: scopedCodes } } },
       { $group: { _id: { code: '$courseCode', section: '$section' }, n: { $sum: 1 } } },
@@ -292,13 +331,19 @@ export async function generateTasks({ prefixes = null, digit = null } = {}) {
     getCollection('readings').then(c => c.find({ courseCode: { $in: scopedCodes } }).project({ courseCode: 1, title: 1 }).limit(3000).toArray()).catch(() => []),
   ])
 
-  // Topics per course (ordered as stored).
-  const topicsByCourse = {}
+  // Topics per course (ordered as stored), as the requesting
+  // university sees them: universal base + its approved overlays.
+  const rawTopicsByCourse = {}
   for (const d of topicDocs) {
     const code = normCode(d.courseCode)
-    const title = String(d.title || d.name || '').trim()
-    if (!code || !title) continue
-    ;(topicsByCourse[code] = topicsByCourse[code] || []).push(title)
+    if (!code) continue
+    ;(rawTopicsByCourse[code] = rawTopicsByCourse[code] || []).push(d)
+  }
+  const topicsByCourse = {}
+  for (const code of Object.keys(rawTopicsByCourse)) {
+    topicsByCourse[code] = effectiveTopics(rawTopicsByCourse[code], university)
+      .map(t => String(t.title || t.name || '').trim())
+      .filter(Boolean)
   }
 
   // Token sets computed ONCE per course (not per row) — on a big bank

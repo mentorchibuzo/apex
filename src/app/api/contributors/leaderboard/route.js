@@ -16,16 +16,15 @@ export async function GET() {
     ]).toArray().catch(() => [])
 
     // Completed reviews per reviewer across all reviewed collections.
-    const reviewRows = []
-    for (const name of ['questions', 'readings', 'user_materials']) {
+    const reviewAggs = await Promise.all(['questions', 'readings', 'user_materials'].map(async (name) => {
       const col = name === 'user_materials' ? mats : await getCollection(name).catch(() => null)
-      if (!col) continue
-      const agg = await col.aggregate([
+      if (!col) return []
+      return col.aggregate([
         { $match: { reviewedBy: { $ne: null }, status: { $ne: 'pending' } } },
         { $group: { _id: '$reviewedBy', n: { $sum: 1 } } },
       ]).toArray().catch(() => [])
-      reviewRows.push(...agg)
-    }
+    }))
+    const reviewRows = reviewAggs.flat()
     const reviewsBy = {}
     for (const r of reviewRows) {
       const email = String(r._id || '').toLowerCase()

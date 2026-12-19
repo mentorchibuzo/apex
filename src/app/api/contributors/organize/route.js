@@ -10,6 +10,7 @@ import {
   ORGANIZER_ORDER, STANDARD_MIN_SLOTS,
 } from '@/lib/contributor-tasks'
 import { resolveUserAvatar } from '@/lib/dice-avatar'
+import { effectiveTopics, userUniversityOf } from '@/lib/curriculum'
 
 export const dynamic = 'force-dynamic'
 
@@ -64,10 +65,29 @@ async function pointsOf(email) {
     getCollection('questions').catch(() => null),
     getCollection('readings').catch(() => null),
   ])
-  const live = await mats.countDocuments({ ...LIVE, isPublic: { $ne: false }, $or: [{ ownerEmail: me }, { uploaderEmail: me }] }).catch(() => 0)
-  let reviews = await mats.countDocuments({ reviewedBy: me, status: { $ne: 'pending' } }).catch(() => 0)
-  for (const c of revCols) if (c) reviews += await c.countDocuments({ reviewedBy: me, status: { $ne: 'pending' } }).catch(() => 0)
+  const reviewMatch = { reviewedBy: me, status: { $ne: 'pending' } }
+  const [live, ownReviews, ...otherReviews] = await Promise.all([
+    mats.countDocuments({ ...LIVE, isPublic: { $ne: false }, $or: [{ ownerEmail: me }, { uploaderEmail: me }] }).catch(() => 0),
+    mats.countDocuments(reviewMatch).catch(() => 0),
+    ...revCols.map(c => (c ? c.countDocuments(reviewMatch).catch(() => 0) : Promise.resolve(0))),
+  ])
+  const reviews = ownReviews + otherReviews.reduce((a, b) => a + b, 0)
   return live * POINTS_PER_MATERIAL + reviews * POINTS_PER_REVIEW
+}
+
+// --- university topic overlays -----------------------------------------
+// Universal topics are never mutated by a university organizer. Their
+// add/rename/remove lands as a pending overlay doc (university=<key>):
+// rename -> fork with baseId, remove -> tombstone (deleted:true), add ->
+// own doc with baseId null. A reviewer of the same university approves
+// it (see /api/curriculum/overlays); until then only this console sees
+// it, annotated. Admins edit the universal doc directly.
+function topicBaseIdOf(doc) {
+  return doc?.baseId ? String(doc.baseId) : String(doc?.id || doc?._id || '')
+}
+
+async function clearPendingForBase(topicsCol, baseId, uni) {
+  await topicsCol.deleteMany({ university: uni, baseId, status: 'pending' }).catch(() => {})
 }
 
 const normText = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -80,8 +100,11 @@ export async function GET(request) {
   try {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const points = await pointsOf(user.email)
-    const slots = await getTierSlots()
+    const [points, slots, schoolProfile] = await Promise.all([
+      pointsOf(user.email),
+      getTierSlots(),
+      loadSchoolProfile().catch(() => null),
+    ])
     const { holders } = await computeTierHolders(slots)
     const myTier = tierOfUser(user, points, holders)
     const scope = organizerScope(user, points, myTier)
@@ -98,8 +121,6 @@ export async function GET(request) {
       const extraPrefixes = [...new Set(facultyDepartments.flatMap(d => prefixesForProgramme(d.code) || [d.code]))]
       if (extraPrefixes.length) scope.prefixes = [...new Set([...(scope.prefixes || []), ...extraPrefixes])]
     }
-    const schoolProfile = await loadSchoolProfile().catch(() => null)
-
     const [coursesCol, curriculumCol, topicsCol, questionsCol, matsCol, readingsCol] = await Promise.all([
       getCollection('courses'), getCollection('curriculum_courses'), getCollection('curriculum_topics'),
       getCollection('questions'), getCollection('user_materials'), getCollection('readings'),
@@ -116,7 +137,7 @@ export async function GET(request) {
     const scopedCodes = [...byCode.keys()].filter(code => courseInScope(code, scope))
 
     const [topicDocs, qAgg, mAgg, rDocs] = await Promise.all([
-      topicsCol.find({ courseCode: { $in: scopedCodes } }).sort({ order: 1 }).project({ courseCode: 1, title: 1, order: 1 }).toArray().catch(() => []),
+      topicsCol.find({ courseCode: { $in: scopedCodes } }).sort({ order: 1 }).toArray().catch(() => []),
       questionsCol.aggregate([
         { $match: { ...LIVE, courseCode: { $in: scopedCodes } } },
         { $group: { _id: { code: '$courseCode', section: '$section' }, n: { $sum: 1 } } },
@@ -128,11 +149,28 @@ export async function GET(request) {
       readingsCol.find({ ...LIVE, courseCode: { $in: scopedCodes } }).project({ courseCode: 1, title: 1 }).limit(3000).toArray().catch(() => []),
     ])
 
-    const topicsByCode = {}
+    // Topics as this organizer's university sees them: universal base
+    // with their approved overlays applied, pending proposals annotated.
+    const uni = user.admin ? null : userUniversityOf(user)
+    const rawByCode = {}
     for (const t of topicDocs) {
       const code = normCourse(t.courseCode)
       if (!code) continue
-      ;(topicsByCode[code] = topicsByCode[code] || []).push({ id: String(t._id), title: t.title || '', order: t.order ?? null })
+      ;(rawByCode[code] = rawByCode[code] || []).push(t)
+    }
+    const topicsByCode = {}
+    for (const code of Object.keys(rawByCode)) {
+      topicsByCode[code] = effectiveTopics(rawByCode[code], uni, { includePending: true }).map(t => ({
+        id: String(t._id),
+        logicalId: t.logicalId || t.id || null,
+        title: t.title || '',
+        order: t.order ?? null,
+        overlay: t.overlay || null,
+        pendingOnly: !!t.pendingOnly,
+        pendingTitle: t.pendingTitle || null,
+        pendingDeleted: !!t.pendingDeleted,
+        pendingId: t.pendingId || null,
+      }))
     }
     const qSections = {}, mTopics = {}, counts = {}
     for (const code of scopedCodes) counts[code] = { questions: 0, materials: 0, readings: 0 }
@@ -181,30 +219,34 @@ export async function GET(request) {
     const people = peopleDocs.filter(inPeopleScope)
 
     const emails = people.map(p => String(p.email || '').toLowerCase())
-    const [matCounts, revCounts] = await Promise.all([
+    // Only the visible people's docs — grouping the whole bank to render
+    // a handful of rows is what made this endpoint crawl.
+    const [matCounts, revCounts] = emails.length ? await Promise.all([
       matsCol.aggregate([
-        { $match: { ...LIVE, isPublic: { $ne: false } } },
+        { $match: { ...LIVE, isPublic: { $ne: false }, $or: [{ ownerEmail: { $in: emails } }, { uploaderEmail: { $in: emails } }] } },
         { $group: { _id: ownerExpr(), n: { $sum: 1 } } },
       ]).toArray().catch(() => []),
       (async () => {
         const out = {}
-        for (const c of [questionsCol, readingsCol, matsCol]) {
-          const agg = await c.aggregate([
-            { $match: { reviewedBy: { $ne: null }, status: { $ne: 'pending' } } },
-            { $group: { _id: '$reviewedBy', n: { $sum: 1 } } },
-          ]).toArray().catch(() => [])
-          for (const r of agg) out[String(r._id).toLowerCase()] = (out[String(r._id).toLowerCase()] || 0) + r.n
-        }
+        const aggs = await Promise.all([questionsCol, readingsCol, matsCol].map(c => c.aggregate([
+          { $match: { reviewedBy: { $in: emails }, status: { $ne: 'pending' } } },
+          { $group: { _id: '$reviewedBy', n: { $sum: 1 } } },
+        ]).toArray().catch(() => [])))
+        for (const agg of aggs) for (const r of agg) out[String(r._id).toLowerCase()] = (out[String(r._id).toLowerCase()] || 0) + r.n
         return out
       })(),
-    ])
+    ]) : [[], {}]
     const liveBy = {}
     for (const r of matCounts) if (r._id) liveBy[String(r._id).toLowerCase()] = r.n
 
+    const pendingEdits = courses.reduce((n, c) => n + c.topics.filter(t => t.pendingOnly || t.pendingTitle || t.pendingDeleted).length, 0)
     return NextResponse.json({
       tier: scope.tier,
       tierLabel: TIER_LABEL[scope.tier],
       scopeLabel: scope.label,
+      university: uni,
+      canEditTopics: !!user.admin || !!uni,
+      pendingEdits,
       canAddCourse: scope.tier === 'dept' || scope.tier === 'faculty' || scope.tier === 'school',
       facultyKey,
       facultyDepartments,
@@ -238,8 +280,7 @@ export async function POST(request) {
   try {
     const user = await getUserFromToken(request)
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const points = await pointsOf(user.email)
-    const slotsNow = await getTierSlots()
+    const [points, slotsNow] = await Promise.all([pointsOf(user.email), getTierSlots()])
     const { holders } = await computeTierHolders(slotsNow)
     const scope = organizerScope(user, points, tierOfUser(user, points, holders))
     if (!scope) return NextResponse.json({ error: 'Organizers only' }, { status: 403 })
@@ -305,6 +346,13 @@ export async function POST(request) {
     const curriculumCol = await getCollection('curriculum_courses')
     const topicsCol = await getCollection('curriculum_topics')
 
+    // University overlay identity for topic edits. Admins edit the
+    // universal docs directly; everyone else needs a school on their
+    // profile — without one there is no university to scope to.
+    const isAdminUser = !!user.admin
+    const actorUni = isAdminUser ? null : userUniversityOf(user)
+    const noSchool = () => NextResponse.json({ error: 'Set your school in your profile first — topic edits are scoped to your university.' }, { status: 400 })
+
     if (action === 'add-course') {
       if (!(scope.tier === 'dept' || scope.tier === 'faculty' || scope.tier === 'school')) return NextResponse.json({ error: 'Only Department, Faculty and School organizers can add courses' }, { status: 403 })
       const code = normCourse(body.code)
@@ -347,28 +395,106 @@ export async function POST(request) {
       const title = String(body.title || '').trim().slice(0, 200)
       if (!code || title.length < 3) return NextResponse.json({ error: 'Give the topic a title' }, { status: 400 })
       if (!courseInScope(code, scope)) return NextResponse.json({ error: 'Outside your scope' }, { status: 403 })
-      const dupe = await topicsCol.findOne({ courseCode: code, title })
-      if (dupe) return NextResponse.json({ error: 'That topic already exists' }, { status: 409 })
-      const max = await topicsCol.find({ courseCode: code }).sort({ order: -1 }).limit(1).toArray().catch(() => [])
-      const order = max.length && Number.isFinite(max[0].order) ? max[0].order + 1 : 1
-      await topicsCol.insertOne({ courseCode: code, id: `organizer-${Date.now().toString(36)}`, title, order, origin: 'organizer', authorEmail: me, createdAt: now })
-      return NextResponse.json({ success: true })
+      if (!isAdminUser && !actorUni) return noSchool()
+      const raw = await topicsCol.find({ courseCode: code }).sort({ order: 1 }).toArray().catch(() => [])
+      const eff = effectiveTopics(raw, actorUni)
+      if (eff.some(t => String(t.title || '').trim().toLowerCase() === title.toLowerCase())) {
+        return NextResponse.json({ error: 'That topic already exists' }, { status: 409 })
+      }
+      const order = eff.reduce((m, t) => Math.max(m, Number.isFinite(t.order) ? t.order : 0), 0) + 1
+      if (isAdminUser) {
+        await topicsCol.insertOne({ courseCode: code, id: `organizer-${Date.now().toString(36)}`, title, order, origin: 'organizer', university: null, status: 'approved', authorEmail: me, createdAt: now, updatedAt: now })
+        return NextResponse.json({ success: true })
+      }
+      await topicsCol.insertOne({
+        courseCode: code, id: `${actorUni}-${Date.now().toString(36)}`, title, order,
+        origin: actorUni, university: actorUni, baseId: null, status: 'pending',
+        authorEmail: me, createdAt: now, updatedAt: now,
+      })
+      return NextResponse.json({ success: true, pending: true })
     }
 
-    if (action === 'rename-topic' || action === 'remove-topic') {
+    if (action === 'rename-topic' || action === 'remove-topic' || action === 'reset-topic') {
       let oid
       try { oid = new ObjectId(String(body.topicId || '')) } catch { return NextResponse.json({ error: 'Invalid topic id' }, { status: 400 }) }
       const doc = await topicsCol.findOne({ _id: oid })
       if (!doc) return NextResponse.json({ error: 'Topic not found' }, { status: 404 })
       if (!courseInScope(normCourse(doc.courseCode), scope)) return NextResponse.json({ error: 'Outside your scope' }, { status: 403 })
-      if (action === 'remove-topic') {
-        await topicsCol.deleteOne({ _id: oid })
+
+      if (isAdminUser) {
+        if (action === 'reset-topic') {
+          if (!doc.university) return NextResponse.json({ error: 'Admins edit universal topics directly — nothing to reset' }, { status: 400 })
+          await topicsCol.deleteMany({ university: doc.university, baseId: topicBaseIdOf(doc) })
+          return NextResponse.json({ success: true, reset: true })
+        }
+        if (action === 'remove-topic') {
+          await topicsCol.deleteOne({ _id: oid })
+          return NextResponse.json({ success: true })
+        }
+        const title = String(body.title || '').trim().slice(0, 200)
+        if (title.length < 3) return NextResponse.json({ error: 'Give the topic a title' }, { status: 400 })
+        await topicsCol.updateOne({ _id: oid }, { $set: { title, updatedAt: now } })
         return NextResponse.json({ success: true })
+      }
+
+      if (!actorUni) return noSchool()
+      if (doc.university && doc.university !== actorUni) {
+        return NextResponse.json({ error: 'That topic belongs to another university' }, { status: 403 })
+      }
+      const baseId = topicBaseIdOf(doc)
+
+      if (action === 'reset-topic') {
+        // Drop this university's fork/tombstone for the topic — the
+        // universal version (or, for a university-added topic, the
+        // topic itself with no pending proposal) shows again. A
+        // pending addition being reset is simply cancelled.
+        if (doc.status === 'pending' && !doc.baseId) {
+          await topicsCol.deleteOne({ _id: oid })
+          return NextResponse.json({ success: true, reset: true })
+        }
+        await topicsCol.deleteMany({ university: actorUni, baseId })
+        return NextResponse.json({ success: true, reset: true })
+      }
+
+      // Editing/cancelling own pending proposal: in place, still pending.
+      if (doc.status === 'pending') {
+        if (action === 'remove-topic') {
+          await topicsCol.deleteOne({ _id: oid })
+          return NextResponse.json({ success: true, pending: true })
+        }
+        const title = String(body.title || '').trim().slice(0, 200)
+        if (title.length < 3) return NextResponse.json({ error: 'Give the topic a title' }, { status: 400 })
+        await topicsCol.updateOne({ _id: oid }, { $set: { title, updatedAt: now } })
+        return NextResponse.json({ success: true, pending: true })
+      }
+
+      // Approved universal topic, approved fork, or own approved topic:
+      // propose a new pending overlay — one pending proposal per topic
+      // per university (a removal supersedes a pending rename and v.v.).
+      await clearPendingForBase(topicsCol, baseId, actorUni)
+      const editsUniDoc = !!doc.university && !doc.baseId
+      const overlayDoc = {
+        courseCode: normCourse(doc.courseCode),
+        order: doc.order ?? null,
+        sectionId: doc.sectionId || null,
+        level: doc.level || null,
+        baseId,
+        forksDocId: editsUniDoc ? String(doc._id) : null,
+        university: actorUni,
+        origin: actorUni,
+        status: 'pending',
+        authorEmail: me,
+        createdAt: now,
+        updatedAt: now,
+      }
+      if (action === 'remove-topic') {
+        await topicsCol.insertOne({ ...overlayDoc, id: `${baseId}__${actorUni}__delp`, title: doc.title || '', deleted: true })
+        return NextResponse.json({ success: true, pending: true })
       }
       const title = String(body.title || '').trim().slice(0, 200)
       if (title.length < 3) return NextResponse.json({ error: 'Give the topic a title' }, { status: 400 })
-      await topicsCol.updateOne({ _id: oid }, { $set: { title } })
-      return NextResponse.json({ success: true })
+      await topicsCol.insertOne({ ...overlayDoc, id: `${baseId}__${actorUni}__p`, title })
+      return NextResponse.json({ success: true, pending: true })
     }
 
     if (action === 'message') {

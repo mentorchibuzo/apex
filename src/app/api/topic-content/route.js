@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
+import { getUserFromToken } from '@/lib/auth-server'
+import { effectiveTopics, universityKeyOf, userUniversityOf } from '@/lib/curriculum'
 
 // GET /api/topic-content?course=COS+202&topic=<topicId>&title=<fallback title>
 // Groups a topic's content into media tabs: video | audio | pdf | text | other.
@@ -32,7 +34,12 @@ export async function GET(request) {
     if (!courseCode) return NextResponse.json({ error: 'course required' }, { status: 400 })
 
     const courseCodes = [...new Set([courseCode, courseCode.replace(/\s+/g, '')])]
-    const [topics, videos, readings, theory, materials] = await Promise.all([
+    let uni = universityKeyOf(searchParams.get('university') || '')
+    if (!uni) {
+      const viewer = await getUserFromToken(request).catch(() => null)
+      uni = userUniversityOf(viewer)
+    }
+    const [rawTopics, videos, readings, theory, materials] = await Promise.all([
       getCollection('curriculum_topics').then(c => c.find({ courseCode }).sort({ order: 1 }).toArray()).catch(() => []),
       getCollection('videos').then(c => c.find({ courseCode }).sort({ order: 1 }).toArray()).catch(() => []),
       getCollection('readings').then(c => c.find({ courseCode, status: { $nin: ['pending', 'rejected', 'revoked'] } }).sort({ order: 1 }).toArray()).catch(() => []),
@@ -41,6 +48,7 @@ export async function GET(request) {
       getCollection('user_materials').then(c => c.find({ courseCode: { $in: courseCodes }, isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } }).sort({ createdAt: -1 }).limit(500).toArray()).catch(() => []),
     ])
 
+    const topics = effectiveTopics(rawTopics, uni)
     const clean = topics.map(t => ({ ...t, _id: t._id.toString() }))
     let idx = clean.findIndex(t => String(t.id) === topicParam || String(t._id) === topicParam)
     const topic = idx >= 0 ? clean[idx] : null

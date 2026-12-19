@@ -18,6 +18,7 @@ import BottomSheet from '@/components/BottomSheet'
 import { ReviewerItemEditor, kindMeta } from '@/components/ReviewerItemEditor'
 import { AuthorAvatar, authorDisplayName } from '@/components/AuthorChip'
 import { OrganizerConsole } from '@/components/OrganizerConsole'
+import { TopicOverlayReview } from '@/components/TopicOverlayReview'
 
 const TASK_META = {
   missing_resources: { label: 'Needs a PDF', icon: FileText, tint: 'bg-sky-500/10 text-sky-600' },
@@ -308,10 +309,14 @@ function ContributorsContent() {
     setUserState(getUser())
     ;(async () => {
       try {
-        const lRes = await fetchTimeout('/api/contributors/leaderboard').then(r => r.json()).catch(() => ({}))
-        if (Array.isArray(lRes?.leaders)) setLeaders(lRes.leaders)
-        await loadTasks('department')
-        await loadMe()
+        // Concurrent, not a chain: leaderboard / tasks / me are
+        // independent, and the skeleton only lifts when all settle.
+        await Promise.allSettled([
+          fetchTimeout('/api/contributors/leaderboard').then(r => r.json()).catch(() => ({}))
+            .then(lRes => { if (Array.isArray(lRes?.leaders)) setLeaders(lRes.leaders) }),
+          loadTasks('department'),
+          loadMe(),
+        ])
       } catch {}
       finally {
         // Always resolve out of the skeleton — a hung endpoint shows the
@@ -390,8 +395,6 @@ function ContributorsContent() {
       if (fresh) openRev(fresh)
     }
   }
-  const [orgData, setOrgData] = useState(null)
-  const [orgError, setOrgError] = useState('')
   useEffect(() => {
     if (activeTier !== 'reviewer' || revData) return
     fetchTimeout('/api/contributors/review', { headers: authHeaders() }, 20000)
@@ -400,14 +403,9 @@ function ContributorsContent() {
       .catch(() => setRevData({ pending: [], recent: [], counts: { pending: 0 } }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTier])
-  useEffect(() => {
-    if (!organizerActive || orgData) return
-    fetch('/api/contributors/organize', { headers: authHeaders() })
-      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Could not load your scope'); return d })
-      .then(setOrgData)
-      .catch(e => { setOrgError(e.message); setOrgData({ courses: [], people: [] }) })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTier])
+  // No eager /organize fetch here: OrganizerConsole loads it itself.
+  // Fetching it twice (once just for the scope label) doubled the
+  // heaviest payload on the page.
   useEffect(() => {
     if (organizerActive) loadTasks('organize')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -583,6 +581,7 @@ function ContributorsContent() {
               ) : (
                 <p className="mt-3 rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">Queue clear ✓ — nothing waiting.</p>
               )}
+              <TopicOverlayReview />
             </div>
           )}
         </section>
@@ -651,7 +650,6 @@ function ContributorsContent() {
         <div className="page-enter">
           <div className="flex items-center gap-3 px-1">
             <h2 className="text-base font-extrabold tracking-tight" style={{ color: TIER_META[activeTier].color }}>{TIER_META[activeTier].label}</h2>
-            {orgData?.scopeLabel && <span className="truncate text-sm font-semibold text-muted-foreground">· {orgData.scopeLabel}</span>}
           </div>
           <OrganizerConsole embedded />
         </div>

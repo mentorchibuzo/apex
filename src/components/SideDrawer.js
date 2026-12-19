@@ -16,6 +16,8 @@ const ROWS = [
 ];
 
 const isContributor = (user) => !!user && (!!user.admin || user.role === 'editor' || user.role === 'official' || user.role === 'admin');
+const LADDER_ROLES = ['editor', 'official', 'admin', 'level_organizer', 'dept_organizer', 'faculty_organizer', 'school_organizer'];
+const hasLadderRole = (user) => !!user && (!!user.admin || LADDER_ROLES.includes(user.role || ''));
 
 export default function SideDrawer({ open, user, coins, onClose }) {
   if (!open) return null;
@@ -53,7 +55,7 @@ export default function SideDrawer({ open, user, coins, onClose }) {
         </div>
 
         <nav className="mt-4 space-y-1">
-          <Link href="/apex-go" onClick={onClose} className="apex-go-ring flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-extrabold transition-colors hover:bg-[#ff9f43]/10">
+          <Link href={hasLadderRole(user) ? '/contributors' : '/apex-go'} onClick={onClose} className="apex-go-ring flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-extrabold transition-colors hover:bg-[#ff9f43]/10">
             <Rocket className="size-4 shrink-0 text-[#ff7a3d]" />
             <span className="bg-gradient-to-r from-[#ff9f43] to-[#ff7a3d] bg-clip-text text-transparent">Apex Go</span>
           </Link>

@@ -5,11 +5,22 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, ArrowRight, Building2, ClipboardCheck, ClipboardList, FileText,
   GraduationCap, Headphones, Layers, NotebookPen, PenLine, PlayCircle, ShieldCheck, Users,
 } from 'lucide-react'
-import { getUser } from '@/lib/auth'
+import { getUser, getToken } from '@/lib/auth'
+
+// Anyone already on the ladder (contributor and up) has no business on
+// the landing page — straight to their console. Role on the stored user
+// is the fast path; the /me check covers points-earned tiers the stored
+// role doesn't know about yet. Verdict is session-cached so repeat
+// visits never flash the landing page.
+const LADDER_ROLES = ['editor', 'official', 'admin', 'level_organizer', 'dept_organizer', 'faculty_organizer', 'school_organizer']
+export function hasLadderRole(user) {
+  return !!user && (!!user.admin || LADDER_ROLES.includes(user.role || ''))
+}
 
 const TIERS = [
   { Icon: PenLine, color: '#0284c7', name: 'Contributor', tag: 'everyone starts here', line: 'Upload PDFs, notes, videos, audio & past questions for real gaps.', points: '+10 per live item' },
@@ -30,8 +41,31 @@ const CATEGORIES = [
 ]
 
 export default function ApexGoPage() {
+  const router = useRouter()
   const [signedIn, setSignedIn] = useState(false)
-  useEffect(() => { setSignedIn(!!getUser()?.token) }, [])
+  useEffect(() => {
+    const user = getUser()
+    if (!user?.token) return
+    setSignedIn(true)
+    if (hasLadderRole(user)) { router.replace('/contributors'); return }
+    let cached = false
+    try { cached = sessionStorage.getItem('apex_go_attained') === '1' } catch {}
+    if (cached) { router.replace('/contributors'); return }
+    const token = getToken()
+    if (!token) return
+    let alive = true
+    fetch('/api/contributors/me', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (!alive || !d) return
+        if (d.applied || d.isReviewer || d.tiers?.length) {
+          try { sessionStorage.setItem('apex_go_attained', '1') } catch {}
+          router.replace('/contributors')
+        }
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [router])
 
   const ctaHref = signedIn ? '/contributors' : '/auth?next=/contributors'
 

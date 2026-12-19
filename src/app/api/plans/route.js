@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection, getDB } from '@/lib/db'
 import { loadPilotPlan, planProgress as legacyProgress, MASTERY_BAR } from '@/lib/plan'
-import { mergeActivities } from '@/lib/curriculum'
+import { mergeActivities, effectiveTopics } from '@/lib/curriculum'
 
 // Maps stored department names to CCMAS programme codes.
 // Covers every department in src/lib/departments.js plus legacy free-text
@@ -198,7 +198,7 @@ export async function GET(request) {
     let totalTopics = 0
     let passedTopics = 0
     for (const c of courses) {
-      const topics = (topicsByCourse[c.code] || []).map(t => {
+      const topics = effectiveTopics(topicsByCourse[c.code] || [], university).map(t => {
         const acts = mergeActivities(
           (actsByTopic[`${c.code}::${t.id}`] || []).filter(a => (a.origin || 'core') === 'core'),
           university ? (actsByTopic[`${c.code}::${t.id}`] || []).filter(a => a.origin === university) : []

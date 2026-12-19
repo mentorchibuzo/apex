@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCollection } from '@/lib/db'
 import { getUserFromToken } from '@/lib/auth-server'
+import { effectiveTopics, userUniversityOf } from '@/lib/curriculum'
 
 function normCourse(code) {
   return String(code || '').trim().toUpperCase().replace(/\s+/g, ' ').replace(/^([A-Z]+)(\d+)$/, '$1 $2') || null
@@ -23,18 +24,29 @@ export async function POST(request) {
     if (!courseCode) return NextResponse.json({ error: 'courseCode required' }, { status: 400 })
     if (title.length < 3) return NextResponse.json({ error: 'Give the topic a title' }, { status: 400 })
     const col = await getCollection('curriculum_topics')
-    const dupe = await col.findOne({ courseCode, title })
+    // A new topic shell is scoped like any other edit: with a school on
+    // the profile it lands as a pending overlay for that university
+    // (a same-university reviewer approves it); without one it stays a
+    // universal topic, as before.
+    const uni = userUniversityOf(user)
+    const raw = await col.find({ courseCode }).sort({ order: 1 }).toArray().catch(() => [])
+    const eff = effectiveTopics(raw, uni)
+    const dupe = eff.find(t => String(t.title || '').trim().toLowerCase() === title.toLowerCase())
     if (dupe) return NextResponse.json({ error: 'That topic already exists', id: String(dupe._id) }, { status: 409 })
-    const max = await col.find({ courseCode }).sort({ order: -1 }).limit(1).toArray().catch(() => [])
-    const order = max.length && Number.isFinite(max[0].order) ? max[0].order + 1 : 1
-    const id = `contrib-${Date.now().toString(36)}`
+    const order = eff.reduce((m, t) => Math.max(m, Number.isFinite(t.order) ? t.order : 0), 0) + 1
+    const id = uni ? `${uni}-${Date.now().toString(36)}` : `contrib-${Date.now().toString(36)}`
+    const now = new Date().toISOString()
     const res = await col.insertOne({
       courseCode, id, title, order,
-      origin: 'contributor',
+      origin: uni || 'contributor',
+      university: uni,
+      baseId: null,
+      status: uni ? 'pending' : 'approved',
       authorEmail: String(user.email).toLowerCase(),
-      createdAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     })
-    return NextResponse.json({ success: true, id: res.insertedId.toString(), topicId: id }, { status: 201 })
+    return NextResponse.json({ success: true, id: res.insertedId.toString(), topicId: id, pending: !!uni }, { status: 201 })
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }

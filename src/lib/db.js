@@ -43,7 +43,29 @@ export async function getDB() {
   }
 }
 
+// Hot-path indexes, ensured once per isolate (fire-and-forget: if they
+// already exist this is instant, if not they build in the background and
+// later requests stop full-scanning). Without these, every auth lookup
+// (users.email) and every points aggregation scans entire collections —
+// a big part of why the console felt frozen.
+const HOT_INDEXES = {
+  users: [{ email: 1 }],
+  user_materials: [{ ownerEmail: 1 }, { uploaderEmail: 1 }, { reviewedBy: 1 }, { courseCode: 1, status: 1 }],
+  questions: [{ authorEmail: 1 }, { reviewedBy: 1 }, { courseCode: 1 }],
+  readings: [{ authorEmail: 1 }, { reviewedBy: 1 }, { courseCode: 1 }],
+  curriculum_topics: [{ courseCode: 1, order: 1 }],
+  curriculum_courses: [{ programmeCode: 1, level: 1 }],
+  completions: [{ email: 1 }],
+  contributor_claims: [{ userEmail: 1 }],
+}
+const ensuredIndexes = new Set()
+
 export async function getCollection(name) {
   const db = await getDB()
-  return db.collection(name)
+  const col = db.collection(name)
+  if (HOT_INDEXES[name] && !ensuredIndexes.has(name)) {
+    ensuredIndexes.add(name)
+    for (const ix of HOT_INDEXES[name]) col.createIndex(ix).catch(() => {})
+  }
+  return col
 }

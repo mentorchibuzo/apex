@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getUserFromToken } from '@/lib/auth-server'
 import { generateTasks, programmeCodeOf, prefixesForProgramme, organizerScope, computeTierHolders, tierOfUser } from '@/lib/contributor-tasks'
+import { userUniversityOf } from '@/lib/curriculum'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +22,7 @@ export async function GET(request) {
       const myTier = tierOfUser(user, pointsBy[email] || 0, holders)
       const scope = organizerScope(user, pointsBy[email] || 0, myTier)
       if (!scope) return NextResponse.json({ error: 'Organizers only' }, { status: 403 })
-      const { tasks, total } = await generateTasks({ prefixes: scope.prefixes, digit: scope.digit })
+      const { tasks, total } = await generateTasks({ prefixes: scope.prefixes, digit: scope.digit, university: userUniversityOf(user) })
       return NextResponse.json({
         tasks,
         total,
@@ -34,12 +35,14 @@ export async function GET(request) {
 
     let programme = null
     let prefixes = null
+    let university = null
     if (scopeParam !== 'all') {
       const user = await getUserFromToken(request).catch(() => null)
       programme = programmeCodeOf(searchParams.get('dept') || user?.department)
       prefixes = programme ? prefixesForProgramme(programme) : null
+      university = userUniversityOf(user)
     }
-    const { tasks, total } = await generateTasks({ prefixes })
+    const { tasks, total } = await generateTasks({ prefixes, university })
     return NextResponse.json({
       tasks,
       total,

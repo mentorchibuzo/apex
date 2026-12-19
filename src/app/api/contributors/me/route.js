@@ -42,11 +42,9 @@ export async function GET(request) {
       // Completed reviews by me (reviewer tier): approve/decline both count.
       Promise.all(['questions', 'readings', 'user_materials'].map(name =>
         (name === 'user_materials' ? mats : null) || getCollection(name).catch(() => null)
-      )).then(async (cols) => {
-        let n = 0
-        for (const c of cols) if (c) n += await c.countDocuments({ reviewedBy: email, status: { $ne: 'pending' } }).catch(() => 0)
-        return n
-      }).catch(() => 0),
+      )).then(cols => Promise.all(
+        cols.map(c => (c ? c.countDocuments({ reviewedBy: email, status: { $ne: 'pending' } }).catch(() => 0) : Promise.resolve(0)))
+      ).then(ns => ns.reduce((a, b) => a + b, 0))).catch(() => 0),
     ])
 
     // Contribution activity (GitHub-style): uploads per day, last 364 days.

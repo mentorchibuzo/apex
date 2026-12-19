@@ -12,7 +12,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import {
-  Check, ChevronDown, Link2, Loader2, MessageSquare, Pencil, Plus, Search, Send, ShieldCheck, Trash2, X,
+  Check, ChevronDown, Link2, Loader2, MessageSquare, Pencil, Plus, RotateCcw, Search, Send, ShieldCheck, Trash2, X,
 } from 'lucide-react'
 import { getToken } from '@/lib/auth'
 import { AuthorAvatar } from '@/components/AuthorChip'
@@ -141,14 +141,14 @@ export function OrganizerConsole({ embedded = false }) {
     }
   }
 
-  async function act(key, body, okMsg) {
+  async function act(key, body, okMsg, pendingMsg) {
     if (busy) return
     setBusy(key)
     setError('')
     setNotice('')
     try {
-      await api('/api/contributors/organize', { method: 'POST', body: JSON.stringify(body) })
-      setNotice(okMsg)
+      const d = await api('/api/contributors/organize', { method: 'POST', body: JSON.stringify(body) })
+      setNotice(d.pending && pendingMsg ? pendingMsg : okMsg)
       setConfirmRemove('')
       setMsgFor('')
       setMsgText('')
@@ -240,10 +240,14 @@ export function OrganizerConsole({ embedded = false }) {
 
   return (
     <div>
-      {!embedded && (
-        <p className="mt-4 text-sm text-muted-foreground">
-          <span className="font-extrabold text-foreground">{data?.scopeLabel}</span> · {allCourses.length} course{allCourses.length === 1 ? '' : 's'} · {data?.myPoints} pts
-        </p>
+      <p className="mt-4 text-sm text-muted-foreground">
+        <span className="font-extrabold text-foreground">{data?.scopeLabel}</span> · {allCourses.length} course{allCourses.length === 1 ? '' : 's'} · {data?.myPoints} pts
+      </p>
+      {!!data && !data.canEditTopics && (
+        <p className="mt-2 text-xs font-semibold text-amber-600 dark:text-amber-400">Set your school in your profile — topic edits are scoped to your university.</p>
+      )}
+      {!!data?.pendingEdits && (
+        <p className="mt-2 text-xs font-semibold text-muted-foreground">{data.pendingEdits} topic edit{data.pendingEdits === 1 ? '' : 's'} waiting for a university reviewer to approve.</p>
       )}
 
       {!!error && (
@@ -349,17 +353,28 @@ export function OrganizerConsole({ embedded = false }) {
                         {editTopic[t.id] !== undefined ? (
                           <>
                             <input autoFocus value={editTopic[t.id]} onChange={e => setEditTopic(prev => ({ ...prev, [t.id]: e.target.value }))} className="min-w-0 flex-1 rounded-lg border bg-background px-2.5 py-1.5 text-sm outline-none focus:border-primary/40" />
-                            <button aria-label="Save topic" onClick={() => act('topic-' + t.id, { action: 'rename-topic', topicId: t.id, title: editTopic[t.id] }, 'Topic renamed ✓')} className={iconBtn}><Check className="size-4 text-emerald-600" /></button>
+                            <button aria-label="Save topic" onClick={() => act('topic-' + t.id, { action: 'rename-topic', topicId: t.id, title: editTopic[t.id] }, 'Topic renamed ✓', 'Rename sent for university review ✓')} className={iconBtn}><Check className="size-4 text-emerald-600" /></button>
                             <button aria-label="Cancel edit" onClick={() => setEditTopic(prev => ({ ...prev, [t.id]: undefined }))} className={iconBtn}><X className="size-4" /></button>
                           </>
                         ) : (
                           <>
                             <span className="min-w-0 flex-1 truncate text-sm">{t.title}</span>
-                            {t.empty
-                              ? <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-700 dark:text-amber-400">EMPTY</span>
-                              : <Check className="size-4 shrink-0 text-emerald-600" />}
+                            {t.pendingOnly
+                              ? <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-700 dark:text-amber-400">Pending approval</span>
+                              : t.pendingDeleted
+                                ? <span className="shrink-0 rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-extrabold text-red-600 dark:text-red-400" title="Removal proposed — a reviewer must approve it">Removal pending</span>
+                                : t.pendingTitle
+                                  ? <span className="max-w-[45%] shrink-0 truncate rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-700 dark:text-amber-400" title={`Proposed: ${t.pendingTitle}`}>Pending: “{t.pendingTitle}”</span>
+                                  : t.overlay === 'approved'
+                                    ? <span className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-extrabold text-muted-foreground" title="This university's version — everyone else sees the universal topic">Your university</span>
+                                    : t.empty
+                                      ? <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-700 dark:text-amber-400">EMPTY</span>
+                                      : <Check className="size-4 shrink-0 text-emerald-600" />}
+                            {(t.overlay || t.pendingTitle || t.pendingDeleted || t.pendingOnly) && (
+                              <button aria-label={`Reset ${t.title} to the universal version`} title="Reset to universal" onClick={() => act('resettopic-' + t.id, { action: 'reset-topic', topicId: t.id }, 'Reset to universal ✓')} disabled={!!busy} className={iconBtn}><RotateCcw className="size-3.5" /></button>
+                            )}
                             <button aria-label={`Rename topic ${t.title}`} onClick={() => setEditTopic(prev => ({ ...prev, [t.id]: t.title }))} className={iconBtn}><Pencil className="size-3.5" /></button>
-                            <button aria-label={`Remove topic ${t.title}`} onClick={() => act('deltopic-' + t.id, { action: 'remove-topic', topicId: t.id }, 'Topic removed ✓')} disabled={!!busy} className={iconBtn + ' hover:bg-red-500/10 hover:text-red-500'}><Trash2 className="size-3.5" /></button>
+                            <button aria-label={`Remove topic ${t.title}`} onClick={() => act('deltopic-' + t.id, { action: 'remove-topic', topicId: t.id }, 'Topic removed ✓', 'Removal sent for university review ✓')} disabled={!!busy} className={iconBtn + ' hover:bg-red-500/10 hover:text-red-500'}><Trash2 className="size-3.5" /></button>
                           </>
                         )}
                       </li>
@@ -369,8 +384,8 @@ export function OrganizerConsole({ embedded = false }) {
 
                   <div className="mt-2 flex gap-2">
                     <input value={newTopic[c.code] || ''} onChange={e => setNewTopic(prev => ({ ...prev, [c.code]: e.target.value }))}
-                      placeholder="New topic title…" className={inputCls + ' min-w-0 flex-1'} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); act('addtopic-' + c.code, { action: 'add-topic', code: c.code, title: newTopic[c.code] || '' }, 'Topic added ✓') } }} />
-                    <button onClick={() => act('addtopic-' + c.code, { action: 'add-topic', code: c.code, title: newTopic[c.code] || '' }, 'Topic added ✓')}
+                      placeholder="New topic title…" className={inputCls + ' min-w-0 flex-1'} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); act('addtopic-' + c.code, { action: 'add-topic', code: c.code, title: newTopic[c.code] || '' }, 'Topic added ✓', 'Topic sent for university review ✓') } }} />
+                    <button onClick={() => act('addtopic-' + c.code, { action: 'add-topic', code: c.code, title: newTopic[c.code] || '' }, 'Topic added ✓', 'Topic sent for university review ✓')}
                       disabled={!!busy || (newTopic[c.code] || '').trim().length < 3}
                       className="flex shrink-0 items-center gap-1 rounded-full border px-4 text-xs font-extrabold transition-colors hover:bg-muted disabled:opacity-50">
                       <Plus className="size-3.5" /> Topic
