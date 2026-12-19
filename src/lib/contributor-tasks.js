@@ -270,15 +270,26 @@ async function computeTierHoldersUncached(slots) {
   const pointsBy = {}
   try {
     const mats = await getCollection('user_materials')
-    const [liveRows, users] = await Promise.all([
+    // Live points count EVERY approved contribution kind — materials,
+    // notes (readings) and past questions alike. Counting only
+    // user_materials meant an approved note/question earned its
+    // author a flat 0 and their points never moved.
+    const LIVE_AUTHOR = { status: { $nin: ['pending', 'rejected', 'revoked'] } }
+    const liveByAuthor = (col) => col.aggregate([
+      { $match: LIVE_AUTHOR },
+      { $group: { _id: '$authorEmail', n: { $sum: 1 } } },
+    ]).toArray().catch(() => [])
+    const [matRows, readingRows, questionRows, users] = await Promise.all([
       mats.aggregate([
         { $match: { isPublic: { $ne: false }, status: { $nin: ['pending', 'rejected', 'revoked'] } } },
         { $group: { _id: ownerExpr(), n: { $sum: 1 } } },
       ]).toArray().catch(() => []),
+      getCollection('readings').then(cc => liveByAuthor(cc)).catch(() => []),
+      getCollection('questions').then(cc => liveByAuthor(cc)).catch(() => []),
       getCollection('users').then(cc => cc.find({ $or: [{ role: { $in: ['editor', 'official', 'admin', 'level_organizer', 'dept_organizer', 'faculty_organizer', 'school_organizer'] } }, { admin: true }] })
         .project({ email: 1, role: 1, admin: 1 }).limit(1000).toArray()).catch(() => []),
     ])
-    for (const r of liveRows) {
+    for (const r of [...matRows, ...readingRows, ...questionRows]) {
       const email = String(r._id || '').toLowerCase()
       if (email) pointsBy[email] = (pointsBy[email] || 0) + r.n * POINTS_PER_MATERIAL
     }

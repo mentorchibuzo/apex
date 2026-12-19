@@ -24,7 +24,7 @@ export async function GET(request) {
 
     const mats = await getCollection('user_materials')
     const mine = { $or: [{ ownerEmail: email }, { uploaderEmail: email }] }
-    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs, qCount, qRecentDocs, qActivityDocs, reviewCount] = await Promise.all([
+    const [contributionsCount, publicCount, recentDocs, claimDocs, activityDocs, qCount, qRecentDocs, qActivityDocs, reviewCount, readingsLive, questionsLive, readingsCount] = await Promise.all([
       mats.countDocuments(mine).catch(() => 0),
       mats.countDocuments({ ...mine, ...PUBLIC_MATCH }).catch(() => 0),
       mats.find(mine).sort({ createdAt: -1 }).limit(8)
@@ -45,6 +45,12 @@ export async function GET(request) {
       )).then(cols => Promise.all(
         cols.map(c => (c ? c.countDocuments({ reviewedBy: email, status: { $ne: 'pending' } }).catch(() => 0) : Promise.resolve(0)))
       ).then(ns => ns.reduce((a, b) => a + b, 0))).catch(() => 0),
+      // Approved notes + past questions earn the same 10 pts as an
+      // approved material — counting only user_materials here meant
+      // those contributions moved the author's points by zero.
+      getCollection('readings').then(cc => cc.countDocuments({ authorEmail: email, status: { $nin: ['pending', 'rejected', 'revoked'] } })).catch(() => 0),
+      getCollection('questions').then(cc => cc.countDocuments({ authorEmail: email, status: { $nin: ['pending', 'rejected', 'revoked'] } })).catch(() => 0),
+      getCollection('readings').then(cc => cc.countDocuments({ authorEmail: email })).catch(() => 0),
     ])
 
     // Contribution activity (GitHub-style): uploads per day, last 364 days.
@@ -89,10 +95,10 @@ export async function GET(request) {
       department: user.department || '',
       level: user.level || '',
       programmeCode: programmeCodeOf(user.department),
-      points: publicCount * POINTS_PER_MATERIAL + reviewCount * POINTS_PER_REVIEW,
+      points: (publicCount + readingsLive + questionsLive) * POINTS_PER_MATERIAL + reviewCount * POINTS_PER_REVIEW,
       reviewPoints: reviewCount * POINTS_PER_REVIEW,
       reviewsCount: reviewCount,
-      contributionsCount: contributionsCount + qCount,
+      contributionsCount: contributionsCount + qCount + readingsCount,
       recent: [
         ...recentDocs.map(m => ({
           id: String(m._id),

@@ -79,7 +79,7 @@ export default function PublicProfileView({ email }) {
   const isContributor = !!profile && (!!profile.admin || ['editor', 'official', 'admin'].includes(profile.role))
 
   return (
-    <div className="min-h-dvh bg-background pb-28">
+    <div className="min-h-dvh bg-background pb-28 sm:pl-28 lg:pl-32">
       {loading ? (
         <div className="mx-auto w-full max-w-xl space-y-3 px-4 pt-4">
           <Skeleton className="h-44 w-full rounded-none sm:rounded-2xl" />

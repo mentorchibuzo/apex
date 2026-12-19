@@ -37,7 +37,7 @@ export async function GET(request) {
     for (const rows of await Promise.all(contribAggs)) {
       for (const r of rows || []) addContrib(r._id, r.n)
     }
-    const maxContrib = Math.max(0, ...[...contribCounts.values()])
+    // (No max-normalization: see the blend below.)
 
     const pipeline = [
       { $match: match },
@@ -62,19 +62,25 @@ export async function GET(request) {
 
     const aggregated = await scoresCol.aggregate(pipeline).toArray()
 
-    // Blend: 60% academics (quiz average) + 40% contributions (approved
-    // uploads, normalized against the top contributor). Sort by blend.
+    // Blend: 50% academics (quiz average) + contributions as additive
+    // points (10 per approved item, capped at the 50-point share of
+    // the 100-point scale). Studying and contributing weigh equally.
+    // (Previously contributions were normalized against the top
+    // contributor, so a first approval was worth exactly 0 to everyone
+    // else and their score never moved.)
     const withScores = aggregated.map((s) => {
       const em = String(s.email || '').toLowerCase()
       const contribCount = contribCounts.get(em) || 0
-      const contribScore = maxContrib > 0 ? Math.round((contribCount / maxContrib) * 100) : 0
+      const contribPoints = Math.min(50, contribCount * 10)
+      const contribScore = Math.min(100, contribCount * 10)
       const academicScore = s.avgPct || 0
       return {
         ...s,
         contribCount,
+        contribPoints,
         contribScore,
         academicScore,
-        finalScore: Math.round(academicScore * 0.6 + contribScore * 0.4),
+        finalScore: Math.round(academicScore * 0.5) + contribPoints,
       }
     })
     withScores.sort((a, b) => b.finalScore - a.finalScore || b.totalScore - a.totalScore || (a.totalTimeSpent || 0) - (b.totalTimeSpent || 0))
@@ -89,6 +95,7 @@ export async function GET(request) {
       avgPct: s.avgPct,
       academicScore: s.academicScore,
       contribCount: s.contribCount,
+      contribPoints: s.contribPoints,
       contribScore: s.contribScore,
       finalScore: s.finalScore,
       totalTimeSpent: s.totalTimeSpent || 0,

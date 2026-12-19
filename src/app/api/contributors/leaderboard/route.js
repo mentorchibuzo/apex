@@ -31,10 +31,28 @@ export async function GET() {
       if (email) reviewsBy[email] = (reviewsBy[email] || 0) + r.n
     }
 
+    // Approved notes + past questions count the same 10 pts as
+    // materials (see /me) — otherwise those authors rank at zero.
+    const extraRows = (await Promise.all(['readings', 'questions'].map(async (name) => {
+      const col = await getCollection(name).catch(() => null)
+      if (!col) return []
+      return col.aggregate([
+        { $match: { status: { $nin: ['pending', 'rejected', 'revoked'] } } },
+        { $group: { _id: '$authorEmail', n: { $sum: 1 } } },
+      ]).toArray().catch(() => [])
+    }))).flat()
+
     const merged = new Map()
     for (const r of rows) {
       const email = String(r._id).toLowerCase()
       merged.set(email, { count: r.n, reviews: reviewsBy[email] || 0 })
+    }
+    for (const r of extraRows) {
+      const email = String(r._id || '').toLowerCase()
+      if (!email) continue
+      const entry = merged.get(email)
+      if (entry) entry.count += r.n
+      else merged.set(email, { count: r.n, reviews: reviewsBy[email] || 0 })
     }
     for (const [email, n] of Object.entries(reviewsBy)) {
       if (!merged.has(email)) merged.set(email, { count: 0, reviews: n })

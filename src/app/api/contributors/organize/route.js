@@ -72,7 +72,13 @@ async function pointsOf(email) {
     ...revCols.map(c => (c ? c.countDocuments(reviewMatch).catch(() => 0) : Promise.resolve(0))),
   ])
   const reviews = ownReviews + otherReviews.reduce((a, b) => a + b, 0)
-  return live * POINTS_PER_MATERIAL + reviews * POINTS_PER_REVIEW
+  // Approved notes/questions earn the same 10 pts (revCols[0]=questions,
+  // revCols[1]=readings) — see /me.
+  const [questionsLive, readingsLive] = await Promise.all([
+    revCols[0] ? revCols[0].countDocuments({ authorEmail: me, ...LIVE }).catch(() => 0) : Promise.resolve(0),
+    revCols[1] ? revCols[1].countDocuments({ authorEmail: me, ...LIVE }).catch(() => 0) : Promise.resolve(0),
+  ])
+  return (live + readingsLive + questionsLive) * POINTS_PER_MATERIAL + reviews * POINTS_PER_REVIEW
 }
 
 // --- university topic overlays -----------------------------------------
@@ -221,10 +227,18 @@ export async function GET(request) {
     const emails = people.map(p => String(p.email || '').toLowerCase())
     // Only the visible people's docs — grouping the whole bank to render
     // a handful of rows is what made this endpoint crawl.
-    const [matCounts, revCounts] = emails.length ? await Promise.all([
+    const [matCounts, readingCounts, questionCounts, revCounts] = emails.length ? await Promise.all([
       matsCol.aggregate([
         { $match: { ...LIVE, isPublic: { $ne: false }, $or: [{ ownerEmail: { $in: emails } }, { uploaderEmail: { $in: emails } }] } },
         { $group: { _id: ownerExpr(), n: { $sum: 1 } } },
+      ]).toArray().catch(() => []),
+      readingsCol.aggregate([
+        { $match: { ...LIVE, authorEmail: { $in: emails } } },
+        { $group: { _id: '$authorEmail', n: { $sum: 1 } } },
+      ]).toArray().catch(() => []),
+      questionsCol.aggregate([
+        { $match: { ...LIVE, authorEmail: { $in: emails } } },
+        { $group: { _id: '$authorEmail', n: { $sum: 1 } } },
       ]).toArray().catch(() => []),
       (async () => {
         const out = {}
@@ -235,9 +249,13 @@ export async function GET(request) {
         for (const agg of aggs) for (const r of agg) out[String(r._id).toLowerCase()] = (out[String(r._id).toLowerCase()] || 0) + r.n
         return out
       })(),
-    ]) : [[], {}]
+    ]) : [[], [], [], {}]
     const liveBy = {}
-    for (const r of matCounts) if (r._id) liveBy[String(r._id).toLowerCase()] = r.n
+    for (const r of [...matCounts, ...readingCounts, ...questionCounts]) {
+      if (!r._id) continue
+      const key = String(r._id).toLowerCase()
+      liveBy[key] = (liveBy[key] || 0) + r.n
+    }
 
     const pendingEdits = courses.reduce((n, c) => n + c.topics.filter(t => t.pendingOnly || t.pendingTitle || t.pendingDeleted).length, 0)
     return NextResponse.json({

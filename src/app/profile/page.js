@@ -115,6 +115,7 @@ function ProfileContent() {
   const rating = contrib ? contributorRating({
     approved: contrib.totals?.approved || 0,
     total: contrib.totals?.total || 0,
+    rejected: contrib.totals?.rejected || 0,
     courses: contrib.totals?.courses || 0,
     rank: contrib.rank ?? null,
     totalContributors: contrib.totalContributors || 0,
@@ -124,7 +125,7 @@ function ProfileContent() {
   }) : null
 
   return (
-    <div className="min-h-dvh bg-background pb-28">
+    <div className="min-h-dvh bg-background pb-28 sm:pl-28 lg:pl-32">
       {loading ? (
         <div className="mx-auto w-full max-w-xl space-y-3 px-4 pt-4">
           <Skeleton className="h-44 w-full rounded-none sm:rounded-2xl" />
