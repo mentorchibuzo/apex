@@ -1,7 +1,16 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Share2, BookOpen, Check } from 'lucide-react'
+import { Share2, BookOpen, Check, Link2, MessageCircle, Send, Mail, Facebook } from 'lucide-react'
+
+// X (Twitter) logo mark — lucide has no X glyph.
+function XIcon({ className = '' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.451-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  )
+}
 import { toast } from 'sonner'
 import TikTokSheet from '@/components/TikTokSheet'
 
@@ -25,13 +34,14 @@ export function sharePathFor(item) {
   return item.url || item.href || null
 }
 
+const ICON_CLS = 'size-[18px]'
 const DESTS = [
-  { id: 'copy', icon: '🔗', label: 'Copy link', tint: 'bg-muted' },
-  { id: 'whatsapp', icon: '💬', label: 'WhatsApp', tint: 'bg-green-500/10' },
-  { id: 'telegram', icon: '✈️', label: 'Telegram', tint: 'bg-blue-500/10' },
-  { id: 'twitter', icon: '🐦', label: 'X', tint: 'bg-sky-500/10' },
-  { id: 'facebook', icon: '📘', label: 'Facebook', tint: 'bg-blue-600/10' },
-  { id: 'email', icon: '✉️', label: 'Email', tint: 'bg-orange-500/10' },
+  { id: 'copy', label: 'Copy link', tint: 'bg-muted text-foreground', Icon: Link2 },
+  { id: 'whatsapp', label: 'WhatsApp', tint: 'bg-green-500/10 text-green-600 dark:text-green-400', Icon: MessageCircle },
+  { id: 'telegram', label: 'Telegram', tint: 'bg-sky-500/10 text-sky-600 dark:text-sky-400', Icon: Send },
+  { id: 'twitter', label: 'X', tint: 'bg-foreground/10 text-foreground', Icon: XIcon },
+  { id: 'facebook', label: 'Facebook', tint: 'bg-[#1877F2]/10 text-[#1877F2]', Icon: Facebook },
+  { id: 'email', label: 'Email', tint: 'bg-orange-500/10 text-orange-600 dark:text-orange-400', Icon: Mail },
 ]
 
 // Share button for the reader: opens a sheet whose link (/b/<id>) unfurls
@@ -156,8 +166,8 @@ export default function ShareButton({ title, subtitle, path, coverUrl, className
                 onClick={() => act(d.id)}
                 className="flex flex-col items-center gap-1 rounded-2xl border p-2.5 transition hover:bg-muted"
               >
-                <span className={`flex size-10 items-center justify-center rounded-full text-base ${d.tint}`}>
-                  {d.id === 'copy' && copied ? <Check className="size-4" /> : d.icon}
+                <span className={`flex size-10 items-center justify-center rounded-full ${d.tint}`}>
+                  {d.id === 'copy' && copied ? <Check className="size-[18px]" /> : <d.Icon className={ICON_CLS} />}
                 </span>
                 <span className="text-[10px] font-semibold">{copied && d.id === 'copy' ? 'Copied!' : d.label}</span>
               </button>
