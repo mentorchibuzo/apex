@@ -879,11 +879,20 @@ export async function POST(request) {
         ? `✅ **Correct!** Well done!${session.lastQuiz.explanation ? `\n\n**Explanation:** ${session.lastQuiz.explanation}` : ''}`
         : `❌ **Not quite.** The correct answer is **${correct.toUpperCase()}**.${session.lastQuiz.explanation ? `\n\n**Explanation:** ${session.lastQuiz.explanation}\n\nKeep practicing!'` : ' Keep practicing!'}`
       session.lastQuiz = null
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+      if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
     // (No active quiz → answer-shaped phrasing falls through to the
     // model so normal conversation containing "I think..." isn't canned.)
+
+    // Conversation history, loaded once up front so BOTH the deterministic
+    // handlers (follow-ups like "a question on that") and the AI agent
+    // see what the student already said in this session.
+    let convoHistory = []
+    if (email !== 'anonymous') {
+      const rawHist = await loadHistory(email, sessionId).catch(() => [])
+      convoHistory = rawHist.reverse().slice(-20).map(m => ({ role: m.role, content: m.text }))
+    }
 
     // --- DIRECT QUESTION FETCH (explicit quiz intent only) ---
     // Word-boundary intent phrases — bare substrings like 'give'/'ask'/
@@ -898,13 +907,13 @@ export async function POST(request) {
         const all = await coursesCol.find({}).sort({ code: 1 }).toArray()
         const list = all.map(c => `${c.code} — ${c.title || ''}`).join('\n')
         const reply = `I couldn't find questions for **${courseCode}**. Available courses:\n\n${list}`
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+        if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
       }
       const optionsList = Object.entries(q.options || {}).map(([k, v]) => `**${k.toUpperCase()}.** ${v}`).join('\n')
       session.lastQuiz = { correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
       const reply = `Here's a question from **${q.courseCode}** (*${q.section || ''}*):\n\n**${q.question}**\n\n${optionsList}\n\nWhat do you think? Tell me *"The answer is B"*`
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+      if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({
         messages: [{ role: 'assistant', text: reply }],
         quiz: { id: q.id, question: q.question, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode },
@@ -920,22 +929,34 @@ export async function POST(request) {
       // courses before giving up — and then ASK instead of menu-dumping.
       const shuffled = [...codes].sort(() => Math.random() - 0.5)
       let q = null
-      for (const cd of shuffled.slice(0, 8)) {
-        q = await fetchQuestion(cd)
-        if (q) break
+      let fromHistory = false
+      // Follow-up ("give me a question on that"): reuse the last course
+      // the student mentioned in this conversation before going random.
+      for (let i = convoHistory.length - 1; i >= 0 && !q; i--) {
+        if (convoHistory[i].role !== 'user') continue
+        const hc = extractCourseCodeFromText(convoHistory[i].content)
+        if (hc) { q = await fetchQuestion(hc); if (q) fromHistory = true }
+      }
+      if (!q) {
+        for (const cd of shuffled.slice(0, 8)) {
+          q = await fetchQuestion(cd)
+          if (q) break
+        }
       }
       if (!q) {
         const reply = codes.length
           ? `I'd love to quiz you — which course? Try one of these:\n\n${codes.join(' · ')}\n\nSay *"Quiz me on ${codes[0]}"*.`
           : `I'd love to quiz you, but no courses are in the bank yet.`
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+        if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
       }
       if (q) {
         const optionsList = Object.entries(q.options || {}).map(([k, v]) => `**${k.toUpperCase()}.** ${v}`).join('\n')
         session.lastQuiz = { correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode }
-        const reply = `Sure! Here's a random question:\n\n**${q.question}**\n\n${optionsList}\n\nWhat's your answer?`
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+        const reply = fromHistory
+          ? `Sure! Here's one from **${q.courseCode}** — continuing our conversation:\n\n**${q.question}**\n\n${optionsList}\n\nWhat's your answer?`
+          : `Sure! Here's a random question:\n\n**${q.question}**\n\n${optionsList}\n\nWhat's your answer?`
+        if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({
           messages: [{ role: 'assistant', text: reply }],
           quiz: { id: q.id, question: q.question, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, courseCode: q.courseCode },
@@ -948,7 +969,7 @@ export async function POST(request) {
       const block = await buildRoadmapBlock(user, extractCourseCodeFromText(message));
       if (block) {
         const reply = `Here's your semester roadmap, generated from your actual course topics — 12 weeks, paced so nothing piles up at the end. Tap any topic and I'll teach it. 🗺️`;
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+        if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({ messages: [{ role: 'assistant', text: reply, blocks: [block] }] })
       }
       // No curriculum data found — fall through to the AI below.
@@ -959,7 +980,7 @@ export async function POST(request) {
       const block = await buildKeyDatesBlock(user, extractCourseCodeFromText(message));
       if (block) {
         const reply = `Here are your semester key dates 🗓️ — tap a course exam and I'll quiz you on it to prepare.`;
-        if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+        if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
         return NextResponse.json({ messages: [{ role: 'assistant', text: reply, blocks: [block] }] })
       }
     }
@@ -974,7 +995,7 @@ export async function POST(request) {
           const reply = soon
             ? `Here's your exam prediction pack for ${pCode} 🎯 — start with the high-confidence topics and tap any row to drill it before tomorrow.`
             : `Here are the questions most likely to appear in ${pCode}, predicted from the past questions in the bank 🎯 — tap any row to drill that topic.`;
-          if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+          if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
           return NextResponse.json({ messages: [{ role: 'assistant', text: reply, blocks: [block] }] });
         }
       }
@@ -987,8 +1008,8 @@ export async function POST(request) {
     // canned help menu: chip taps like "Explain a topic" + "ok", typed
     // "todos", "what courses...", "what do we have today" all got the
     // same menu. Handle them from the bank directly, key or no key.
-    const done = (reply) => {
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+    const done = async (reply) => {
+      if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }] })
     }
 
@@ -996,13 +1017,13 @@ export async function POST(request) {
     const todoAddMatch = message.match(/\badd\s+(.+?)\s+to\s+(?:my\s+)?(?:todos?|to-do)\b/i)
     if (todoAddMatch && user) {
       const r = await handleTodoAction('add:' + todoAddMatch[1].trim(), user)
-      if (r) return done(r)
+      if (r) return await done(r)
     }
     if (/\b(show|list|view|open|see)\b[^.]{0,24}\b(todos?|to-do)\b/i.test(message)
       || /^\s*(my\s+)?(todos?|to-do)\s*[!.?]*\s*$/i.test(message)) {
-      if (!user) return done('Sign in first — your todos are saved to your account. Then tap the Todos button or ask me to add one.')
+      if (!user) return await done('Sign in first — your todos are saved to your account. Then tap the Todos button or ask me to add one.')
       const r = await handleTodoAction('list', user)
-      return done(!r || r.startsWith("You don't have")
+      return await done(!r || r.startsWith("You don't have")
         ? "You don't have any pending todos yet. Say *\"add revision notes to my todo\"* and I'll keep it here."
         : `Your todos:\n${r}`)
     }
@@ -1010,13 +1031,13 @@ export async function POST(request) {
     // Course list
     if (/\b(what courses|which courses|list courses|courses (are )?available|course list)\b/i.test(message)) {
       const r = await toolCourses()
-      return done(`Here are the courses in Apex right now:\n\n${r.text}\n\nSay *"Quiz me on <code>"* or *"Explain <topic> in <code>"* to dive in.`)
+      return await done(`Here are the courses in Apex right now:\n\n${r.text}\n\nSay *"Quiz me on <code>"* or *"Explain <topic> in <code>"* to dive in.`)
     }
 
     // "What should I study / do today?"
     if (/\b(what (should|do) i (study|do)|study today|what to study|what's today|what is today|what do we have|what.s next|help me study)\b/i.test(message)) {
       if (!user) {
-        return done(`Here's a good plan: pick one course and do a quick timed quiz, or ask me to *"explain"* a topic you're stuck on. Sign in and I can also pull your progress and open todos into today's plan.`)
+        return await done(`Here's a good plan: pick one course and do a quick timed quiz, or ask me to *"explain"* a topic you're stuck on. Sign in and I can also pull your progress and open todos into today's plan.`)
       }
       let prog = null
       try { prog = JSON.parse((await toolProgress({ user })).text) } catch {}
@@ -1025,12 +1046,21 @@ export async function POST(request) {
       if (prog?.openTodos?.length) parts.push(`Open todos:\n${prog.openTodos.slice(0, 5).map((t, i) => `${i + 1}. ${t}`).join('\n')}`)
       else parts.push(`No open todos — say *"add <task> to my todo"* and I'll track it.`)
       parts.push(`My suggestion: knock out one open todo, then say *"quiz me"* for a timed question.`)
-      return done(parts.join('\n\n'))
+      return await done(parts.join('\n\n'))
     }
 
-    // Explain: grounded in the bank (theory refs first, then readings)
-    const explainMatch = message.match(/\b(?:explain|teach(?:\s+me)?|tell\s+me\s+about|what\s+is|what's|learn\s+about|describe)\b\s*(.+)/i)
-    if (explainMatch) {
+    // Explain: grounded in the bank (theory refs first, then readings).
+    // Anchored to the START of the message and skipped entirely when the
+    // student is referring back ("what is MY favourite topic...", "explain
+    // it more") — those are conversational recall/follow-ups that need
+    // history, so they fall through to the AI agent with convoHistory.
+    // (An unanchored \bwhat is\b used to hijack exactly those message.)
+    const explainMatch = message.match(/^\s*(?:explain|teach(?:\s+me)?|tell\s+me\s+about|describe|learn\s+about)\b\s*(.+)/i)
+      || message.match(/^\s*what(?:'s|\s+is|\s+are)\s+(.+?)\s*\??\s*$/i)
+    const hasContextRef = /\b(my|mine|i just told|i told you|i said|you said|above|earlier|that|this|it)\b/i.test(message)
+    const explainWordCount = explainMatch ? explainMatch[1].split(/\s+/).filter(Boolean).length : 0
+    const isWhatIs = /^\s*what/i.test(message)
+    if (explainMatch && !hasContextRef && !(isWhatIs && explainWordCount > 7)) {
       const eCourse = extractCourseCodeFromText(message)
       let topic = explainMatch[1] || ''
       topic = topic
@@ -1041,7 +1071,7 @@ export async function POST(request) {
       const stop = new Set(['the', 'and', 'for', 'with', 'what', 'does', 'mean', 'means', 'ok', 'okay', 'topic', 'topics', 'this', 'that', 'please', 'about', 'explain', 'session', 'today'])
       const toks = topic.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !stop.has(w))
       if (!toks.length) {
-        return done(`Explain what exactly${name ? ', ' + name : ''}? Give me a topic — *"Explain photosynthesis"* — or pin it to a course: *"Explain CPU scheduling in CSC 308"*.`)
+        return await done(`Explain what exactly${name ? ', ' + name : ''}? Give me a topic — *"Explain photosynthesis"* — or pin it to a course: *"Explain CPU scheduling in CSC 308"*.`)
       }
       const rx = new RegExp(toks.map(escapeRegExp).join('|'), 'i')
       const scope = eCourse ? { courseCode: eCourse } : {}
@@ -1057,14 +1087,14 @@ export async function POST(request) {
         if (answer) bits.push(answer)
         if (concepts.length) bits.push(`Key points:\n${concepts.map(c => `• ${c}`).join('\n')}`)
         bits.push(ref.courseCode ? `Want to test it? Say *"Quiz me on ${ref.courseCode}"*.` : `Want a past question on this? Tell me the course code.`)
-        return done(bits.join('\n\n'))
+        return await done(bits.join('\n\n'))
       }
       const reading = readings[0]
       if (reading) {
         const excerpt = String(reading.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 800)
-        return done(`**${reading.title}**${reading.courseCode ? ` · ${reading.courseCode}` : ''} — here's what the bank says:\n\n${excerpt}\n\nWant the full chapter? Open ${reading.courseCode || 'the course'} → Text tab.`)
+        return await done(`**${reading.title}**${reading.courseCode ? ` · ${reading.courseCode}` : ''} — here's what the bank says:\n\n${excerpt}\n\nWant the full chapter? Open ${reading.courseCode || 'the course'} → Text tab.`)
       }
-      return done(`I couldn't find "${topic}" in the Apex bank yet${eCourse ? ` for ${eCourse}` : ''}. Try a course + topic — *"Explain <topic> in <code>"* — or say *"quiz me"* and we'll practice with past questions.`)
+      return await done(`I couldn't find "${topic}" in the Apex bank yet${eCourse ? ` for ${eCourse}` : ''}. Try a course + topic — *"Explain <topic> in <code>"* — or say *"quiz me"* and we'll practice with past questions.`)
     }
 
     // --- AI-POWERED RESPONSE (real tools first, markers as fallback) ---
@@ -1072,12 +1102,8 @@ export async function POST(request) {
     const allCourses = await coursesCol.find({}).sort({ code: 1 }).toArray()
     const courseList = allCourses.map(c => `${c.code} — ${c.title || ''}`).join('\n')
 
-    // Load chat history for context
-    let history = []
-    if (email !== 'anonymous') {
-      const raw = await loadHistory(email, sessionId)
-      history = raw.reverse().slice(-20).map(m => ({ role: m.role, content: m.text }))
-    }
+    // Chat history for context (loaded once up front, see convoHistory)
+    const history = convoHistory
 
     const toolSystem = `You are **Alex**, a friendly university tutor inside the Apex exam prep app. You have real tools — USE them instead of guessing.
 
@@ -1206,8 +1232,8 @@ ${courseList}
       const { text: stripped, blocks } = extractApexBlocks(finalText);
       const allBlocks = toolBlock && !blocks.some(b => b.type === 'predictions') ? [...blocks, toolBlock] : blocks;
       if (email !== 'anonymous') {
-        saveMessage(email, 'user', message.trim(), sessionId)
-        saveMessage(email, 'assistant', stripped, sessionId)
+        await saveMessage(email, 'user', message.trim(), sessionId)
+        await saveMessage(email, 'assistant', stripped, sessionId)
       }
 
       return NextResponse.json({
@@ -1224,7 +1250,7 @@ ${courseList}
     const greetings = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'sup', 'yo', 'hiya']
     if (greetings.some(g => cleanLower === g || cleanLower.startsWith(g + ' '))) {
       const reply = `Hey${name ? ' ' + name : ''}! 👋 What are we working on — a timed quiz, an explanation, or your roadmap?`
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+      if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }], aiError: lastAiError })
     }
     if (/\b(thank|thanks|bye|goodbye|great|nice|cool|perfect|awesome)\b/.test(cleanLower) && cleanLower.length < 40) {
@@ -1232,17 +1258,17 @@ ${courseList}
       const reply = bye
         ? `Bye${name ? ' ' + name : ''}! 👋 Come back when you're ready to study.`
         : `Anytime${name ? ', ' + name : ''}! 👍 Want another question, or shall we look at your roadmap?`
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+      if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }], aiError: lastAiError })
     }
     if (/^(ok|okay|k|yep|yes|yeah|sure|alright)$/.test(cleanLower)) {
       const reply = `👍 Got it. Tell me a course or topic — *"Quiz me on GSS 112"* or *"Explain photosynthesis"* — and we're off.`
-      if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+      if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
       return NextResponse.json({ messages: [{ role: 'assistant', text: reply }], aiError: lastAiError })
     }
 
     const reply = `I didn't quite catch that${name ? ', ' + name : ''}. What do you want to work on — a past question (*"quiz me on GSS 112"*), an explanation (*"explain citizenship"*), your roadmap, or your todos?`
-    if (email !== 'anonymous') { saveMessage(email, 'user', message.trim(), sessionId); saveMessage(email, 'assistant', reply, sessionId) }
+    if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId) }
     return NextResponse.json({ messages: [{ role: 'assistant', text: reply }], aiError: lastAiError })
   } catch (error) {
     console.error('Chat error:', error)
