@@ -9,8 +9,10 @@ import Roadmap from './Roadmap';
 import KeyDates from './KeyDates';
 import Predictions from './Predictions';
 import LessonOutline from './LessonOutline';
+import Flashcards from './Flashcards';
+import PracticeSet from './PracticeSet';
 
-const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap, key_dates: KeyDates, predictions: Predictions, lesson_outline: LessonOutline };
+const RENDERERS = { guided_step: GuidedStep, roadmap: Roadmap, key_dates: KeyDates, predictions: Predictions, lesson_outline: LessonOutline, flashcards: Flashcards, practice_set: PracticeSet };
 
 export default function ApexBlocks({ blocks, onSend }) {
   const list = useMemo(

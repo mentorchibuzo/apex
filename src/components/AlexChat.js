@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, Fragment } from 'react';
-import { Send, ArrowLeft, Check, Plus, Trash2, Timer, ListTodo, Lightbulb, Orbit, SquarePen, PanelLeft, Search, Pencil, X } from 'lucide-react';
+import { Send, ArrowLeft, Check, Plus, Trash2, Timer, ListTodo, Lightbulb, Orbit, SquarePen, PanelLeft, Search, Pencil, X, Layers, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { getUser, getToken } from '@/lib/auth';
 import { toast } from 'sonner';
@@ -681,6 +681,18 @@ export default function AlexChat({ fullPage }) {
           className="flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-95 hover:bg-muted"
         >
           <Lightbulb className="size-3.5" /> Explain a topic
+        </button>
+        <button
+          onClick={() => { setInput('Flashcards on '); try { inputRef.current?.focus() } catch {} }}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-95 hover:bg-muted"
+        >
+          <Layers className="size-3.5" /> Flashcards
+        </button>
+        <button
+          onClick={() => { setInput('Practice set on '); try { inputRef.current?.focus() } catch {} }}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-all active:scale-95 hover:bg-muted"
+        >
+          <ListChecks className="size-3.5" /> Practice set
         </button>
       </div>
     );

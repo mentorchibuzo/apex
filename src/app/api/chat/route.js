@@ -595,6 +595,49 @@ function sanitizeLessonOutline(b) {
   };
 }
 
+function sanitizeFlashcards(b) {
+  if (!Array.isArray(b?.cards)) return null;
+  const cards = b.cards.slice(0, 12).map(c => {
+    const front = bstr(c?.front, 300);
+    const back = bstr(c?.back, 500);
+    return front && back ? { front, back } : null;
+  }).filter(Boolean);
+  if (cards.length < 2) return null;
+  return {
+    type: 'flashcards',
+    title: bstr(b.title, 140) || 'Flashcards',
+    ...(b.courseCode ? { courseCode: bstr(b.courseCode, 32) } : {}),
+    cards,
+  };
+}
+
+function sanitizePracticeSet(b) {
+  if (!Array.isArray(b?.items)) return null;
+  const items = b.items.slice(0, 8).map(it => {
+    const question = bstr(it?.question, 600);
+    const options = (Array.isArray(it?.options) ? it.options : [])
+      .filter(o => typeof o === 'string' && o.trim())
+      .map(o => o.slice(0, 300));
+    const answer = it?.answer;
+    if (!question || options.length < 2 || options.length > 5) return null;
+    if (!Number.isInteger(answer) || answer < 0 || answer >= options.length) return null;
+    return {
+      question,
+      options,
+      answer,
+      ...(it.explanation ? { explanation: bstr(it.explanation, 700) } : {}),
+      ...(it.topic ? { topic: bstr(it.topic, 120) } : {}),
+    };
+  }).filter(Boolean);
+  if (items.length < 2) return null;
+  return {
+    type: 'practice_set',
+    title: bstr(b.title, 140) || 'Practice set',
+    ...(b.courseCode ? { courseCode: bstr(b.courseCode, 32) } : {}),
+    items,
+  };
+}
+
 function sanitizeBlocks(arr) {
   if (!Array.isArray(arr)) return [];
   const out = [];
@@ -614,6 +657,14 @@ function sanitizeBlocks(arr) {
     }
     if (b.type === 'lesson_outline') {
       try { const r = sanitizeLessonOutline(b); if (r) out.push(r); } catch {}
+      continue;
+    }
+    if (b.type === 'flashcards') {
+      try { const r = sanitizeFlashcards(b); if (r) out.push(r); } catch {}
+      continue;
+    }
+    if (b.type === 'practice_set') {
+      try { const r = sanitizePracticeSet(b); if (r) out.push(r); } catch {}
       continue;
     }
     if (b.type !== 'guided_step') continue;
@@ -825,6 +876,111 @@ function buildLessonOutlineBlock(outline, currentIdx, doneBlob) {
   });
 }
 
+// ---------- On-demand content generators (flashcards / practice set) ----------
+// Generated from the bank at the moment the student interacts — never
+// pre-baked static content. Refs/questions in, interactive blocks out.
+const GEN_STOP = new Set(['generate', 'make', 'create', 'give', 'please', 'about', 'topic', 'topics', 'card', 'cards', 'flash', 'practice', 'set', 'question', 'questions']);
+function genTokens(phrase) {
+  return [...new Set(String(phrase || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3 && !GEN_STOP.has(w)))].slice(0, 10);
+}
+
+function normalizeMcq(q) {
+  if (!q?.question) return null;
+  let options = [];
+  if (Array.isArray(q.options)) options = q.options.filter(o => typeof o === 'string' && o.trim());
+  else if (q.options && typeof q.options === 'object') {
+    // Bank stores option keys lowercase ({a:…, b:…}) — accept either case.
+    options = ['A', 'B', 'C', 'D', 'E']
+      .map(k => q.options[k] ?? q.options[k.toLowerCase()])
+      .filter(v => typeof v === 'string' && v.trim());
+  }
+  if (options.length < 2 || options.length > 5) return null;
+  const ca = q.correctAnswer ?? q.correct_answer;
+  let answer = -1;
+  if (Number.isInteger(ca)) answer = ca;
+  else if (typeof ca === 'string' && /^[a-e]$/i.test(ca.trim())) answer = ca.trim().toUpperCase().charCodeAt(0) - 65;
+  else if (typeof ca === 'string') answer = options.findIndex(o => o.trim().toLowerCase() === ca.trim().toLowerCase());
+  if (answer < 0 || answer >= options.length) return null;
+  return {
+    question: String(q.question).trim(),
+    options,
+    answer,
+    ...(q.explanation ? { explanation: String(q.explanation).trim() } : {}),
+    ...(q.topic || q.section ? { topic: String(q.topic || q.section) } : {}),
+  };
+}
+
+async function fetchBankQuestions(courseCode, toks) {
+  const col = await getCollection('questions');
+  const scope = courseCode ? { courseCode } : {};
+  let docs = await col.find(scope).limit(80).toArray().catch(() => []);
+  if (toks.length && courseCode) {
+    const hits = docs.filter(q => toks.some(t => String(q.question || '').toLowerCase().includes(t) || String(q.topic || '').toLowerCase().includes(t) || String(q.section || '').toLowerCase().includes(t)));
+    if (hits.length >= 2) docs = hits;
+  }
+  return docs;
+}
+
+async function buildFlashcardsBlock(phrase, courseCode) {
+  try {
+    const toks = genTokens(phrase);
+    const scope = courseCode ? { courseCode } : {};
+    const cards = [];
+    const seen = new Set();
+    const push = (front, back) => {
+      const f = String(front || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      const b = String(back || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+      if (!f || !b || seen.has(f.toLowerCase())) return;
+      seen.add(f.toLowerCase());
+      cards.push({ front: f, back: b });
+    };
+    if (toks.length) {
+      const rx = new RegExp(toks.map(escapeRegExp).join('|'), 'i');
+      const refs = await getCollection('theory_references')
+        .then(c => c.find({ ...scope, $or: [{ question: rx }, { keywords: rx }, { mainConcepts: rx }] }).limit(10).toArray())
+        .catch(() => []);
+      for (const r of refs) push(r.question, r.referenceAnswer);
+    }
+    if (cards.length < 8) {
+      const docs = await fetchBankQuestions(courseCode, toks);
+      for (const q of docs) {
+        const mcq = normalizeMcq(q);
+        if (!mcq) continue;
+        push(mcq.question, mcq.explanation ? `${mcq.options[mcq.answer]} — ${mcq.explanation}` : mcq.options[mcq.answer]);
+        if (cards.length >= 12) break;
+      }
+    }
+    if (cards.length < 2) return null;
+    cards.sort(() => Math.random() - 0.5);
+    return sanitizeFlashcards({
+      type: 'flashcards',
+      title: courseCode ? `Flashcards — ${courseCode}` : 'Flashcards',
+      courseCode: courseCode || '',
+      cards: cards.slice(0, 12),
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function buildPracticeSetBlock(phrase, courseCode) {
+  try {
+    const toks = genTokens(phrase);
+    const docs = await fetchBankQuestions(courseCode, toks);
+    const items = docs.map(normalizeMcq).filter(Boolean);
+    if (items.length < 2) return null;
+    items.sort(() => Math.random() - 0.5);
+    return sanitizePracticeSet({
+      type: 'practice_set',
+      title: courseCode ? `Practice set — ${courseCode}` : 'Practice set',
+      courseCode: courseCode || '',
+      items: items.slice(0, 8),
+    });
+  } catch {
+    return null;
+  }
+}
+
 const EXAM_INTENT = /(exam|test).{0,40}\b(when|date|dates|start|starts|begin|schedule|timetable|calendar)\b|\b(when|timetable|calendar|key dates|important dates)\b.{0,40}(exam|test)/i;
 
 // No exam dates live in the DB yet, so this generates the honest semester
@@ -978,6 +1134,41 @@ export async function POST(request) {
     if (email !== 'anonymous') {
       const rawHist = await loadHistory(email, sessionId).catch(() => [])
       convoHistory = rawHist.reverse().slice(-20).map(m => ({ role: m.role, content: m.text }))
+    }
+
+    // --- ON-DEMAND GENERATORS: flashcards / practice set from the bank ---
+    // Interactive content components generated the moment the student
+    // interacts — flipping cards, instant-feedback practice — instead
+    // of another wall of chat text. Runs before the single-question
+    // quiz intents so "practice set" isn't hijacked into one question.
+    {
+      const FLASHCARDS_INTENT = /\bflash\s?cards?\b|\bmemory cards?\b/i;
+      const PRACTICE_SET_INTENT = /\bpractice set\b|\bset of questions\b|\bquestion set\b/i;
+      const isCards = FLASHCARDS_INTENT.test(message);
+      if (isCards || PRACTICE_SET_INTENT.test(message)) {
+        const gCode = extractCourseCodeFromText(message) || normalizeCourse(message) || null;
+        let gPhrase = message
+          .replace(/flash\s?cards?/gi, ' ')
+          .replace(/memory cards?/gi, ' ')
+          .replace(/practice set/gi, ' ')
+          .replace(/set of questions/gi, ' ')
+          .replace(/question set/gi, ' ')
+          .replace(/\b(?:in|for|of|on)\s+(?:[A-Z]{2,}\s*\d{2,4})\b.*$/i, ' ')
+          .replace(/[“”"']/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const block = isCards
+          ? await buildFlashcardsBlock(gPhrase, gCode)
+          : await buildPracticeSetBlock(gPhrase, gCode);
+        const label = gCode ? ` for **${gCode}**` : '';
+        const reply = block
+          ? (isCards
+            ? `Here's your flashcard deck${label} — generated on demand from the Apex bank. Tap a card to flip it, and grade yourself honestly: “Got it” means you could say the answer before flipping.`
+            : `Practice set ready${label} — generated on demand from real past questions. Answer each one for instant feedback and your score at the end.`)
+          : `I couldn't pull ${isCards ? 'flashcards' : 'a practice set'}${label} from the Apex bank yet — try adding a topic, like *"Flashcards on cell biology in BIO 101"* or *"Practice set in GST 112"*.`;
+        if (email !== 'anonymous') { await saveMessage(email, 'user', message.trim(), sessionId); await saveMessage(email, 'assistant', reply, sessionId); }
+        return NextResponse.json({ messages: [{ role: 'assistant', text: reply, ...(block ? { blocks: [block] } : {}) }] });
+      }
     }
 
     // --- DIRECT QUESTION FETCH (explicit quiz intent only) ---
@@ -1336,6 +1527,8 @@ export async function POST(request) {
 **ROADMAP COMPONENT:** when the student asks for a roadmap / semester plan / study plan, append one fenced block: \`\`\`apex [{"type":"roadmap","title":"...","summary":"12 weeks · N courses · M topics","courses":[{"code":"COS 201","title":"...","color":"#1a5276"}],"weeks":[{"week":1,"label":"Week 1","phase":"Build foundations","items":[{"course":"COS 201","topic":"...","color":"#1a5276"}]}]}] \`\`\` — spread their real topics (from get_my_courses/get_topic_content) evenly over 12 weeks, milestone weeks 4/8/12. The app renders it as a clean timeline component, not text.
 
 **LESSON OUTLINE COMPONENT:** when the student asks to be taught a whole course/subject ("teach me anatomy", "teach me COS 101"), append one fenced block: \`\`\`apex [{"type":"lesson_outline","title":"ANA 201 outline","courseCode":"ANA 201","courseTitle":"...","topics":[{"title":"...","subtopics":["..."],"state":"todo"}]}] \`\`\` — every real topic from your tools in order, subtopics where the bank has them, state "next" on the one you'd recommend starting with. Tapping a topic sends the student back to you to teach it deep, so keep titles exact.
+
+**FLASHCARDS / PRACTICE SET COMPONENTS:** when the student wants to revise with cards or a batch of questions, append \`\`\`apex [{"type":"flashcards","title":"...","courseCode":"...","cards":[{"front":"...","back":"..."}]}] \`\`\` or \`\`\`apex [{"type":"practice_set","title":"...","courseCode":"...","items":[{"question":"...","options":["...","..."],"answer":0,"explanation":"..."}]}] \`\`\` — build them ONLY from real bank content your tools returned (reference answers / past questions), never invented questions. The app renders flip-cards and one-by-one practice with instant feedback.
 
 **KEY DATES COMPONENT:** when the student asks when exams start / key dates / timetable, append one fenced block: \`\`\`apex [{"type":"key_dates","title":"Semester key dates","summary":"...","note":"Exact exam dates aren't in Apex yet...","items":[{"label":"Semester begins","when":"Week 1","badge":"W1","kind":"start"},{"label":"COS 201 exam","when":"After Week 12","badge":"Exam","kind":"exam","courseCode":"COS 201","color":"#1a5276"}]}] \`\`\` — relative week rhythm only, never invent calendar dates.
 
