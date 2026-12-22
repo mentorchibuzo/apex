@@ -10,8 +10,10 @@ import { notifyUser } from '@/lib/notify'
 // POST { action:'comment', collection, id, text }
 // POST { action:'delete-comment', commentId }
 // One vote per user per material (thumbs up/down); a thumbs-down must
-// carry a reason chip and/or a short written reason — the author is
-// notified so they can fix it. Comments are public to signed-in users.
+// carry a reason chip and/or a short written reason. The author is
+// notified on a new thumbs-up, a thumbs-down (with reasons, so they can
+// fix it), and on new comments — never for their own actions. Comments
+// are public to signed-in users.
 const COLLECTIONS = ['readings', 'user_materials', 'videos']
 const DOWN_REASONS = [
   'Wrong or outdated', 'Poor quality', 'Hard to understand',
@@ -156,6 +158,15 @@ export async function POST(request) {
         { upsert: true },
       )
       const title = String(doc.title || doc.fileName || 'Your material').slice(0, 120)
+      const actorName = user.name || me.split('@')[0] || 'Someone'
+      if (vote === 1 && prev?.vote !== 1 && author && author !== me) {
+        notifyUser(author, {
+          type: 'feedback',
+          title: 'New thumbs up',
+          message: `${actorName} liked “${title}” — nice work!`,
+          link: '/contributors',
+        }).catch(() => {})
+      }
       if (vote === -1 && prev?.vote !== -1 && author && author !== me) {
         const detail = [reasons.length ? reasons.join(', ') : null, reasonText ? `“${reasonText.slice(0, 140)}”` : null].filter(Boolean).join(' — ')
         notifyUser(author, {
@@ -177,6 +188,16 @@ export async function POST(request) {
         authorEmail: me, authorName: user.name || me.split('@')[0] || 'Reader',
         text, createdAt: now,
       })
+      if (author && author !== me) {
+        const title = String(doc.title || doc.fileName || 'Your material').slice(0, 120)
+        const actorName = user.name || me.split('@')[0] || 'Someone'
+        notifyUser(author, {
+          type: 'feedback',
+          title: 'New comment on your material',
+          message: `${actorName} commented on “${title}”: “${text.slice(0, 100)}${text.length > 100 ? '…' : ''}”`,
+          link: '/contributors',
+        }).catch(() => {})
+      }
       const commentCount = await commentsCol.countDocuments({ materialKey: key }).catch(() => 0)
       return NextResponse.json({
         ok: true, commentCount,
