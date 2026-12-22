@@ -15,7 +15,7 @@ async function api(path, opts = {}) {
   return data
 }
 
-export default function SaveToFolder({ payload, label = 'Save' }) {
+export default function SaveToFolder({ payload, label = 'Save', icon = false }) {
   const [open, setOpen] = useState(false)
   const [browseId, setBrowseId] = useState(null)
   const [browse, setBrowse] = useState(null)
@@ -64,9 +64,16 @@ export default function SaveToFolder({ payload, label = 'Save' }) {
 
   return (
     <>
-      <button onClick={openPicker} className="shrink-0 rounded-lg border px-2 py-1 text-[11px] font-bold text-muted-foreground hover:bg-muted">
-        {label}
-      </button>
+      {icon ? (
+        <button onClick={(e) => { e.stopPropagation(); openPicker() }} aria-label="Save to folder" title="Save to folder"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+          <BookmarkPlus className="size-4" />
+        </button>
+      ) : (
+        <button onClick={openPicker} className="shrink-0 rounded-lg border px-2 py-1 text-[11px] font-bold text-muted-foreground hover:bg-muted">
+          {label}
+        </button>
+      )}
       {open && (
         <>
           <div className="fixed inset-0 z-40 bg-black/40" onClick={() => setOpen(false)} />

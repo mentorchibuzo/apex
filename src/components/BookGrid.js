@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { BookOpen, NotebookPen, ChevronRight } from 'lucide-react'
+import { BookOpen, NotebookPen } from 'lucide-react'
 import SaveToFolder from '@/components/SaveToFolder'
 import { PdfCover } from '@/components/MediaCard'
 import ShareButton, { bookSharePath } from '@/components/ShareLink'
@@ -112,7 +112,6 @@ export function NoteRow({ item }) {
         <span className="block truncate text-sm font-semibold">{item.title}</span>
         <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>
       </span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </>
   )
   const cls = 'flex items-center gap-3 px-1 py-2.5'
@@ -130,7 +129,7 @@ export function NoteRow({ item }) {
       {bookSharePath(item) && (
         <ShareButton title={item.title} subtitle={sub} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
       )}
-      <SaveToFolder payload={savePayload(item, 'notes')} />
+      <SaveToFolder icon payload={savePayload(item, 'notes')} />
     </div>
   )
 }
@@ -156,15 +155,11 @@ export default function BookGrid({ items }) {
               ) : (
                 <span className="block h-full w-full"><BookCover item={item} /></span>
               )}
-              <span className="absolute right-1.5 top-1.5 flex items-center gap-1">
+              <span className="absolute right-1.5 top-1.5 flex items-center rounded-full bg-background/90 p-0.5 shadow-sm backdrop-blur">
                 {bookSharePath(item) && (
-                  <span className="rounded-full bg-background/90 shadow-sm backdrop-blur">
-                    <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
-                  </span>
+                  <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
                 )}
-                <span className="rounded-full bg-background/90 shadow-sm backdrop-blur">
-                  <SaveToFolder payload={savePayload(item, item.kind)} />
-                </span>
+                <SaveToFolder icon payload={savePayload(item, item.kind)} />
               </span>
             </div>
             <div className="mt-2.5">
@@ -175,12 +170,14 @@ export default function BookGrid({ items }) {
                   <Link href={openHref} className="hover:underline">{item.title}</Link>
                 ) : item.title}
               </h3>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{[bookAuthor(item), item.year].filter(Boolean).join(' · ')}</p>
-              {fbTarget && (
-                <div className="-ml-1.5 mt-0.5">
-                  <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />
-                </div>
-              )}
+              <div className="mt-0.5 flex items-center gap-2">
+                <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{[bookAuthor(item), item.year].filter(Boolean).join(' · ')}</p>
+                {fbTarget && (
+                  <span className="-mr-1.5 shrink-0">
+                    <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         )

@@ -9,7 +9,7 @@ import { getUser, refreshStoredUser } from '@/lib/auth'
 import { trackSearch } from '@/lib/telemetry'
 import { myScope, inScopeOrAsked, queryCourseToken } from '@/lib/scope'
 import SaveToFolder from '@/components/SaveToFolder'
-import BookGrid, { BookCover, NoteRow, bookHref } from '@/components/BookGrid'
+import BookGrid, { NoteRow } from '@/components/BookGrid'
 import ShareButton, { bookSharePath, sharePathFor } from '@/components/ShareLink'
 import MaterialFeedback, { feedbackTargetFor } from '@/components/MaterialFeedback'
 import VideoModal from '@/components/VideoModal'
@@ -74,10 +74,10 @@ function LibrarySkeleton() {
     <div className="space-y-6" role="status" aria-label="Loading your library">
       <div className="space-y-2">
         <div className="h-4 w-24 animate-pulse rounded-full bg-muted" />
-        <div className="flex gap-3 overflow-hidden px-1 pb-1">
-          {[0, 1, 2].map(i => (
-            <div key={i} className="w-[62vw] max-w-56 shrink-0 space-y-1.5">
-              <div className="aspect-[2/3] w-full animate-pulse rounded-lg bg-muted" />
+        <div className="grid grid-cols-2 gap-x-5 gap-y-6">
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="space-y-1.5">
+              <div className="aspect-[2/3] w-full animate-pulse rounded-xl bg-muted" />
               <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
               <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
             </div>
@@ -468,35 +468,6 @@ function SearchPageInner() {
         <>
           {!!(shelfPdf.length || shelfBooks.length) && (!tab || tab === 'books') && (
             <Shelf title="Books" Icon={BookOpen} count={shelfPdf.length + shelfBooks.length}>
-              <Rail>
-                {(() => {
-                  const pdfs = shelfPdf.map(p => ({ ...p, kind: 'pdf' }))
-                  const texts = shelfBooks.map(t => ({ ...t, kind: 'book' }))
-                  const mixed = []
-                  const n = Math.max(pdfs.length, texts.length)
-                  for (let i = 0; i < n; i++) {
-                    if (pdfs[i]) mixed.push(pdfs[i])
-                    if (texts[i]) mixed.push(texts[i])
-                  }
-                  return mixed.slice(0, 5).map(item => <RailBookCard key={item.id} item={item} />)
-                })()}
-              </Rail>
-            </Shelf>
-          )}
-
-          {!!shelfVideos.length && (!tab || tab === 'video') && (
-            <Shelf title="Videos" Icon={PlayCircle} count={shelfVideos.length}>
-              <div className="space-y-3">
-                {shelfVideos.map(v => <VideoCard key={v.id} item={v} wide onOpen={setVideoModal} />)}
-              </div>
-            </Shelf>
-          )}
-
-          {!!(shelfPdf.length || shelfBooks.length) && (!tab || tab === 'books') && (
-            <section className="space-y-2">
-              <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
-                <BookOpen className="size-4 text-muted-foreground" /> More books
-              </h2>
               <BookGrid items={(() => {
                 const pdfs = shelfPdf.map(p => ({ ...p, kind: 'pdf' }))
                 const texts = shelfBooks.map(t => ({ ...t, kind: 'book' }))
@@ -506,9 +477,9 @@ function SearchPageInner() {
                   if (pdfs[i]) mixed.push(pdfs[i])
                   if (texts[i]) mixed.push(texts[i])
                 }
-                return mixed.slice(5)
+                return mixed
               })()} />
-            </section>
+            </Shelf>
           )}
 
           {!!shelfNotes.length && (!tab || tab === 'notes') && (
@@ -528,6 +499,12 @@ function SearchPageInner() {
                 ))}
               </div>
             </section>
+          )}
+
+          {!!shelfVideos.length && (!tab || tab === 'video') && (
+            <Shelf title="Videos" Icon={PlayCircle} count={shelfVideos.length}>
+              <Rail>{shelfVideos.slice(0, 8).map(v => <VideoCard key={v.id} item={v} onOpen={setVideoModal} />)}</Rail>
+            </Shelf>
           )}
 
           {!!shelfAudio.length && (!tab || tab === 'audio') && (
@@ -754,47 +731,8 @@ function FolderCard({ item }) {
         <span className="block truncate text-sm font-bold">{item.title}</span>
         <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle || 'Curated collection'}</span>
       </span>
-      <SaveToFolder payload={savePayload(item, 'folder')} />
+      <SaveToFolder icon payload={savePayload(item, 'folder')} />
     </Link>
-  )
-}
-
-// Big flip card for the Q&A tab: room to breathe, question front,
-// model answer back. Same data as the rows, more presence.
-// Portrait rail card: same cover language as the grid, horizontal scroll.
-function RailBookCard({ item }) {
-  // Same link rules as the grid: books/notes open the reader deep link,
-  // PDFs open the PDF reader — never the /theory examination page.
-  const pdfUrl = item.kind === 'pdf' && /^https?:\/\//.test(item.url || item.href || '')
-    ? `/read?url=${encodeURIComponent(item.url || item.href)}&title=${encodeURIComponent(item.title || 'Reading')}`
-    : null
-  const href = pdfUrl || bookHref(item)
-  const body = (
-    <>
-      <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-xl shadow-md ring-1 ring-border/60"><BookCover item={item} /></span>
-      <span className="line-clamp-2 block text-xs font-semibold leading-snug text-foreground">{item.title}</span>
-      <span className="block truncate text-[11px] text-muted-foreground">{uploaderOf(item) !== 'Study bank' ? uploaderOf(item) : (item.courseCode || item.kind)}</span>
-      {item.year && <span className="block text-[11px] text-muted-foreground">{item.year}</span>}
-    </>
-  )
-  const fbTarget = feedbackTargetFor(item)
-  return (
-    <div className="w-[62vw] max-w-56 shrink-0 snap-start space-y-1.5">
-      {href && String(href).startsWith('/') ? (
-        <Link href={href} className="block space-y-1.5">{body}</Link>
-      ) : href ? (
-        <a href={href} target="_blank" rel="noreferrer" className="block space-y-1.5">{body}</a>
-      ) : (
-        <div className="space-y-1.5">{body}</div>
-      )}
-      <div className="flex items-center gap-0.5">
-        {fbTarget && <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />}
-        {bookSharePath(item) && (
-          <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
-        )}
-        <SaveToFolder payload={savePayload(item, item.kind)} />
-      </div>
-    </div>
   )
 }
 
@@ -823,12 +761,16 @@ function VideoCard({ item, wide, className, onOpen }) {
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 block text-sm font-semibold leading-snug">{item.title}</span>
           {item.subtitle && <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>}
+          {feedbackTargetFor(item) && (
+            <span className="-ml-1.5 mt-0.5 block">
+              <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />
+            </span>
+          )}
         </span>
-        {feedbackTargetFor(item) && <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />}
         {sharePathFor(item) && (
           <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={thumb} />
         )}
-        <SaveToFolder payload={savePayload(item, 'video')} />
+        <SaveToFolder icon payload={savePayload(item, 'video')} />
       </div>
     </div>
   )
@@ -837,7 +779,7 @@ function VideoCard({ item, wide, className, onOpen }) {
 function AudioTile({ item }) {
   const art = item.art || null
   return (
-    <div className="w-40 shrink-0 snap-start rounded-2xl border bg-card p-3">
+    <div className="w-44 shrink-0 snap-start rounded-2xl border bg-card p-3">
       {art ? (
         item.url ? (
           <a href={item.url} target="_blank" rel="noreferrer" className="block aspect-square w-full overflow-hidden rounded-xl">
@@ -859,17 +801,19 @@ function AudioTile({ item }) {
       )}
       <p className="mt-2 line-clamp-2 text-xs font-bold leading-snug">{item.title}</p>
       {item.subtitle && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{item.subtitle}</p>}
-      {feedbackTargetFor(item) && (
-        <div className="-ml-1.5 mt-0.5">
-          <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />
-        </div>
-      )}
-      <span className="mt-1.5 flex items-center gap-1">
-        {sharePathFor(item) && (
-          <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={art} />
-        )}
-        <SaveToFolder payload={savePayload(item, 'audio')} />
-      </span>
+      <div className="mt-1 flex items-center justify-between gap-1">
+        {feedbackTargetFor(item) ? (
+          <span className="-ml-1.5">
+            <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />
+          </span>
+        ) : <span />}
+        <span className="flex items-center gap-0.5">
+          {sharePathFor(item) && (
+            <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={art} />
+          )}
+          <SaveToFolder icon payload={savePayload(item, 'audio')} />
+        </span>
+      </div>
     </div>
   )
 }
@@ -894,7 +838,7 @@ function AudioRow({ item }) {
       {sharePathFor(item) && (
         <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={item.art || item.thumb || null} />
       )}
-      <SaveToFolder payload={savePayload(item, 'audio')} />
+      <SaveToFolder icon payload={savePayload(item, 'audio')} />
     </div>
   )
 }

@@ -54,7 +54,7 @@ export default function NoteReader({ title, subtitle, html, template, savePayloa
               {speech.speaking ? <Square className="size-4" /> : <Volume2 className="size-4" />}
             </button>
           )}
-          {savePayload && <SaveToFolder payload={savePayload} />}
+          {savePayload && <SaveToFolder icon payload={savePayload} />}
           {sharePath && <ShareButton title={title || 'Note'} subtitle={subtitle} path={sharePath} coverUrl={coverUrl || null} />}
           {extraActions}
         </div>
