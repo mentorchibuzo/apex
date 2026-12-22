@@ -82,11 +82,10 @@ export function BookCover({ item }) {
   }
   const h = thumbHue(item.title)
   return (
-    <span className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-center"
-      style={{ background: `linear-gradient(135deg, hsl(${h} 55% 38%), hsl(${(h + 40) % 360} 60% 24%)` }}>
+    <span className="flex h-full w-full items-center justify-center"
+      style={{ background: `linear-gradient(135deg, hsl(${h} 50% 42%), hsl(${(h + 40) % 360} 55% 28%)` }}>
       <BookBadge item={item} />
-      <BookOpen className="size-7 text-white/80" />
-      <span className="line-clamp-3 text-[11px] font-bold leading-tight text-white">{item.title}</span>
+      <BookOpen className="size-8 text-white/70" />
     </span>
   )
 }
@@ -96,7 +95,10 @@ export function BookCover({ item }) {
 export function NoteRow({ item }) {
   const href = bookHref(item)
   const internal = href && String(href).startsWith('/')
-  const sub = item.subtitle || [item.courseCode, 'Note'].filter(Boolean).join(' · ')
+  // Meta line stays short: course · chapter (no redundant "· Note").
+  const meta = [item.courseCode, item.order >= 1 ? `Chapter ${item.order}` : null].filter(Boolean).join(' · ')
+    || String(item.subtitle || '').replace(/\s*·\s*Note\s*$/, '')
+  const fbTarget = feedbackTargetFor(item)
   const body = (
     <>
       {item.kind === 'image' && item.url ? (
@@ -104,30 +106,35 @@ export function NoteRow({ item }) {
           <img src={item.url} alt="" className="size-full object-cover" loading="lazy" />
         </span>
       ) : (
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
           <NotebookPen className="size-5" />
         </span>
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{item.title}</span>
-        <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>
+        <span className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+          <span className="truncate">{meta}</span>
+          {fbTarget && (
+            <span className="-mr-1 shrink-0" onClick={e => e.preventDefault()}>
+              <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />
+            </span>
+          )}
+        </span>
       </span>
     </>
   )
-  const cls = 'flex items-center gap-3 px-1 py-2.5'
-  const fbTarget = feedbackTargetFor(item)
+  const cls = 'flex min-w-0 flex-1 items-center gap-3 py-2.5'
   return (
-    <div className="flex items-center gap-1">
+    <div className="-mx-3 flex items-center gap-0.5 px-3 transition-colors hover:bg-muted/40">
       {href && internal ? (
-        <Link href={href} className={`${cls} min-w-0 flex-1`}>{body}</Link>
+        <Link href={href} className={cls}>{body}</Link>
       ) : href ? (
-        <a href={href} target="_blank" rel="noreferrer" className={`${cls} min-w-0 flex-1`}>{body}</a>
+        <a href={href} target="_blank" rel="noreferrer" className={cls}>{body}</a>
       ) : (
-        <span className={`${cls} min-w-0 flex-1`}>{body}</span>
+        <span className={cls}>{body}</span>
       )}
-      {fbTarget && <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />}
       {bookSharePath(item) && (
-        <ShareButton title={item.title} subtitle={sub} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
+        <ShareButton title={item.title} subtitle={meta || null} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
       )}
       <SaveToFolder icon payload={savePayload(item, 'notes')} />
     </div>

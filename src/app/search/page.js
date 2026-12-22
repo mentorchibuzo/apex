@@ -48,7 +48,7 @@ function Shelf({ title, Icon, children, onSeeAll, expanded, count }) {
   return (
     <section className="space-y-2">
       <div className="flex items-center gap-1.5 px-1">
-        <h2 className="flex flex-1 items-center gap-1.5 text-[15px] font-bold">
+        <h2 className="flex flex-1 items-center gap-1.5 text-sm font-semibold">
           <Icon className="size-4 text-muted-foreground" /> {title}
         </h2>
         {count > 0 && onSeeAll && (
@@ -426,7 +426,7 @@ function SearchPageInner() {
   const shelfScopedEmpty = !shelfVideos.length && !shelfAudio.length && !shelfPdf.length && !shelfBooks.length && !shelfNotes.length
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pb-24 pt-6">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-5 px-4 pb-24 pt-6">
       <div>
         <h1 className="text-2xl font-bold">Library</h1>
         <p className="text-xs text-muted-foreground">{levelLabel ? `${levelLabel} picks · PDFs, videos, audio & more` : 'Open resources · PDFs, videos, audio & more'}</p>
@@ -436,7 +436,7 @@ function SearchPageInner() {
       <div className="flex items-center gap-2">
         <form
           onSubmit={e => { e.preventDefault(); try { document.getElementById('lib-search-input')?.blur() } catch {} }}
-          className="flex flex-1 items-center gap-2 rounded-full border bg-card px-4 py-3"
+          className="flex flex-1 items-center gap-2 rounded-full border border-transparent bg-muted/70 px-4 py-3 transition-colors focus-within:border-primary/40 focus-within:bg-card"
         >
           <button type="submit" aria-label="Search" className="flex shrink-0 items-center justify-center rounded-full hover:text-foreground">
             <Search className="size-4 text-muted-foreground" />
@@ -444,7 +444,7 @@ function SearchPageInner() {
           <input id="lib-search-input" value={q} onChange={e => setQ(e.target.value)} placeholder="Titles, topics, courses, authors…" className="w-full bg-transparent text-sm outline-none" enterKeyHint="search" />
         </form>
         <button onClick={() => setFiltersOpen(true)} aria-label="Filters"
-          className={`relative flex size-11 shrink-0 items-center justify-center rounded-full border ${(selCourses.length + selUploaders.length > 0 || scopeMode === 'all') ? 'border-primary bg-primary/10' : 'bg-card'}`}>
+          className={`relative flex size-11 shrink-0 items-center justify-center rounded-full ${(selCourses.length + selUploaders.length > 0 || scopeMode === 'all') ? 'border border-primary bg-primary/10' : 'bg-muted/70'}`}>
             <SlidersHorizontal className="size-4" />
             {selCourses.length + selUploaders.length > 0 && (
               <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
@@ -455,7 +455,7 @@ function SearchPageInner() {
       </div>
 
       {/* Perlego-style tabs */}
-      <div className="flex gap-5 overflow-x-auto border-b px-1 text-sm font-bold">
+      <div className="flex gap-5 overflow-x-auto border-b px-1 text-sm font-semibold">
         {TABS.map(t => (
           <button key={t.id || 'all'} onClick={() => { setTab(t.id); setExpanded(null) }}
             className={'shrink-0 pb-2 ' + (tab === t.id ? 'border-b-2 border-primary text-foreground' : 'text-muted-foreground')}>
@@ -484,9 +484,8 @@ function SearchPageInner() {
 
           {!!shelfNotes.length && (!tab || tab === 'notes') && (
             <section className="space-y-2">
-              <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
+              <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold">
                 <NotebookPen className="size-4 text-muted-foreground" /> Notes
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{shelfNotes.length}</span>
                 {tab !== 'notes' && shelfNotes.length > 5 && (
                   <button onClick={() => setTab('notes')} className="ml-auto shrink-0 px-1 text-xs font-semibold text-primary">
                     See all ({shelfNotes.length})
@@ -623,18 +622,16 @@ function SearchPageInner() {
 
             {!!books.length && (
               <section className="space-y-3">
-                <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
+                <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold">
                   <BookOpen className="size-4 text-muted-foreground" /> Books
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{books.length}</span>
                 </h2>
                 <BookGrid items={books} />
               </section>
             )}
             {!!notesList.length && (
               <section className="space-y-2">
-                <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
+                <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold">
                   <NotebookPen className="size-4 text-muted-foreground" /> Notes
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{notesList.length}</span>
                 </h2>
                 <div className="divide-y divide-border rounded-2xl border bg-card px-3">
                   {notesList.map(item => <NoteRow key={item.id} item={item} />)}
@@ -643,9 +640,8 @@ function SearchPageInner() {
             )}
             {!!folderHits.length && (
               <section className="space-y-2">
-                <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
+                <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold">
                   <Folder className="size-4 text-muted-foreground" /> Folders
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{folderHits.length}</span>
                 </h2>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {folderHits.map(item => <FolderCard key={item.id} item={item} />)}
@@ -654,23 +650,23 @@ function SearchPageInner() {
             )}
             {!!videos.length && (
               <section className="space-y-3">
-                <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
+                <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold">
                   <PlayCircle className="size-4 text-muted-foreground" /> Videos
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{videos.length}</span>
                 </h2>
-                {videos.map(item => <VideoCard key={item.id} item={item} wide onOpen={setVideoModal} />)}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {videos.map(item => <VideoCard key={item.id} item={item} className="w-full" onOpen={setVideoModal} />)}
+                </div>
               </section>
             )}
             {!!audios.length && (
               <section className="space-y-1">
-                <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
+                <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold">
                   <Headphones className="size-4 text-muted-foreground" /> Audio
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{audios.length}</span>
                 </h2>
                 <div className="divide-y divide-border">{audios.map(item => <AudioRow key={item.id} item={item} />)}</div>
               </section>
             )}
-            {hasFallbackHits && (
+            {hasFallbackHits && filtered.length === 0 && !searching && (
               <>
                 {!!hitCourses.length && (
                   <section className="space-y-2">
@@ -740,30 +736,35 @@ function VideoCard({ item, wide, className, onOpen }) {
   const vid = ytId(item.url)
   const thumb = item.thumb || (vid ? `https://img.youtube.com/vi/${vid}/hqdefault.jpg` : null)
   const playable = !!(vid || item.url)
+  const fbTarget = feedbackTargetFor(item)
   const opener = thumb ? (
-    <button onClick={() => playable && onOpen?.(item)} className="relative block aspect-video w-full bg-black text-left">
-      <img src={thumb} alt={item.title} className="size-full object-cover" loading="lazy" />
+    <button onClick={() => playable && onOpen?.(item)} className="relative block aspect-video w-full bg-black text-left" aria-label={`Play ${item.title}`}>
+      <img src={thumb} alt={item.title} className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" loading="lazy" />
       <span className="absolute inset-0 flex items-center justify-center">
-        <span className="flex size-10 items-center justify-center rounded-full bg-black/70">
+        <span className="flex size-9 items-center justify-center rounded-full bg-black/60 shadow-sm backdrop-blur-sm">
           <Play className="size-4 text-white" fill="white" />
         </span>
       </span>
     </button>
   ) : (
-    <button onClick={() => playable && onOpen?.(item)} className="flex aspect-video w-full items-center justify-center bg-muted">
+    <button onClick={() => playable && onOpen?.(item)} className="flex aspect-video w-full items-center justify-center bg-muted" aria-label={`Play ${item.title}`}>
       <Play className="size-8 text-muted-foreground" fill="currentColor" />
     </button>
   )
   return (
-    <div className={(wide ? 'w-full' : (className || 'w-56 shrink-0 snap-start')) + ' overflow-hidden rounded-2xl border bg-card'}>
+    <div className={(wide ? 'w-full' : (className || 'w-56 shrink-0 snap-start')) + ' group overflow-hidden rounded-2xl border bg-card'}>
       {opener}
-      <div className="flex items-start gap-2 p-3">
+      <div className="flex items-start gap-1.5 p-3">
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 block text-sm font-semibold leading-snug">{item.title}</span>
-          {item.subtitle && <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>}
-          {feedbackTargetFor(item) && (
-            <span className="-ml-1.5 mt-0.5 block">
-              <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />
+          {(item.subtitle || fbTarget) && (
+            <span className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+              {item.subtitle && <span className="truncate">{item.subtitle}</span>}
+              {fbTarget && (
+                <span className="-mr-1 shrink-0">
+                  <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />
+                </span>
+              )}
             </span>
           )}
         </span>
@@ -832,9 +833,17 @@ function AudioRow({ item }) {
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{item.title}</span>
-        {item.subtitle && <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>}
+        {(item.subtitle || feedbackTargetFor(item)) && (
+          <span className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+            {item.subtitle && <span className="truncate">{item.subtitle}</span>}
+            {feedbackTargetFor(item) && (
+              <span className="-mr-1 shrink-0">
+                <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />
+              </span>
+            )}
+          </span>
+        )}
       </span>
-      {feedbackTargetFor(item) && <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />}
       {sharePathFor(item) && (
         <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={item.art || item.thumb || null} />
       )}

@@ -160,17 +160,17 @@ export default function MaterialFeedback({ collection, id, title, compact = fals
 
   const bar = compact ? (
     <div className="flex items-center gap-0.5" aria-label="Rate this material">
-      <button type="button" onClick={(e) => { e.stopPropagation(); voteUp() }} disabled={busy} aria-label="Helpful" aria-pressed={myVote === 1}
+      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); voteUp() }} disabled={busy} aria-label="Helpful" aria-pressed={myVote === 1}
         className={compactBtn(myVote === 1, 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400')}>
         <ThumbsUp className="size-3.5" fill={myVote === 1 ? 'currentColor' : 'none'} />
         {up > 0 && <span className="text-[11px] font-bold tabular-nums">{up}</span>}
       </button>
-      <button type="button" onClick={(e) => { e.stopPropagation(); openSheet('down') }} aria-label="Not helpful" aria-pressed={myVote === -1}
+      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSheet('down') }} aria-label="Not helpful" aria-pressed={myVote === -1}
         className={compactBtn(myVote === -1, 'bg-red-500/10 text-red-500')}>
         <ThumbsDown className="size-3.5" fill={myVote === -1 ? 'currentColor' : 'none'} />
         {down > 0 && <span className="text-[11px] font-bold tabular-nums">{down}</span>}
       </button>
-      <button type="button" onClick={(e) => { e.stopPropagation(); openSheet('comments') }} aria-label="Comments"
+      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSheet('comments') }} aria-label="Comments"
         className="flex items-center gap-1 rounded-lg px-1.5 py-1.5 text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-95">
         <MessageCircle className="size-3.5" />
         {commentCount > 0 && <span className="text-[11px] font-bold tabular-nums">{commentCount}</span>}
