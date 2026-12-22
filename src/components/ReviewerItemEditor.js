@@ -18,6 +18,7 @@ import { getToken } from '@/lib/auth'
 import AutoTextarea from '@/components/AutoTextarea'
 import FullNoteEditor from '@/components/FullNoteEditor'
 import { AuthorAvatar, authorDisplayName } from '@/components/AuthorChip'
+import { PdfPreviewBlock } from '@/components/ReviewPreview'
 
 const labelCls = 'mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-muted-foreground'
 // text-base on mobile (16px) prevents iOS focus-zoom jumps; sm+ drops back.
@@ -32,7 +33,11 @@ export function fmtDate(d) {
 
 export function kindMeta(item) {
   if (item.collection === 'questions') return { Icon: ClipboardList, tint: 'bg-violet-500/10 text-violet-600', label: item.kind === 'fib' ? 'Fill in the blank' : 'Past question' }
-  if (item.collection === 'readings') return { Icon: NotebookPen, tint: 'bg-amber-500/10 text-amber-600', label: 'Notes' }
+  if (item.collection === 'readings') {
+    if (item.kind === 'pdf' || item.preview?.pdfUrl) return { Icon: FileText, tint: 'bg-sky-500/10 text-sky-600', label: 'PDF' }
+    if (item.kind === 'book') return { Icon: NotebookPen, tint: 'bg-amber-500/10 text-amber-600', label: 'Book' }
+    return { Icon: NotebookPen, tint: 'bg-amber-500/10 text-amber-600', label: 'Notes' }
+  }
   if (item.kind === 'video') return { Icon: PlayCircle, tint: 'bg-rose-500/10 text-rose-600', label: 'Video' }
   if (item.kind === 'audio') return { Icon: Headphones, tint: 'bg-emerald-500/10 text-emerald-600', label: 'Audio' }
   if (item.kind === 'pdf') return { Icon: FileText, tint: 'bg-sky-500/10 text-sky-600', label: 'PDF' }
@@ -152,6 +157,17 @@ function ContentPreview({ item }) {
   }
   if (item.collection === 'readings') {
     const plain = String(p.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+    // PDF submissions have no text content — review the file itself in
+    // the in-app PDF reader instead of an "(empty note)" dead end.
+    if (p.pdfUrl) {
+      return (
+        <div className="space-y-2">
+          {p.title && <p className="text-[15px] font-bold">{p.title}</p>}
+          <PdfPreviewBlock url={p.pdfUrl} title={p.title || item.title} coverUrl={p.coverUrl || null} />
+          {!!plain && <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{plain}</p>}
+        </div>
+      )
+    }
     return (
       <div className="space-y-2">
         {p.title && <p className="text-[15px] font-bold">{p.title}</p>}
@@ -159,7 +175,18 @@ function ContentPreview({ item }) {
       </div>
     )
   }
-  // user_materials
+  // user_materials — PDFs review in the in-app reader, not the raw file URL.
+  const isPdfUpload = p.itemKind === 'pdf' || p.mime === 'application/pdf' || /\.pdf(\?|#|$)/i.test(String(p.url || ''))
+  if (isPdfUpload && p.url) {
+    return (
+      <div className="space-y-2">
+        <PdfPreviewBlock url={p.url} title={p.title || p.fileName || item.title} coverUrl={p.thumb || null} />
+        <p className="truncate text-[11px] text-muted-foreground">
+          {[p.mime, p.size ? `${Math.round(p.size / 1024)} KB` : null, p.description || null].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+    )
+  }
   return (
     <div className="space-y-3">
       {/^https?:\/\//.test(p.thumb || '') && (

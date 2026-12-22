@@ -181,6 +181,8 @@ export async function GET(request) {
         title: titleOf(d.title || d.fileName), subtitle: `${d.courseCode || 'Uploads'} · by ${d.ownerEmail || 'user'}`,
         href: d.url, url: d.url,
         coverUrl: d.thumb || d.coverUrl || d.cover || null,
+        // Approved public upload — shareable via /b/<id> like a reading.
+        source: 'upload',
       }
     })
     for (const u of uploads) {

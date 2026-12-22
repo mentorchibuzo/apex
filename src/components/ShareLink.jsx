@@ -21,17 +21,35 @@ export function cleanReadingId(id) {
   return String(id || '').replace(/^[rvatmpq]-/, '').split(':')[0] || null
 }
 
-// Shareable path for a reading item: /b/<id> (OG cover preview + redirect
-// to the reader). Uploads (m-/p- ids) fall back to their direct URL.
+// Shareable path for a reading item: /b/<bareId> (OG cover preview +
+// redirect to the reader). The bare id resolves server-side against BOTH
+// readings and user_materials uploads, so m-/p- prefixed ids (approved
+// uploads from search/browse) mint /b links too — sharing the raw file
+// URL instead gave recipients no thumbnail preview. Pending items
+// (underReview) never mint a share link.
 export function sharePathFor(item) {
-  if (!item) return null
+  if (!item || item.underReview) return null
   const rawId = String(item.id || '')
-  const isUpload = /^(m|p)-/.test(rawId)
-  const id = !isUpload ? cleanReadingId(rawId) : null
-  if (id && ['book', 'notes', 'text', 'pdf', undefined].includes(item.kind || undefined)) {
+  // Dev-gallery mocks have no server document behind them.
+  if (/^mock-/.test(rawId)) return item.url || item.href || null
+  const id = cleanReadingId(rawId)
+  const kindOk = ['book', 'notes', 'text', 'pdf', 'image', undefined].includes(item.kind || undefined)
+  const sourceOk = !item.source || ['reading', 'book', 'upload'].includes(item.source)
+  const uploadPrefixed = /^(m|p)-/.test(rawId)
+  if (id && kindOk && sourceOk && (item.source || uploadPrefixed)) {
     return `/b/${id}`
   }
   return item.url || item.href || null
+}
+
+// Gate for shelf/search cards: only items whose source is a public,
+// server-resolvable kind (reading / book / approved upload) get a share
+// button. This keeps private folder nodes and theory items share-free.
+export function bookSharePath(item) {
+  if (!item || item.underReview) return null
+  if (!['reading', 'book', 'upload'].includes(item.source)) return null
+  const p = sharePathFor(item)
+  return p && p.startsWith('/b/') ? p : null
 }
 
 const ICON_CLS = 'size-[18px]'

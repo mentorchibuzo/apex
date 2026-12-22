@@ -89,7 +89,7 @@ export function ContributionDetailBody({ collection, id, onReview }) {
           </a>
         ) : (
           <Link href={hrefOut} className="flex items-center gap-2 rounded-xl border bg-card p-3 text-sm font-bold">
-            Open in its course <span className="flex-1" /><ChevronRight className="size-4 text-muted-foreground" />
+            {String(hrefOut).startsWith('/read?') ? 'Read the submitted PDF' : 'Open in its course'} <span className="flex-1" /><ChevronRight className="size-4 text-muted-foreground" />
           </Link>
         )
       )}

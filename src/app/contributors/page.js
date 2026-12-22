@@ -71,6 +71,15 @@ const STATE_CHIP = {
 }
 
 const slugOf = (code) => String(code || '').toLowerCase().replace(/\s+/g, '')
+
+// Remember the last Apex Go level (tab) the user left this page on —
+// per account, so a reviewer who leaves on Review lands back on Review
+// instead of the default highest tier. ?tier= shared links still win.
+const tierStorageKey = () => {
+  try { return `apex:lastTier:${(getUser()?.email || '').toLowerCase() || 'anon'}` } catch { return 'apex:lastTier:anon' }
+}
+function readLastTier() { try { return localStorage.getItem(tierStorageKey()) || '' } catch { return '' } }
+function writeLastTier(k) { try { if (k) localStorage.setItem(tierStorageKey(), k) } catch {} }
 const fmtN = (n) => Number(n || 0).toLocaleString()
 
 function fmtDate(d) {
@@ -375,18 +384,22 @@ function ContributorsContent() {
   const [tierPopOpen, setTierPopOpen] = useState(false)
   useEffect(() => {
     if (me && attainedTiers.length && !activeTier) {
-      // Shared links carry ?tier=level etc — honor it when attained so the
-      // recipient lands on the exact tier view that was shared.
+      // Priority: ?tier= shared link > last level this user left on >
+      // highest attained tier (the old first-visit default).
       let initial = attainedTiers[attainedTiers.length - 1]
+      const last = readLastTier()
+      if (last && attainedTiers.includes(last)) initial = last
       try {
         const t = new URLSearchParams(window.location.search).get('tier')
         if (t && attainedTiers.includes(t)) initial = t
       } catch {}
+      writeLastTier(initial)
       setActiveTier(initial)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, activeTier])
   function selectTier(k) {
+    writeLastTier(k)
     setActiveTier(k)
     try {
       const qs = new URLSearchParams(window.location.search)

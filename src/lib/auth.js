@@ -102,10 +102,13 @@ export function isAdmin() {
 
 const REFRESH_KEY = 'apex_user_refreshed_at'
 
-// Reconcile the stored session's admin/role with the server — the stored
-// copy goes stale when roles change elsewhere (or sessions are restored
-// from an older shape), which makes every sync isAdmin()/role gate lie
-// and bounce admins to /auth in a loop. Throttled to 5 min unless forced;
+// Reconcile the stored session with the server — the stored copy goes
+// stale when roles change elsewhere (or sessions are restored from an
+// older shape), which makes every sync isAdmin()/role gate lie and
+// bounce admins to /auth in a loop. Same stale-copy trap made level /
+// department stick at old values forever (only role/admin were synced),
+// so Search kept showing the wrong level's picks no matter how often
+// the user updated on another device. Throttled to 5 min unless forced;
 // never overrides the view-as-editor switch.
 export async function refreshStoredUser(force = false) {
   const u = getUser()
@@ -119,8 +122,15 @@ export async function refreshStoredUser(force = false) {
     if (!res.ok) return u
     const d = await res.json().catch(() => ({}))
     try { localStorage.setItem(REFRESH_KEY, String(Date.now())) } catch {}
-    if (d && (d.role !== undefined || d.admin !== undefined)) {
-      const fresh = { ...u, admin: !!d.admin, role: d.role || u.role }
+    if (d && (d.role !== undefined || d.admin !== undefined || d.level !== undefined || d.department !== undefined || d.name)) {
+      const fresh = {
+        ...u,
+        admin: !!d.admin,
+        role: d.role || u.role,
+        level: d.level !== undefined ? d.level : u.level,
+        department: d.department !== undefined ? d.department : u.department,
+        name: d.name || u.name,
+      }
       setUser(fresh)
       return fresh
     }

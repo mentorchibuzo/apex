@@ -5,11 +5,12 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Search, SearchX, LibraryBig, BookOpen, NotebookPen, PlayCircle, Headphones, Play, Music, SlidersHorizontal, X, Check, ChevronRight } from 'lucide-react'
 import { fetchJson, TTL } from '@/lib/fetch-json'
-import { getUser } from '@/lib/auth'
+import { getUser, refreshStoredUser } from '@/lib/auth'
 import { trackSearch } from '@/lib/telemetry'
 import { myScope, inScopeOrAsked, queryCourseToken } from '@/lib/scope'
 import SaveToFolder from '@/components/SaveToFolder'
 import BookGrid, { BookCover, NoteRow, bookHref } from '@/components/BookGrid'
+import ShareButton, { bookSharePath, sharePathFor } from '@/components/ShareLink'
 import VideoModal from '@/components/VideoModal'
 
 // Perlego-style unified tabs. Books = compiled books + PDFs (covers);
@@ -116,25 +117,36 @@ function SearchPageInner() {
     fetchJson('/api/courses', { ttl: TTL.list }).then(d => setCourses(Array.isArray(d) ? d : (d.docs || d.courses || []))).catch(() => {})
     fetchJson('/api/spaces?limit=50', { ttl: TTL.list }).then(d => setSpaces(Array.isArray(d) ? d : [])).catch(() => {})
     // type param handled by the URL-sync effect below
-    try {
-      const u = getUser()
-      const lv = u?.level || ''
-      if (lv) setLevelLabel(lv)
-      if (u?.department) setMyDept(u.department)
-      if (lv) setMyLevel(lv)
-      const sp = new URLSearchParams(window.location.search)
-      const mock = sp.get('mock') === '1'
-      if (mock) setMockMode(true)
-      const qs = new URLSearchParams()
-      if (lv) qs.set('level', lv)
-      if (mock) qs.set('mock', '1')
-      const qstr = qs.toString()
-      fetchJson(`/api/browse${qstr ? `?${qstr}` : ''}`, { ttl: TTL.list }).then(d => {
-        if (d.error) return
-        setShelves(d)
-        if (d.level) setLevelLabel(d.level)
-      }).catch(() => {})
-    } catch {}
+    let cancelled = false
+    ;(async () => {
+      // Sync the stored user from the server FIRST: the localStorage copy's
+      // level can be stale (updated on another device, or a save that only
+      // reached the DB) — trusting it made the shelves label + picks stick
+      // on the old level (the stuck-at-200 bug) no matter how the user
+      // updated their profile.
+      try { await refreshStoredUser(true) } catch {}
+      if (cancelled) return
+      try {
+        const u = getUser()
+        const lv = u?.level || ''
+        if (lv) setLevelLabel(lv)
+        if (u?.department) setMyDept(u.department)
+        if (lv) setMyLevel(lv)
+        const sp = new URLSearchParams(window.location.search)
+        const mock = sp.get('mock') === '1'
+        if (mock) setMockMode(true)
+        const qs = new URLSearchParams()
+        if (lv) qs.set('level', lv)
+        if (mock) qs.set('mock', '1')
+        const qstr = qs.toString()
+        fetchJson(`/api/browse${qstr ? `?${qstr}` : ''}`, { ttl: TTL.list }).then(d => {
+          if (d.error) return
+          setShelves(d)
+          if (d.level) setLevelLabel(d.level)
+        }).catch(() => {})
+      } catch {}
+    })()
+    return () => { cancelled = true }
   }, [])
 
   // Keep the input + tab in sync with the URL so home links (?q=, ?type=)
@@ -697,7 +709,12 @@ function RailBookCard({ item }) {
       ) : (
         <div className="space-y-1.5">{body}</div>
       )}
-      <SaveToFolder payload={savePayload(item, item.kind)} />
+      <div className="flex items-center gap-1">
+        {bookSharePath(item) && (
+          <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
+        )}
+        <SaveToFolder payload={savePayload(item, item.kind)} />
+      </div>
     </div>
   )
 }
@@ -728,6 +745,9 @@ function VideoCard({ item, wide, className, onOpen }) {
           <span className="line-clamp-2 block text-sm font-semibold leading-snug">{item.title}</span>
           {item.subtitle && <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>}
         </span>
+        {sharePathFor(item) && (
+          <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={thumb} />
+        )}
         <SaveToFolder payload={savePayload(item, 'video')} />
       </div>
     </div>
@@ -759,7 +779,12 @@ function AudioTile({ item }) {
       )}
       <p className="mt-2 line-clamp-2 text-xs font-bold leading-snug">{item.title}</p>
       {item.subtitle && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{item.subtitle}</p>}
-      <span className="mt-1.5 block"><SaveToFolder payload={savePayload(item, 'audio')} /></span>
+      <span className="mt-1.5 flex items-center gap-1">
+        {sharePathFor(item) && (
+          <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={art} />
+        )}
+        <SaveToFolder payload={savePayload(item, 'audio')} />
+      </span>
     </div>
   )
 }
@@ -780,6 +805,9 @@ function AudioRow({ item }) {
         <span className="block truncate text-sm font-semibold">{item.title}</span>
         {item.subtitle && <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>}
       </span>
+      {sharePathFor(item) && (
+        <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={item.art || item.thumb || null} />
+      )}
       <SaveToFolder payload={savePayload(item, 'audio')} />
     </div>
   )

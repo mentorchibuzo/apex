@@ -229,7 +229,7 @@ function ReviewPageContent() {
                         </label>
                         <p className="truncate text-[11px] text-muted-foreground">{[item.topic, item.author ? `by ${item.author}` : null, timeAgo(item.createdAt), item.collection].filter(Boolean).join(' · ')}</p>
                         <div className="max-h-40 overflow-y-auto rounded-lg bg-muted/40 p-2">
-                          <Preview item={item} />
+                          <Preview item={item} compact />
                         </div>
                         {!item.live && (
                           <div className="grid grid-cols-2 gap-1.5">

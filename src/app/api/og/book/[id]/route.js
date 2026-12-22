@@ -1,7 +1,6 @@
 import { ImageResponse } from 'next/og'
 import React from 'react'
-import { ObjectId } from 'mongodb'
-import { getCollection } from '@/lib/db'
+import { loadShareDoc, shareKindLabel } from '@/lib/share-doc'
 
 // GET /api/og/book/<readingId> — PNG preview card for a book/note share
 // link (/b/<id>). Used as og:image when the book's own cover is SVG or
@@ -11,26 +10,15 @@ const el = (tag, style, ...children) =>
   React.createElement(tag, style ? { style } : null, ...children.flat(Infinity).filter(Boolean))
 const txt = (content, style) => el('span', style, content)
 
-async function loadReading(id) {
-  const col = await getCollection('readings').catch(() => null)
-  if (!col) return null
-  const tries = []
-  try { tries.push({ _id: new ObjectId(String(id)) }) } catch {}
-  tries.push({ _id: String(id) })
-  for (const q of tries) {
-    const doc = await col.findOne(q).catch(() => null)
-    if (doc) return doc
-  }
-  return null
-}
-
 export async function GET(request, { params }) {
   const { id } = await params
-  const doc = await loadReading(id)
-  const title = String(doc?.title || 'Apex Book')
-  const code = String(doc?.courseCode || '')
-  const isPdf = Boolean(doc?.pdfUrl) || /\.pdf(\?|$)/i.test(String(doc?.url || ''))
-  const label = doc?.source === 'book' ? 'COMPLETE BOOK' : isPdf ? 'E-BOOK · PDF' : 'STUDY NOTE'
+  // Resolves readings AND uploads — an unfurling share link for an
+  // uploaded PDF/note gets its real title on the card, not a generic one.
+  const doc = await loadShareDoc(id).catch(() => null)
+  const hidden = !doc || ['pending', 'rejected', 'revoked'].includes(doc.status) || !doc.isPublic
+  const title = hidden ? 'Apex Book' : String(doc.title || 'Apex Book')
+  const code = hidden ? '' : String(doc.courseCode || '')
+  const label = hidden ? 'STUDY NOTE' : shareKindLabel(doc).toUpperCase()
 
   let fontData = null
   try {

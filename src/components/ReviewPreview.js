@@ -1,9 +1,14 @@
 'use client'
 
-import { FileText, HelpCircle, Music, PlayCircle, Image as ImageIcon, Mic, ExternalLink } from 'lucide-react'
+import { useState } from 'react'
+import Link from 'next/link'
+import { FileText, BookOpen, HelpCircle, Music, PlayCircle, Image as ImageIcon, Mic, ExternalLink } from 'lucide-react'
+import PdfReader from '@/components/PdfReader'
+import { PdfCover } from '@/components/MediaCard'
+import { readHref } from '@/lib/reader'
 
 export const KIND_ICON = {
-  video: PlayCircle, audio: Music, pdf: FileText, image: ImageIcon,
+  video: PlayCircle, audio: Music, pdf: FileText, book: BookOpen, image: ImageIcon,
   notes: FileText, file: FileText, link: ExternalLink, viva: Mic, osce: FileText,
   sba: HelpCircle, mtf: HelpCircle, tf: HelpCircle, multi: HelpCircle,
   fib: HelpCircle, match: HelpCircle, assertion: HelpCircle,
@@ -20,7 +25,55 @@ export function timeAgo(iso) {
   return `${Math.floor(s / 86400)}d ago`
 }
 
-export function Preview({ item }) {
+// A submitted PDF, reviewable before approval: first-page cover thumb +
+// the app's own PDF reader inline (expands on demand so queue lists stay
+// light). The reader fetches via /api/pdf-proxy by URL, so it works for
+// pending items that aren't live yet. Compact contexts (conflict grids)
+// link to the full-screen reader instead of expanding.
+export function PdfPreviewBlock({ url, title, coverUrl, expandable = true }) {
+  const [open, setOpen] = useState(false)
+  if (!url || !/^https?:\/\//i.test(url)) return null
+  const rasterCover = coverUrl && /\.(png|jpe?g|webp|gif)(\?|$)/i.test(coverUrl) ? coverUrl : null
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-3">
+        <span className="block aspect-[2/3] w-12 shrink-0 overflow-hidden rounded-md border bg-background shadow-sm">
+          {rasterCover
+            ? <img src={rasterCover} alt="" loading="lazy" className="h-full w-full object-cover" />
+            : expandable
+              ? <PdfCover url={url} className="h-full w-full" />
+              : <span className="flex h-full w-full items-center justify-center"><FileText className="size-5 text-red-500" /></span>}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{title || 'PDF document'}</p>
+          <p className="text-[11px] text-muted-foreground">PDF — read every page before you approve.</p>
+        </div>
+        {expandable ? (
+          <button type="button" onClick={() => setOpen(v => !v)}
+            className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98]">
+            <BookOpen className="size-3.5" /> {open ? 'Close reader' : 'Read PDF'}
+          </button>
+        ) : (
+          <Link href={readHref(url, title)} className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-extrabold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.98]">
+            <BookOpen className="size-3.5" /> Read PDF
+          </Link>
+        )}
+      </div>
+      {expandable && open && (
+        <div className="h-[70dvh] overflow-hidden rounded-xl border bg-background">
+          <PdfReader bare url={url} title={title} />
+        </div>
+      )}
+      {expandable && open && (
+        <p className="text-right text-[11px]">
+          <Link href={readHref(url, title)} className="font-bold text-primary">Open full-screen reader ↗</Link>
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function Preview({ item, compact = false }) {
   const p = item.preview || {}
   if (item.collection === 'questions') {
     return (
@@ -48,6 +101,14 @@ export function Preview({ item }) {
     )
   }
   if (item.collection === 'readings') {
+    if (p.pdfUrl) {
+      return (
+        <div className="space-y-2">
+          <PdfPreviewBlock url={p.pdfUrl} title={p.title || item.title} coverUrl={p.coverUrl} expandable={!compact} />
+          {!!p.snippet && <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{p.snippet}</p>}
+        </div>
+      )
+    }
     return <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{p.snippet || p.content || '(empty)'}</p>
   }
   if (item.collection === 'suggestions') {
@@ -68,6 +129,15 @@ export function Preview({ item }) {
             <p className="border-t bg-green-500/5 px-2.5 py-1.5 font-medium text-green-700 dark:text-green-400">{d.to || '(empty)'}</p>
           </div>
         ))}
+      </div>
+    )
+  }
+  const isPdfUpload = p.itemKind === 'pdf' || p.mime === 'application/pdf' || /\.pdf(\?|#|$)/i.test(String(p.url || ''))
+  if (isPdfUpload && p.url) {
+    return (
+      <div className="space-y-2">
+        <PdfPreviewBlock url={p.url} title={p.fileName || item.title} coverUrl={p.thumb || null} expandable={!compact} />
+        <p className="truncate text-[11px] text-muted-foreground">{[p.mime, p.size ? `${Math.round(p.size / 1024)} KB` : null].filter(Boolean).join(' · ')}</p>
       </div>
     )
   }
@@ -101,6 +171,11 @@ export function StatusBadge({ status, live }) {
 // Where the actual submitted content lives (course pages / the file itself).
 export function contentHref(item) {
   const slug = String(item.courseCode || '').toLowerCase().replace(/\s+/g, '')
+  // PDFs open in the in-app reader even while pending (the reader fetches
+  // by URL) — the course-page deep link errors for unapproved readings.
+  const pdfUrl = item.preview?.pdfUrl
+    || ((item.preview?.itemKind === 'pdf' || /\.pdf(\?|#|$)/i.test(String(item.preview?.url || ''))) ? item.preview?.url : null)
+  if (pdfUrl) return readHref(pdfUrl, item.title)
   if (item.collection === 'questions' && slug) return `/courses/${slug}/quiz`
   // Readings (books/notes) open in the reader — never the theory examination.
   if (item.collection === 'readings' && slug) return item.id ? `/${slug}?reading=${item.id}` : `/${slug}`

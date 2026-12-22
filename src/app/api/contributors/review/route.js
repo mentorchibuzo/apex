@@ -17,7 +17,7 @@ const COLLECTIONS = ['questions', 'readings', 'user_materials']
 
 const SNAP_FIELDS = {
   questions: ['question', 'questionType', 'options', 'correctAnswer', 'blankAnswers', 'explanation', 'section'],
-  readings: ['title', 'content', 'coverUrl'],
+  readings: ['title', 'content', 'coverUrl', 'pdfUrl', 'source'],
   user_materials: ['title', 'fileName', 'url', 'itemKind', 'description', 'mime', 'size', 'courseCode', 'topic', 'isPublic'],
 }
 
@@ -62,12 +62,19 @@ async function pushVersion(col, collection, doc, { by, note }) {
   await col.updateOne({ _id: doc._id }, { $set: { versions: [...versions, entry], updatedAt: entry.at } })
 }
 
+function isPdfDoc(d) {
+  return Boolean(d?.pdfUrl) || /\.pdf(\?|#|$)/i.test(String(d?.url || '')) || /\.pdf$/i.test(String(d?.fileName || ''))
+}
+
 function toItem(collection, d) {
   const base = {
     collection,
     id: String(d._id),
     title: titleOf(d),
-    kind: collection === 'questions' ? (d.questionType || 'sba') : (d.itemKind || (collection === 'readings' ? 'notes' : 'file')),
+    kind: collection === 'questions' ? (d.questionType || 'sba')
+      : collection === 'readings'
+        ? (isPdfDoc(d) ? 'pdf' : d.source === 'book' ? 'book' : 'notes')
+        : (d.itemKind || 'file'),
     courseCode: d.courseCode || null,
     topic: d.topic || d.section || null,
     author: authorOf(d) || null,
@@ -86,7 +93,12 @@ function toItem(collection, d) {
       explanation: d.explanation || '', section: d.section || null,
     }
   } else if (collection === 'readings') {
-    base.preview = { title: d.title || '', content: d.content || '', coverUrl: d.coverUrl || d.cover || '' }
+    // pdfUrl must reach the reviewer — a PDF reading's content is empty,
+    // so without it the review screen can only show "(empty note)".
+    base.preview = {
+      title: d.title || '', content: d.content || '', coverUrl: d.coverUrl || d.cover || '',
+      pdfUrl: isPdfDoc(d) ? (d.pdfUrl || d.url || null) : null,
+    }
   } else {
     base.preview = {
       title: d.title || d.fileName || '', fileName: d.fileName || null,
@@ -145,8 +157,13 @@ function buildPatch(collection, rawPatch, doc) {
     }
     if (p.content !== undefined) {
       const c = String(p.content || '')
-      if (!c.replace(/<[^>]+>/g, '').trim()) return { error: 'The note is empty' }
-      out.content = c.slice(0, 60000)
+      if (!c.replace(/<[^>]+>/g, '').trim()) {
+        // PDF readings legitimately have no text content — an edit that
+        // only touches title/cover must not fail with "The note is empty".
+        if (!isPdfDoc(doc)) return { error: 'The note is empty' }
+      } else {
+        out.content = c.slice(0, 60000)
+      }
     }
     if (p.coverUrl !== undefined) {
       const u = String(p.coverUrl || '').trim().slice(0, 1000)

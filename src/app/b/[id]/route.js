@@ -1,10 +1,10 @@
-import { ObjectId } from 'mongodb'
-import { getCollection } from '@/lib/db'
+import { loadShareDoc, shareKindLabel } from '@/lib/share-doc'
 
-// GET /b/<readingId> — the shareable book/note link.
+// GET /b/<id> — the shareable book/note/PDF link.
 // Link unfurlers (WhatsApp, X, Telegram…) read the OG tags here, so the
-// shared link previews the book COVER (og:image). Humans are redirected
-// straight into the reader, where the cover loads at the top too.
+// shared link previews the item's COVER/title card (og:image). Humans are
+// redirected straight into the reader. Resolves readings AND approved
+// uploads (user_materials), so anything shareable from search unfurls.
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
@@ -14,27 +14,13 @@ function excerpt(html, n = 180) {
   return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t
 }
 
-async function loadReading(id) {
-  // Throws on DB errors so the caller can answer 503 (not cache a 404).
-  const col = await getCollection('readings')
-  const tries = []
-  try { tries.push({ _id: new ObjectId(String(id)) }) } catch {}
-  tries.push({ _id: String(id) })
-  for (const q of tries) {
-    const doc = await col.findOne(q)
-    if (doc) return doc
-  }
-  return null
-}
-
 export async function GET(request, { params }) {
   const { id } = await params
   const origin = new URL(request.url).origin
   let doc = null
   try {
-    doc = await loadReading(id)
+    doc = await loadShareDoc(id)
   } catch {
-    doc = null
     return new Response('<!doctype html><title>Apex</title><p style="font-family:system-ui">This book is temporarily unavailable — please try again in a moment.</p>', {
       status: 503,
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '30' },
@@ -47,22 +33,24 @@ export async function GET(request, { params }) {
   )
   let body = ''
 
-  if (!doc || ['pending', 'rejected', 'revoked'].includes(doc.status)) {
+  if (!doc || ['pending', 'rejected', 'revoked'].includes(doc.status) || !doc.isPublic) {
     body = '<p style="font-family:system-ui">This book could not be found.</p>'
     return page('', 404)
   }
 
   const slug = String(doc.courseCode || '').toLowerCase().replace(/\s+/g, '')
-  const isPdf = Boolean(doc.pdfUrl) || /\.pdf(\?|$)/i.test(String(doc.url || ''))
-  const targetPath = isPdf
-    ? `/read?url=${encodeURIComponent(doc.pdfUrl || doc.url)}&title=${encodeURIComponent(doc.title || 'Reading')}`
-    : slug ? `/${slug}?reading=${doc._id}` : '/search'
-  const target = `${origin}${targetPath}`
+  const targetPath = doc.isPdf && doc.pdfUrl
+    ? `/read?url=${encodeURIComponent(doc.pdfUrl)}&title=${encodeURIComponent(doc.title || 'Reading')}`
+    : doc.fromMaterials && doc.url
+      ? doc.url
+      : slug ? `/${slug}?reading=${doc._id}` : '/search'
+  const target = /^https?:\/\//i.test(targetPath) ? targetPath : `${origin}${targetPath}`
 
-  const kindLabel = doc.source === 'book' ? 'Complete Book' : isPdf ? 'E-book (PDF)' : 'Study Note'
+  const kindLabel = shareKindLabel(doc)
   const title = String(doc.title || 'Apex Book')
-  const desc = excerpt(doc.content, 180) || `${kindLabel}${doc.courseCode ? ` · ${doc.courseCode}` : ''} on Apex`
-  const coverRaw = doc.coverUrl || doc.cover || null
+  const desc = excerpt(doc.content, 180) || String(doc.description || '').slice(0, 180)
+    || `${kindLabel}${doc.courseCode ? ` · ${doc.courseCode}` : ''} on Apex`
+  const coverRaw = doc.coverUrl || null
   const coverAbs = coverRaw ? (/^https?:\/\//i.test(coverRaw) ? coverRaw : `${origin}${coverRaw.startsWith('/') ? '' : '/'}${coverRaw}`) : null
   const rasterCover = coverAbs && /\.(png|jpe?g|webp|gif)(\?|$)/i.test(coverAbs)
   // Most unfurlers ignore SVG og:images — those fall back to a generated

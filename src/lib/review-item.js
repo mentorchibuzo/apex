@@ -12,12 +12,18 @@ function shortVal(v, n = 140) {
   } catch { return '—' }
 }
 
+function isPdfDoc(d) {
+  return Boolean(d?.pdfUrl) || /\.pdf(\?|#|$)/i.test(String(d?.url || '')) || /\.pdf$/i.test(String(d?.fileName || ''))
+}
+
 export function toItem(collection, d) {
   const base = {
     collection,
     id: String(d._id),
     title: titleOf(d),
-    kind: d.questionType || d.itemKind || (collection === 'readings' ? 'notes' : collection === 'videos' ? 'video' : 'file'),
+    kind: d.questionType || d.itemKind || (collection === 'readings'
+      ? (isPdfDoc(d) ? 'pdf' : d.source === 'book' ? 'book' : 'notes')
+      : collection === 'videos' ? 'video' : 'file'),
     courseCode: d.courseCode || null,
     topic: d.topic || d.section || null,
     author: d.authorEmail || d.ownerEmail || d.addedBy || null,
@@ -45,7 +51,13 @@ export function toItem(collection, d) {
     }
   } else if (collection === 'readings') {
     const plain = String(d.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-    base.preview = { title: d.title, snippet: plain.slice(0, 400), content: d.content || '' }
+    // pdfUrl/coverUrl must reach the reviewer: a PDF reading has empty
+    // content, so without the URL the review screen shows "(empty)".
+    base.preview = {
+      title: d.title, snippet: plain.slice(0, 400), content: d.content || '',
+      pdfUrl: isPdfDoc(d) ? (d.pdfUrl || d.url || null) : null,
+      coverUrl: d.coverUrl || d.cover || null, source: d.source || null,
+    }
   } else {
     base.preview = {
       fileName: d.fileName, url: d.url || null, mime: d.mime || null,

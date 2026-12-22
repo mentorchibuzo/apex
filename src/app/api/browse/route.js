@@ -177,7 +177,7 @@ async function buildShelves({ vDocs, tDocs, rDocs, mDocs }, questionsCol, digit)
       ...pick(mDocs.filter(m => m.itemKind === 'audio'), idOf).map(m => ({
         id: `m-${m._id}`, kind: 'audio', title: titleOf(m.title || m.fileName),
         subtitle: `${m.courseCode || 'Upload'} · by ${m.ownerEmail || 'user'}`,
-        url: m.url, courseCode: m.courseCode || null,
+        url: m.url, courseCode: m.courseCode || null, source: 'upload',
       })),
     ].slice(0, limit)
 
@@ -192,6 +192,7 @@ async function buildShelves({ vDocs, tDocs, rDocs, mDocs }, questionsCol, digit)
         id: `m-${m._id}`, kind: 'pdf', title: titleOf(m.title || m.fileName),
         subtitle: `${m.courseCode || 'Upload'} · by ${m.ownerEmail || 'user'}`,
         url: m.url, courseCode: m.courseCode || null, year: yearOf(m),
+        coverUrl: m.thumb || m.coverUrl || m.cover || null, source: 'upload',
       })),
     ].slice(0, limit)
 
