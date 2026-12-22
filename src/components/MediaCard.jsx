@@ -132,12 +132,28 @@ function proxiedPdfUrl(url) {
 }
 
 // True book cover: first PDF page rendered via pdf.js, cached per URL.
+// Lazy by visibility: the PDF only downloads/renders when the cover is
+// near the viewport — mounting a shelf of 12 covers used to fetch 12
+// whole PDFs up front (memory pressure that crashed low-end phones).
 export function PdfCover({ url, className, onPages }) {
   const srcUrl = proxiedPdfUrl(url)
   const [src, setSrc] = useState(() => (coverCache.has(srcUrl) ? coverCache.get(srcUrl) : undefined));
+  const wrapRef = useRef(null)
+  const [near, setNear] = useState(() => coverCache.has(srcUrl))
 
   useEffect(() => {
-    if (!srcUrl) return
+    const el = wrapRef.current
+    if (!el || near) return
+    if (!('IntersectionObserver' in window)) { setNear(true); return }
+    const io = new IntersectionObserver(entries => {
+      if (entries[0]?.isIntersecting) { setNear(true); io.disconnect() }
+    }, { rootMargin: '240px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+
+  useEffect(() => {
+    if (!near || !srcUrl) return
     if (coverCache.has(srcUrl)) {
       setSrc(coverCache.get(srcUrl))
       if (pagesCache.has(srcUrl)) onPages?.(pagesCache.get(srcUrl))
@@ -166,20 +182,18 @@ export function PdfCover({ url, className, onPages }) {
     })()
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url])
+  }, [url, near])
 
-  if (src) return <img src={src} alt="PDF cover" className={`object-cover ${className}`} loading="lazy" draggable={false} />
-  if (src === undefined) {
-    return (
-      <div className={`flex animate-pulse items-center justify-center bg-muted ${className}`}>
-        <FileGlyph ext="pdf" size={32} />
-      </div>
-    )
-  }
   return (
-    <div className={`flex items-center justify-center bg-muted ${className}`}>
-      <FileGlyph ext="pdf" size={36} />
-    </div>
+    <span ref={wrapRef} className={`block ${className || ''}`}>
+      {src ? (
+        <img src={src} alt="PDF cover" className="h-full w-full object-cover" loading="lazy" draggable={false} />
+      ) : (
+        <span className={`flex h-full w-full items-center justify-center bg-muted ${src === undefined ? 'animate-pulse' : ''}`}>
+          <FileGlyph ext="pdf" size={32} />
+        </span>
+      )}
+    </span>
   )
 }
 

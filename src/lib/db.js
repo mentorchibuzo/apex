@@ -57,6 +57,8 @@ const HOT_INDEXES = {
   curriculum_courses: [{ programmeCode: 1, level: 1 }],
   completions: [{ email: 1 }],
   contributor_claims: [{ userEmail: 1 }],
+  material_votes: [{ materialKey: 1, userEmail: 1 }, { materialKey: 1, vote: 1 }],
+  material_comments: [{ materialKey: 1, createdAt: -1 }],
 }
 const ensuredIndexes = new Set()
 

@@ -6,6 +6,7 @@ import { ArrowLeft, Check, Film, Music, FileText, BookOpen, Square, Volume2, Ext
 import UserAvatar from '@/components/UserAvatar'
 import CourseShareCard from '@/components/CourseShareCard'
 import ShareButton, { sharePathFor } from '@/components/ShareLink'
+import MaterialFeedback, { feedbackTargetFor } from '@/components/MaterialFeedback'
 import { Skeleton } from '@/components/ui/skeleton'
 import TikTokTabs from '@/components/TikTokTabs'
 import MediaCard from '@/components/MediaCard'
@@ -331,6 +332,7 @@ export default function CoursePlanView({ slug, backHref = '/', headerSuffix = ''
           title={deepReader.title}
           subtitle={deepReader.source === 'book' ? 'Book' : deepReader.source === 'theory' ? 'Theory' : 'Note'}
           onClose={() => setDeepReader(null)}
+          footer={feedbackTargetFor(deepReader) ? <MaterialFeedback collection={feedbackTargetFor(deepReader).collection} id={feedbackTargetFor(deepReader).id} title={deepReader.title} /> : null}
           actions={['reading', 'book'].includes(deepReader.source) ? (
             <ShareButton title={deepReader.title} subtitle={code} path={sharePathFor(deepReader)} coverUrl={deepReader.coverUrl || null} />
           ) : null}
@@ -413,6 +415,7 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
   const speech = useSpeech()
   const canSuggest = reader && (reader.kind === 'text' || reader.kind === 'pdf') && reader.item?.source !== 'theory'
   const readerSharePath = reader && ['reading', 'book'].includes(reader.item?.source) ? sharePathFor(reader.item) : null
+  const readerFeedback = reader ? feedbackTargetFor(reader.item) : null
 
   const items = content.tabs?.[tab] || []
   const rows = planTopic.items || []
@@ -705,6 +708,7 @@ function TopicSection({ planTopic, content, tab, course, doneIds, flat, index, c
           title={reader.item.title}
           subtitle={reader.kind === 'pdf' ? 'PDF reader' : reader.item?.source === 'book' ? 'Book' : reader.item?.source === 'theory' ? 'Theory' : 'Note'}
           onClose={() => { speech.stop(); setReader(null) }}
+          footer={readerFeedback ? <MaterialFeedback collection={readerFeedback.collection} id={readerFeedback.id} title={reader.item.title} /> : null}
           actions={
             <div className="flex shrink-0 items-center gap-1">
               {canSuggest && (

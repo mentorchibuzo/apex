@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Moon, Sun, Crop, ZoomIn, ZoomOut, ExternalLink, ArrowLeftRight } from 'lucide-react'
 import ShareButton from '@/components/ShareLink'
+import MaterialFeedback from '@/components/MaterialFeedback'
 
 let pdfjsPromise = null
 function loadPdfjs() {
@@ -79,7 +80,7 @@ async function detectCrop(pdf, pages = 3) {
 
 // ReadEra-style PDF reading: real pages (images, headers, colors intact),
 // fit-to-width, margin crop, continuous scroll, night mode, position memory.
-export default function PdfReader({ url, title, backHref = '/folders', bare = false, sharePath = null }) {
+export default function PdfReader({ url, title, backHref = '/folders', bare = false, sharePath = null, feedbackTarget = null }) {
   const router = useRouter()
   const scrollRef = useRef(null)
   const slotsRef = useRef({})
@@ -409,6 +410,11 @@ export default function PdfReader({ url, title, backHref = '/folders', bare = fa
           </div>
         )}
       </div>
+      {!bare && feedbackTarget && (
+        <div className="shrink-0 border-t bg-background/95 backdrop-blur">
+          <MaterialFeedback collection={feedbackTarget.collection} id={feedbackTarget.id} title={title || 'Reading'} />
+        </div>
+      )}
     </div>
   )
 }

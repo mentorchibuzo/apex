@@ -7,6 +7,7 @@ import { renderMath } from '@/lib/math'
 import { templateBgStyle } from '@/lib/note-template'
 import SaveToFolder from './SaveToFolder'
 import ShareButton from '@/components/ShareLink'
+import MaterialFeedback from '@/components/MaterialFeedback'
 
 // Split note HTML into vertical pages (~6 blocks each) so long notes read
 // page by page instead of one endless column.
@@ -28,7 +29,7 @@ function paginate(html, perPage = 6) {
 // Shared fullscreen note reader — the same reading experience everywhere:
 // course theory, folder notes, search hits. Prose + math + listen-aloud.
 // Props: { title, subtitle, html, template?, savePayload?, extraActions?, onClose }
-export default function NoteReader({ title, subtitle, html, template, savePayload, extraActions, sharePath, coverUrl, onClose }) {
+export default function NoteReader({ title, subtitle, html, template, savePayload, extraActions, sharePath, coverUrl, feedbackTarget, onClose }) {
   const speech = useSpeech()
   const pages = useMemo(() => paginate(renderMath(html || '')), [html])
 
@@ -42,6 +43,7 @@ export default function NoteReader({ title, subtitle, html, template, savePayloa
       title={title || 'Note'}
       subtitle={subtitle}
       onClose={close}
+      footer={feedbackTarget ? <MaterialFeedback collection={feedbackTarget.collection} id={feedbackTarget.id} title={title || 'Note'} /> : null}
       actions={
         <div className="flex shrink-0 items-center gap-0.5">
           {speech.supported && (

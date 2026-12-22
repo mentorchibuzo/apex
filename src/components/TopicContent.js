@@ -13,6 +13,7 @@ import { mockTopicContent } from '@/lib/demo-content'
 import { renderMath } from '@/lib/math'
 import SuggestEdit from '@/components/SuggestEdit'
 import ShareButton, { sharePathFor } from '@/components/ShareLink'
+import MaterialFeedback, { feedbackTargetFor } from '@/components/MaterialFeedback'
 import { markTopicViewed } from '@/lib/progress'
 
 const TABS = [
@@ -82,6 +83,7 @@ export default function TopicContent({ course, topic, titleHint = '' }) {
 
   const canSuggest = reader && (reader.kind === 'text' || reader.kind === 'pdf') && reader.item?.source !== 'theory'
   const readerSharePath = reader && ['reading', 'book'].includes(reader.item?.source) ? sharePathFor(reader.item) : null
+  const readerFeedback = reader ? feedbackTargetFor(reader.item) : null
 
   const displayCode = String(course || '').replace(/^([a-z]+)(\d+)$/i, (_, a, b) => `${a.toUpperCase()} ${b}`)
 
@@ -314,6 +316,7 @@ export default function TopicContent({ course, topic, titleHint = '' }) {
           title={reader.item.title}
           subtitle={reader.kind === 'pdf' ? 'PDF reader' : reader.item?.source === 'book' ? 'Book' : reader.item?.source === 'theory' ? 'Theory' : 'Note'}
           onClose={closeReader}
+          footer={readerFeedback ? <MaterialFeedback collection={readerFeedback.collection} id={readerFeedback.id} title={reader.item.title} /> : null}
           actions={
             <div className="flex shrink-0 items-center gap-1">
               {canSuggest && (

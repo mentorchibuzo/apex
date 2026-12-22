@@ -63,7 +63,7 @@ export function useSpeech() {
 }
 
 // Fullscreen reading shell: slim header, scroll body. Used for text + PDF.
-export function FullscreenReader({ title, subtitle, onClose, actions, children }) {
+export function FullscreenReader({ title, subtitle, onClose, actions, footer, children }) {
   useEffect(() => {
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = '' }
@@ -84,6 +84,7 @@ export function FullscreenReader({ title, subtitle, onClose, actions, children }
       <div className="min-h-0 flex-1 overflow-y-auto">
         {children}
       </div>
+      {footer && <div className="shrink-0 border-t bg-background/95 backdrop-blur">{footer}</div>}
     </div>
   )
 }

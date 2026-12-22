@@ -36,29 +36,35 @@ export default function TelemetryProvider() {
     // in lib/tracking.js stays as-is; it never blocks rendering.
 
     // ── 3. Unhandled Runtime Crashes ──
-    const handleError = (msg, source, lineno, colno, error) => {
-      trackRuntimeError({
-        error_message: msg || error?.message || 'unknown',
-        stack_trace: error?.stack || '',
-        active_view: window.location.pathname,
-      })
+    // Deduped: the same error firing in a loop (e.g. a broken render)
+    // must not flood telemetry and bury the distinct crashes.
+    const lastReport = { key: '', at: 0 }
+    const report = (message, stack) => {
+      const key = `${message}|${window.location.pathname}`
+      const now = Date.now()
+      if (key === lastReport.key && now - lastReport.at < 10000) return
+      lastReport.key = key
+      lastReport.at = now
+      trackRuntimeError({ error_message: message, stack_trace: stack || '', active_view: window.location.pathname })
+    }
+
+    const handleError = (e) => {
+      // Resource-load failures (img/script 404s) aren't app crashes.
+      if (e.target && e.target !== window) return
+      report(e.message || e.error?.message || 'unknown', e.error?.stack || '')
     }
 
     const handleRejection = (event) => {
-      trackRuntimeError({
-        error_message: event.reason?.message || 'Unhandled Promise Rejection',
-        stack_trace: event.reason?.stack || '',
-        active_view: window.location.pathname,
-      })
+      report(event.reason?.message || 'Unhandled Promise Rejection', event.reason?.stack || '')
     }
 
     window.addEventListener('pointerdown', handlePointerDown, { capture: true })
-    window.onerror = handleError
+    window.addEventListener('error', handleError)
     window.addEventListener('unhandledrejection', handleRejection)
 
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown, { capture: true })
-      window.onerror = null
+      window.removeEventListener('error', handleError)
       window.removeEventListener('unhandledrejection', handleRejection)
     }
   }, [])
