@@ -65,6 +65,72 @@ function Rail({ children }) {
   return <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1">{children}</div>
 }
 
+// Loading placeholders shaped like the real shelves/results, so the page
+// never flashes a false "nothing here yet / no matches" empty state
+// while data is still on its way.
+function LibrarySkeleton() {
+  return (
+    <div className="space-y-6" role="status" aria-label="Loading your library">
+      <div className="space-y-2">
+        <div className="h-4 w-24 animate-pulse rounded-full bg-muted" />
+        <div className="flex gap-3 overflow-hidden px-1 pb-1">
+          {[0, 1, 2].map(i => (
+            <div key={i} className="w-[62vw] max-w-56 shrink-0 space-y-1.5">
+              <div className="aspect-[2/3] w-full animate-pulse rounded-lg bg-muted" />
+              <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <div className="h-4 w-20 animate-pulse rounded-full bg-muted" />
+        <div className="divide-y divide-border rounded-2xl border bg-card px-3">
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="flex items-center gap-3 px-1 py-2.5">
+              <div className="size-11 shrink-0 animate-pulse rounded-xl bg-muted" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="h-3.5 w-2/3 animate-pulse rounded bg-muted" />
+                <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SearchSkeleton() {
+  return (
+    <div className="space-y-5" role="status" aria-label="Searching">
+      <div className="grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3">
+        {[0, 1, 2, 3].map(i => (
+          <div key={i} className="space-y-2">
+            <div className="aspect-[2/3] w-full animate-pulse rounded-lg bg-muted" />
+            <div className="h-3.5 w-3/4 animate-pulse rounded bg-muted" />
+            <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+          </div>
+        ))}
+      </div>
+      <div className="space-y-2">
+        <div className="h-4 w-20 animate-pulse rounded-full bg-muted" />
+        <div className="divide-y divide-border rounded-2xl border bg-card px-3">
+          {[0, 1, 2].map(i => (
+            <div key={i} className="flex items-center gap-3 px-1 py-2.5">
+              <div className="size-11 shrink-0 animate-pulse rounded-xl bg-muted" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="h-3.5 w-2/3 animate-pulse rounded bg-muted" />
+                <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function EmptyState({ icon: Icon, tint = 'bg-muted text-muted-foreground', title, sub, action }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed px-6 py-10 text-center">
@@ -139,11 +205,15 @@ function SearchPageInner() {
         if (lv) qs.set('level', lv)
         if (mock) qs.set('mock', '1')
         const qstr = qs.toString()
+        // Fail-safe: if browse errors/hangs, stop skeletoning and show
+        // the (honest) empty state instead of loading forever.
+        const failSafe = setTimeout(() => { if (!cancelled) setShelves(prev => prev ?? {}) }, 12000)
         fetchJson(`/api/browse${qstr ? `?${qstr}` : ''}`, { ttl: TTL.list }).then(d => {
-          if (d.error) return
+          clearTimeout(failSafe)
+          if (d.error) { setShelves(prev => prev ?? {}); return }
           setShelves(d)
           if (d.level) setLevelLabel(d.level)
-        }).catch(() => {})
+        }).catch(() => { clearTimeout(failSafe); setShelves(prev => prev ?? {}) })
       } catch {}
     })()
     return () => { cancelled = true }
@@ -184,9 +254,12 @@ function SearchPageInner() {
               const n = Object.values(d.groups || {}).reduce((a, arr) => a + (arr || []).length, 0)
               trackSearch({ query_string: needle, results_count: n, tab })
             } catch {}
+          } else {
+            // Failed search = honest empty result, not a silent blank.
+            setResults(prev => prev ?? { groups: {} })
           }
         })
-        .catch(() => {})
+        .catch(() => setResults(prev => prev ?? { groups: {} }))
         .finally(() => setSearching(false))
     }, wait)
     return () => clearTimeout(t)
@@ -488,7 +561,9 @@ function SearchPageInner() {
         )
       })()}
 
-      {!needle && (!shelves || shelfScopedEmpty) && (
+      {!needle && !shelves && <LibrarySkeleton />}
+
+      {!needle && shelves && shelfScopedEmpty && (
         mineOnly ? (
           <EmptyState
             icon={Search}
@@ -522,8 +597,9 @@ function SearchPageInner() {
             <div className="sticky top-20 space-y-4">{rail}</div>
           </aside>
           <div className="min-w-0 space-y-5">
-            {searching && !results && <p className="text-sm text-muted-foreground">Searching study content…</p>}
-            {results && filtered.length === 0 && !tab && (
+            {searching && !results && <SearchSkeleton />}
+            {searching && results && <p className="px-1 text-xs text-muted-foreground" role="status">Searching…</p>}
+            {results && filtered.length === 0 && !tab && !searching && (
               <EmptyState
                 icon={SearchX}
                 tint="bg-amber-500/15 text-amber-600"
