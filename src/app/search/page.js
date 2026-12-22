@@ -502,7 +502,14 @@ function SearchPageInner() {
 
           {!!shelfVideos.length && (!tab || tab === 'video') && (
             <Shelf title="Videos" Icon={PlayCircle} count={shelfVideos.length}>
-              <Rail>{shelfVideos.slice(0, 8).map(v => <VideoCard key={v.id} item={v} onOpen={setVideoModal} />)}</Rail>
+              {/* Mobile: compact vertical list (space-efficient, natural scroll).
+                  PC+: horizontal rail of full video cards. */}
+              <div className="divide-y divide-border rounded-2xl border bg-card px-3 sm:hidden">
+                {shelfVideos.slice(0, tab === 'video' ? shelfVideos.length : 5).map(v => <VideoRow key={v.id} item={v} onOpen={setVideoModal} />)}
+              </div>
+              <div className="hidden sm:block">
+                <Rail>{shelfVideos.slice(0, 8).map(v => <VideoCard key={v.id} item={v} onOpen={setVideoModal} />)}</Rail>
+              </div>
             </Shelf>
           )}
 
@@ -510,9 +517,16 @@ function SearchPageInner() {
             <Shelf title="Audio" Icon={Headphones} count={shelfAudio.length}
               expanded={expanded === 'audio'} onSeeAll={() => setExpanded(expanded === 'audio' ? null : 'audio')}>
               {expanded === 'audio' ? (
-                <div className="divide-y divide-border">{shelfAudio.map(a => <AudioRow key={a.id} item={a} />)}</div>
+                <div className="divide-y divide-border rounded-2xl border bg-card px-3">{shelfAudio.map(a => <AudioRow key={a.id} item={a} />)}</div>
               ) : (
-                <Rail>{shelfAudio.slice(0, 8).map(a => <AudioTile key={a.id} item={a} />)}</Rail>
+                <>
+                  <div className="divide-y divide-border rounded-2xl border bg-card px-3 sm:hidden">
+                    {shelfAudio.slice(0, 5).map(a => <AudioRow key={a.id} item={a} />)}
+                  </div>
+                  <div className="hidden sm:block">
+                    <Rail>{shelfAudio.slice(0, 8).map(a => <AudioTile key={a.id} item={a} />)}</Rail>
+                  </div>
+                </>
               )}
             </Shelf>
           )}
@@ -653,7 +667,10 @@ function SearchPageInner() {
                 <h2 className="flex items-center gap-1.5 px-1 text-sm font-semibold">
                   <PlayCircle className="size-4 text-muted-foreground" /> Videos
                 </h2>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="divide-y divide-border rounded-2xl border bg-card px-3 sm:hidden">
+                  {videos.map(item => <VideoRow key={item.id} item={item} onOpen={setVideoModal} />)}
+                </div>
+                <div className="hidden gap-3 sm:grid sm:grid-cols-2">
                   {videos.map(item => <VideoCard key={item.id} item={item} className="w-full" onOpen={setVideoModal} />)}
                 </div>
               </section>
@@ -773,6 +790,51 @@ function VideoCard({ item, wide, className, onOpen }) {
         )}
         <SaveToFolder icon payload={savePayload(item, 'video')} />
       </div>
+    </div>
+  )
+}
+
+// Compact mobile video row: small thumb left, title/meta right — uses
+// phone space far better than a horizontal rail or full-width card.
+function VideoRow({ item, onOpen }) {
+  const vid = ytId(item.url)
+  const thumb = item.thumb || (vid ? `https://img.youtube.com/vi/${vid}/hqdefault.jpg` : null)
+  const playable = !!(vid || item.url)
+  const fbTarget = feedbackTargetFor(item)
+  return (
+    <div className="flex items-center gap-3 px-1 py-2.5 transition-colors hover:bg-muted/40">
+      <button onClick={() => playable && onOpen?.(item)} aria-label={`Play ${item.title}`}
+        className="relative block aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-black text-left">
+        {thumb ? (
+          <img src={thumb} alt={item.title} className="size-full object-cover" loading="lazy" />
+        ) : (
+          <span className="flex size-full items-center justify-center">
+            <Play className="size-5 text-muted-foreground" fill="currentColor" />
+          </span>
+        )}
+        <span className="absolute inset-0 flex items-center justify-center">
+          <span className="flex size-7 items-center justify-center rounded-full bg-black/60 backdrop-blur-sm">
+            <Play className="size-3 text-white" fill="white" />
+          </span>
+        </span>
+      </button>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 block text-sm font-semibold leading-snug">{item.title}</span>
+        {(item.subtitle || fbTarget) && (
+          <span className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+            {item.subtitle && <span className="truncate">{item.subtitle}</span>}
+            {fbTarget && (
+              <span className="-mr-1 shrink-0">
+                <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />
+              </span>
+            )}
+          </span>
+        )}
+      </span>
+      {sharePathFor(item) && (
+        <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={thumb} />
+      )}
+      <SaveToFolder icon payload={savePayload(item, 'video')} />
     </div>
   )
 }
