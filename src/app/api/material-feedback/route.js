@@ -12,7 +12,7 @@ import { notifyUser } from '@/lib/notify'
 // One vote per user per material (thumbs up/down); a thumbs-down must
 // carry a reason chip and/or a short written reason — the author is
 // notified so they can fix it. Comments are public to signed-in users.
-const COLLECTIONS = ['readings', 'user_materials']
+const COLLECTIONS = ['readings', 'user_materials', 'videos']
 const DOWN_REASONS = [
   'Wrong or outdated', 'Poor quality', 'Hard to understand',
   'Wrong course or topic', 'Missing content', 'Other',
@@ -32,7 +32,7 @@ async function resolveMaterial(collection, id, user) {
   if (!doc) return { error: 'Material not found', status: 404 }
   if (['pending', 'rejected', 'revoked'].includes(doc.status)) return { error: 'Material not available', status: 404 }
   const me = String(user.email || '').toLowerCase()
-  const author = String(doc.authorEmail || doc.ownerEmail || doc.uploaderEmail || '').toLowerCase()
+  const author = String(doc.authorEmail || doc.ownerEmail || doc.uploaderEmail || doc.addedBy || '').toLowerCase()
   if (collection === 'user_materials' && doc.isPublic === false && author !== me && !user.admin) {
     return { error: 'Material not found', status: 404 }
   }

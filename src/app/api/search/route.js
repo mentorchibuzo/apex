@@ -164,6 +164,7 @@ export async function GET(request) {
         id: String(d._id), kind: audio ? 'audio' : 'video', courseCode: d.courseCode,
         title: titleOf(d.title), subtitle: `${d.courseCode || ''} · ${audio ? 'Audio' : 'Video'}`,
         href: d.url || courseHref(d.courseCode),
+        source: 'video',
       }
     })
     const video = mediaItems.filter((i) => i.kind === 'video' && want('video')).slice(0, limit)

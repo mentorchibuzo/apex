@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Search, SearchX, LibraryBig, BookOpen, NotebookPen, PlayCircle, Headphones, Play, Music, SlidersHorizontal, X, Check, ChevronRight } from 'lucide-react'
+import { Search, SearchX, LibraryBig, BookOpen, NotebookPen, PlayCircle, Headphones, Play, Music, SlidersHorizontal, X, Check, ChevronRight, Folder } from 'lucide-react'
 import { fetchJson, TTL } from '@/lib/fetch-json'
 import { getUser, refreshStoredUser } from '@/lib/auth'
 import { trackSearch } from '@/lib/telemetry'
@@ -11,6 +11,7 @@ import { myScope, inScopeOrAsked, queryCourseToken } from '@/lib/scope'
 import SaveToFolder from '@/components/SaveToFolder'
 import BookGrid, { BookCover, NoteRow, bookHref } from '@/components/BookGrid'
 import ShareButton, { bookSharePath, sharePathFor } from '@/components/ShareLink'
+import MaterialFeedback, { feedbackTargetFor } from '@/components/MaterialFeedback'
 import VideoModal from '@/components/VideoModal'
 
 // Perlego-style unified tabs. Books = compiled books + PDFs (covers);
@@ -666,7 +667,7 @@ function SearchPageInner() {
             {!!folderHits.length && (
               <section className="space-y-2">
                 <h2 className="flex items-center gap-1.5 px-1 text-sm font-bold">
-                  📁 Folders
+                  <Folder className="size-4 text-muted-foreground" /> Folders
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{folderHits.length}</span>
                 </h2>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -748,7 +749,7 @@ function SearchPageInner() {
 function FolderCard({ item }) {
   return (
     <Link href={item.href || '/folders'} className="flex items-center gap-3 rounded-2xl border bg-card p-3 hover:bg-muted/60">
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-2xl">📁</span>
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600"><Folder className="size-5" /></span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold">{item.title}</span>
         <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle || 'Curated collection'}</span>
@@ -770,12 +771,13 @@ function RailBookCard({ item }) {
   const href = pdfUrl || bookHref(item)
   const body = (
     <>
-      <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-lg shadow-md"><BookCover item={item} /></span>
-      <span className="line-clamp-2 block text-xs font-semibold leading-snug">{item.title}</span>
-      <span className="block truncate text-[11px] text-gray-600">{uploaderOf(item) !== 'Study bank' ? uploaderOf(item) : (item.courseCode || item.kind)}</span>
-      {item.year && <span className="block text-[11px] text-gray-600">{item.year}</span>}
+      <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-xl shadow-md ring-1 ring-border/60"><BookCover item={item} /></span>
+      <span className="line-clamp-2 block text-xs font-semibold leading-snug text-foreground">{item.title}</span>
+      <span className="block truncate text-[11px] text-muted-foreground">{uploaderOf(item) !== 'Study bank' ? uploaderOf(item) : (item.courseCode || item.kind)}</span>
+      {item.year && <span className="block text-[11px] text-muted-foreground">{item.year}</span>}
     </>
   )
+  const fbTarget = feedbackTargetFor(item)
   return (
     <div className="w-[62vw] max-w-56 shrink-0 snap-start space-y-1.5">
       {href && String(href).startsWith('/') ? (
@@ -785,7 +787,8 @@ function RailBookCard({ item }) {
       ) : (
         <div className="space-y-1.5">{body}</div>
       )}
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-0.5">
+        {fbTarget && <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />}
         {bookSharePath(item) && (
           <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
         )}
@@ -821,6 +824,7 @@ function VideoCard({ item, wide, className, onOpen }) {
           <span className="line-clamp-2 block text-sm font-semibold leading-snug">{item.title}</span>
           {item.subtitle && <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>}
         </span>
+        {feedbackTargetFor(item) && <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />}
         {sharePathFor(item) && (
           <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={thumb} />
         )}
@@ -855,6 +859,11 @@ function AudioTile({ item }) {
       )}
       <p className="mt-2 line-clamp-2 text-xs font-bold leading-snug">{item.title}</p>
       {item.subtitle && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{item.subtitle}</p>}
+      {feedbackTargetFor(item) && (
+        <div className="-ml-1.5 mt-0.5">
+          <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />
+        </div>
+      )}
       <span className="mt-1.5 flex items-center gap-1">
         {sharePathFor(item) && (
           <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={art} />
@@ -881,6 +890,7 @@ function AudioRow({ item }) {
         <span className="block truncate text-sm font-semibold">{item.title}</span>
         {item.subtitle && <span className="block truncate text-[11px] text-muted-foreground">{item.subtitle}</span>}
       </span>
+      {feedbackTargetFor(item) && <MaterialFeedback compact collection={feedbackTargetFor(item).collection} id={feedbackTargetFor(item).id} title={item.title} />}
       {sharePathFor(item) && (
         <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={sharePathFor(item)} coverUrl={item.art || item.thumb || null} />
       )}

@@ -5,6 +5,7 @@ import { BookOpen, NotebookPen, ChevronRight } from 'lucide-react'
 import SaveToFolder from '@/components/SaveToFolder'
 import { PdfCover } from '@/components/MediaCard'
 import ShareButton, { bookSharePath } from '@/components/ShareLink'
+import MaterialFeedback, { feedbackTargetFor } from '@/components/MaterialFeedback'
 
 // Shared book display language: 2-col cover grid — title / author / year
 // under each cover. Used by the search library and the My Files PDF aisle.
@@ -108,13 +109,14 @@ export function NoteRow({ item }) {
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-bold">{item.title}</span>
+        <span className="block truncate text-sm font-semibold">{item.title}</span>
         <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </>
   )
   const cls = 'flex items-center gap-3 px-1 py-2.5'
+  const fbTarget = feedbackTargetFor(item)
   return (
     <div className="flex items-center gap-1">
       {href && internal ? (
@@ -124,6 +126,7 @@ export function NoteRow({ item }) {
       ) : (
         <span className={`${cls} min-w-0 flex-1`}>{body}</span>
       )}
+      {fbTarget && <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />}
       {bookSharePath(item) && (
         <ShareButton title={item.title} subtitle={sub} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
       )}
@@ -142,9 +145,10 @@ export default function BookGrid({ items }) {
           : null
         const openHref = pdfUrl || href
         const internal = openHref && String(openHref).startsWith('/')
+        const fbTarget = feedbackTargetFor(item)
         return (
           <div key={item.id} className="min-w-0">
-            <div className="relative aspect-[2/3] w-full overflow-hidden rounded-lg shadow-md">
+            <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl shadow-md ring-1 ring-border/60">
               {openHref && !internal ? (
                 <a href={openHref} target="_blank" rel="noreferrer" className="block h-full w-full"><BookCover item={item} /></a>
               ) : openHref ? (
@@ -154,25 +158,29 @@ export default function BookGrid({ items }) {
               )}
               <span className="absolute right-1.5 top-1.5 flex items-center gap-1">
                 {bookSharePath(item) && (
-                  <span className="rounded-lg bg-background/90">
+                  <span className="rounded-full bg-background/90 shadow-sm backdrop-blur">
                     <ShareButton title={item.title} subtitle={item.subtitle || item.courseCode || null} path={bookSharePath(item)} coverUrl={item.coverUrl || item.thumb || null} />
                   </span>
                 )}
-                <span className="rounded-lg bg-background/90">
+                <span className="rounded-full bg-background/90 shadow-sm backdrop-blur">
                   <SaveToFolder payload={savePayload(item, item.kind)} />
                 </span>
               </span>
             </div>
-            <div className="mt-4">
-              <h3 className="line-clamp-2 text-[20px] font-medium leading-[1.45] text-black">
+            <div className="mt-2.5">
+              <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">
                 {openHref && !internal ? (
-                  <a href={openHref} target="_blank" rel="noreferrer">{item.title}</a>
+                  <a href={openHref} target="_blank" rel="noreferrer" className="hover:underline">{item.title}</a>
                 ) : openHref ? (
-                  <Link href={openHref}>{item.title}</Link>
+                  <Link href={openHref} className="hover:underline">{item.title}</Link>
                 ) : item.title}
               </h3>
-              <p className="mt-2 line-clamp-2 text-[18px] leading-7 text-gray-600">{bookAuthor(item)}</p>
-              {item.year && <p className="text-[18px] leading-7 text-gray-600">{item.year}</p>}
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">{[bookAuthor(item), item.year].filter(Boolean).join(' · ')}</p>
+              {fbTarget && (
+                <div className="-ml-1.5 mt-0.5">
+                  <MaterialFeedback compact collection={fbTarget.collection} id={fbTarget.id} title={item.title} />
+                </div>
+              )}
             </div>
           </div>
         )

@@ -166,13 +166,13 @@ async function buildShelves({ vDocs, tDocs, rDocs, mDocs }, questionsCol, digit)
 
     const videos = pick(vDocs.filter(v => !isAudioDoc(v)), idOf).map(v => ({
       id: `v-${v._id}`, kind: 'video', title: titleOf(v.title),
-      subtitle: v.courseCode || 'Video', url: v.url, courseCode: v.courseCode || null,
+      subtitle: v.courseCode || 'Video', url: v.url, courseCode: v.courseCode || null, source: 'video',
     }))
 
     const audio = [
       ...pick(vDocs.filter(v => isAudioDoc(v)), idOf).map(v => ({
         id: `a-${v._id}`, kind: 'audio', title: titleOf(v.title),
-        subtitle: v.courseCode || 'Audio', url: v.audioUrl || v.url, courseCode: v.courseCode || null,
+        subtitle: v.courseCode || 'Audio', url: v.audioUrl || v.url, courseCode: v.courseCode || null, source: 'video',
       })),
       ...pick(mDocs.filter(m => m.itemKind === 'audio'), idOf).map(m => ({
         id: `m-${m._id}`, kind: 'audio', title: titleOf(m.title || m.fileName),

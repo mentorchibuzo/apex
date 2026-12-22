@@ -26,6 +26,7 @@ export function feedbackTargetFor(item) {
   if (!bare) return null
   if (['reading', 'book'].includes(item.source)) return { collection: 'readings', id: bare }
   if (item.source === 'upload' || /^(m|p)-/.test(rawId)) return { collection: 'user_materials', id: bare }
+  if (item.source === 'video') return { collection: 'videos', id: bare }
   return null
 }
 
@@ -35,7 +36,9 @@ function hueOf(s) {
   return h
 }
 
-export default function MaterialFeedback({ collection, id, title }) {
+// compact=true renders just the icon cluster (search cards/rows) instead
+// of the reader footer bar — same sheet, less chrome.
+export default function MaterialFeedback({ collection, id, title, compact = false }) {
   const [data, setData] = useState(null) // {up,down,commentCount,myVote,reasons,reasonText,comments}
   const [open, setOpen] = useState(false)
   const [askingWhy, setAskingWhy] = useState(false)
@@ -152,8 +155,28 @@ export default function MaterialFeedback({ collection, id, title }) {
   const thumbBtn = (active, tone) => `flex min-w-11 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold transition-all active:scale-95 ${
     active ? tone : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
 
-  return (
-    <>
+  const compactBtn = (active, tone) => `flex items-center gap-1 rounded-lg px-1.5 py-1.5 transition-all active:scale-95 ${
+    active ? tone : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
+
+  const bar = compact ? (
+    <div className="flex items-center gap-0.5" aria-label="Rate this material">
+      <button type="button" onClick={(e) => { e.stopPropagation(); voteUp() }} disabled={busy} aria-label="Helpful" aria-pressed={myVote === 1}
+        className={compactBtn(myVote === 1, 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400')}>
+        <ThumbsUp className="size-3.5" fill={myVote === 1 ? 'currentColor' : 'none'} />
+        {up > 0 && <span className="text-[11px] font-bold tabular-nums">{up}</span>}
+      </button>
+      <button type="button" onClick={(e) => { e.stopPropagation(); openSheet('down') }} aria-label="Not helpful" aria-pressed={myVote === -1}
+        className={compactBtn(myVote === -1, 'bg-red-500/10 text-red-500')}>
+        <ThumbsDown className="size-3.5" fill={myVote === -1 ? 'currentColor' : 'none'} />
+        {down > 0 && <span className="text-[11px] font-bold tabular-nums">{down}</span>}
+      </button>
+      <button type="button" onClick={(e) => { e.stopPropagation(); openSheet('comments') }} aria-label="Comments"
+        className="flex items-center gap-1 rounded-lg px-1.5 py-1.5 text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-95">
+        <MessageCircle className="size-3.5" />
+        {commentCount > 0 && <span className="text-[11px] font-bold tabular-nums">{commentCount}</span>}
+      </button>
+    </div>
+  ) : (
       <div className="flex items-center justify-center gap-1.5 px-3 py-2" aria-label="Rate this material">
         <button type="button" onClick={voteUp} disabled={busy} aria-label="Helpful" aria-pressed={myVote === 1}
           className={thumbBtn(myVote === 1, 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400')}>
@@ -172,6 +195,11 @@ export default function MaterialFeedback({ collection, id, title }) {
           <span className="text-xs">{commentCount > 0 ? commentCount : 'Comments'}</span>
         </button>
       </div>
+  )
+
+  return (
+    <>
+      {bar}
 
       <TikTokSheet
         open={open}
