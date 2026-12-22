@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, ClipboardList, Layers, PenLine, Trophy } from 'lucide-react'
 import QuizSetupModal from '@/components/game/QuizSetupModal'
+import LivePracticeCard from '@/components/live/LivePracticeCard'
 
 // Practice = Quiz + Flashcards + Theory. One picker each, same flow.
 // /games/* routes still exist in code — they just aren't shown here.
@@ -86,6 +87,8 @@ export default function PracticePage() {
           </span>
         </button>
       ))}
+
+      <LivePracticeCard />
 
       <Link href="/leaderboard" className="relative flex items-center gap-3 overflow-hidden rounded-3xl border bg-card p-4 shadow-md transition-colors hover:bg-muted/40">
         <Trophy className="pointer-events-none absolute -bottom-4 -right-4 size-28 text-muted-foreground/10" strokeWidth={1.5} />

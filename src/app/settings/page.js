@@ -30,7 +30,9 @@ export function SettingsContent({ bare = false, hideAvatar = false } = {}) {
   const [school, setSchool] = useState('')
   const [department, setDepartment] = useState('')
   const [deptInput, setDeptInput] = useState('')
+  const [schoolInput, setSchoolInput] = useState('')
   const [level, setLevel] = useState('')
+  const [levelInput, setLevelInput] = useState('')
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState('')
@@ -61,8 +63,10 @@ export function SettingsContent({ bare = false, hideAvatar = false } = {}) {
     setName(u?.name || '')
     setBio(u?.bio || '')
     setSchool(u?.school || '')
+    setSchoolInput(u?.school || '')
     setDepartment(u?.department || '')
     setLevel(u?.level || '')
+    setLevelInput(u?.level || '')
     setAvatarConfig(normalizeAvatarConfig(u?.avatarConfig) || defaultDiceConfig())
     try { setHapticsOn(hapticsEnabled()) } catch {}
     try { setHapticsOk(hapticsSupported()) } catch {}
@@ -85,9 +89,22 @@ export function SettingsContent({ bare = false, hideAvatar = false } = {}) {
       const dept = exact || department.trim()
       if (!dept) throw new Error('Pick your department from the list')
       if (!isValidDepartment(dept)) throw new Error('Pick your department from the list')
-      const sch = school.trim()
-      if (sch && !isValidSchool(sch)) throw new Error('Pick your university from the list')
-      const lvl = level.trim()
+      // Typed-but-not-picked combobox text never reaches `school`/`level`
+      // state (only list picks call onChange) — resolve what was actually
+      // typed against the canonical lists, like department above. Without
+      // this, typing "300 Level" and saving silently re-saved the old
+      // level forever (the stuck-at-200 bug).
+      const typedSchool = schoolInput.trim()
+      const exactSchool = typedSchool && NIGERIAN_UNIVERSITIES.find(o => o.toLowerCase() === typedSchool.toLowerCase())
+      const sch = exactSchool || (isValidSchool(school) ? school.trim() : '')
+      if (typedSchool && !sch) throw new Error('Pick your university from the list')
+      const typedLevel = levelInput.trim()
+      const exactLevel = typedLevel && LEVELS.find(o => o.toLowerCase() === typedLevel.toLowerCase())
+      const digitLevel = typedLevel.match(/^(\d)00\s*(level|l)?$/i)
+      const lvl = exactLevel
+        || (digitLevel ? (LEVELS.find(o => o === `${digitLevel[1]}00 Level`) || '') : '')
+        || (isValidLevel(level) ? level.trim() : '')
+      if (typedLevel && !lvl) throw new Error('Pick your level from the list')
       if (lvl && !isValidLevel(lvl)) throw new Error('Pick your level from the list')
       const body = { name: name.trim(), school: sch }
       if (bio.trim()) body.bio = bio.trim()
@@ -240,6 +257,7 @@ export function SettingsContent({ bare = false, hideAvatar = false } = {}) {
                   label="University"
                   value={school}
                   onChange={setSchool}
+                  onInputChange={setSchoolInput}
                   options={NIGERIAN_UNIVERSITIES}
                   placeholder="Type to search universities…"
                 />
@@ -267,6 +285,7 @@ export function SettingsContent({ bare = false, hideAvatar = false } = {}) {
                   label="Level"
                   value={isValidLevel(level) ? level : ''}
                   onChange={setLevel}
+                  onInputChange={setLevelInput}
                   options={LEVELS}
                   placeholder="Type to search levels…"
                 />

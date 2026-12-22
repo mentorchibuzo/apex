@@ -14,6 +14,7 @@ import AnalyticsTracker from '@/components/AnalyticsTracker';
 import TelemetryProvider from '@/components/TelemetryProvider';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import FirebaseInit from '@/components/FirebaseInit';
+import LiveSessionProvider from '@/components/live/LiveSessionProvider';
 
 export const viewport = {
   width: 'device-width',
@@ -76,7 +77,9 @@ export default function RootLayout({ children }) {
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <NavWrapper />
-          <PageTransition>{children}</PageTransition>
+          <LiveSessionProvider>
+            <PageTransition>{children}</PageTransition>
+          </LiveSessionProvider>
           <Toaster position="bottom-center" toastOptions={{ style: { marginBottom: 90 } }} />
           <ConnectionStatus />
           <VisitorTracker />
